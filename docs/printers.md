@@ -179,6 +179,26 @@ check). Line widths between 1 and 2 times the nozzle pass the check.
 
 ## The KUKA KR50 (the SPHR cell)
 
+### Bead centreline: a handover for the cell's own pipeline
+
+How projects go to the robot now (the owner's decision, 28 Nov 2026): EasyCAD decides **what to
+print**, the cell's owner (Alex, who wrote the SPHR handover) and his agent decide **how the arm
+moves**. Each project goes over as a package in `robot-prints/` with each part's bead
+centreline, the project, and a way to rebuild it with changed settings; his pipeline (the
+handover's `build_spline.py` and checks) does the lean, roll, joints, collisions, KRL and
+extruder commands, with his current cell model. The KRL writer below stays as a second opinion
+and for our own checks.
+
+The engine writes the centreline: `files::Which::Beads(part)` (`exportFile(…, "beads:1", …)` from
+JavaScript), JSON in the format `easycad-beads 1` (`crates/core/src/beads.rs`): every point in
+print order in the part's own frame (bed z 0, axis at x = y = 0), with up the wall there
+(`wall::up_the_wall`), the bead (width, height), the move's flow (mm³/s) and speed, travel,
+layer and turn, the nozzle's `axis` when the toolpath has one (`tilt`), and every setting it was
+made with. No machine is in it. A package's `rebuild.mjs` runs the engine (the built `web/pkg`, in
+the package's ZIP as `engine/`) with the settings in its `tuning.json`, so the cell's side can
+change a thread's fit, the line or the flow without the app or the AI.
+
+
 A KUKA KR 50 R2500 (KRC5, KSS 8.7.9) carrying a pellet extruder, on a 1200 × 2800 mm table. Its
 extruder, heaters and fans are driven over EthernetKRL (`EKI_SEND` to `EthernetKRL_Config`:
 `START_EXTRUDE`, `STOP_EXTRUDE`, `CHANGE_SPEED1 <screw command>`, `SET_TEMP T0..T2`,

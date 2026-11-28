@@ -1,0 +1,6 @@
+{
+  "about": "Settings changed from mosso-lamp-300.easycad; node rebuild.mjs --list shows them all",
+  "values": {
+    "steady": false
+  }
+}
