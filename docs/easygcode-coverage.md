@@ -18,7 +18,7 @@ under each project and in [What's still missing](#whats-still-missing).
 | Lampshade | **G-code identical to EasyGCode** (4 cases: cone, bell, dome, sphere with lip); flat sphere sampled evenly | `web/templates/lampshade.easycad` |
 | Vessel | **Template from general steps** (fillet bottom, star top with lifted corners, ring bottoms); not line-for-line | `web/templates/vessel.easycad` |
 | Container | **Template from general steps**, as the owner's salt & pepper shaker (a container and a lid with holes, two parts from one window); not line-for-line | `web/templates/salt-shaker.easycad` |
-| Coat hanger | Buildable, with three small approximations (below) | not written yet |
+| Coat hanger | **Template from general steps**, simpler (one shape, hooks on the front, two pockets; [coat-hanger.md](coat-hanger.md)); checked against EasyGCode's G-code for the owner's files, not golden | `web/templates/coat-hanger.easycad` |
 | Bend stool | **G-code identical to EasyGCode** (8 cases: legs, bend-zone spread with overhang drop, dome, brims from the bottom or the top layer, both seams, foaming) | `web/templates/bend-stool.easycad` |
 
 **"G-code identical"** means a golden test (`crates/core/src/golden_tests.rs`) runs the
@@ -142,30 +142,32 @@ of scale points, and EasyGCode samples the fillet point by point; this one is ch
 thread pitch, the fillet's pacing, the extrusions, the discs' own bead and its blend into the
 walls').
 
-## Coat hanger
+## Coat hanger (template since 28 Nov)
+
+The template ([coat-hanger.md](coat-hanger.md)) is the owner's simpler version: a rounded
+rectangle, hooks on the front's flat stretch, two pockets on the back.
 
 | EasyGCode feature | EasyCAD steps |
 |---|---|
-| Shapes, seam at ±Y, clockwise or counter-clockwise | as the vessel; `seam`, `flip` |
-| Brim, mouse ears at the corners | `offset` or `rings(inset: true)`; `circle` + `move` at the corners |
-| Bottom fillet with true insets and cos(angle) Z pacing | `rings(…, inset: true)`, `contour(pace:)` |
-| Weave patterns: zig-zag or sine, Z angle, coverage band around the seam, patternless bottom and top layers | `wave` with an amplitude field: bands from `greater`/`less` on `atan2(y, x)` and `z` |
-| Per-zone feeds (bump feed, bridge and overhang feeds) | `adjust(speed: …field…)`; overhangs from `lean` |
-| Spikes placed by blue noise with relaxation (seeded) | `scatter` (the same random generator as EasyGCode), mapped onto the wall with `evaluate` and `move` |
-| Staples: out, along the tip, back; own feeds; dwell at the tip | `spikes(…, out_speed:, tip_speed:, in_speed:, dwell:)` |
+| Rounded rectangle, seam at the front, clockwise or counter-clockwise | the outline drawn point by point (EasyGCode's 24 steps a corner), mirrored in X |
+| Brim | `offset(…, mitre: false)` rings, `toolpath`, `adjust(extrude:)` |
+| Spikes placed by blue noise with relaxation (seeded) | `scatter` (EasyGCode's generator, candidates and relaxation, to 1e-9 mm), `sample(x, …)` for their coordinates |
+| Staples: out, along the tip, back; own feeds; own bead | `spikes(…, out_speed:, tip_speed:, in_speed:, bead_width:, bead_layer:)` |
 | Acceleration ramps after feed increases | `accelerate` |
-| Fan modes: always, or only on the bumps | `fan(level: …field…)` |
-| Wall hanger: gap and pocket, tangent Béziers, transition tweens | `line`, `interpolate`/`catmull_rom`, `tangent`, `join_curves`, `offset`, `tween` |
+| Double hanger: gaps, tangent Béziers, pockets, tagged tweens | the Béziers in the recipe's arithmetic, `polyline`, `tween` point for point |
+| Each loop printed with its own shape (the hanger loop at once) | `vase_turns` |
+| Bridge and hanger-overhang feeds | `adjust(speed: …)` with fields of position and `lean(loft(…))` |
 
 Approximations (not missing features):
-- The spike's way out is straight; EasyGCode can curve it as a quarter arc ("arc way-out").
-- Spikes are extruded with the wall's bead; EasyGCode can give them their own (spike bead
-  override).
-- Zones are fields of position. EasyGCode tags points with zones (new bridge points, hot
-  overhang points) and carries the tags through its tweens, so a zone edge can sit a point
-  apart from where a field puts it.
+- Zones are fields of position (a move's middle). EasyGCode tags points (new bridge points, hot
+  overhang points) and slows a move when either end is tagged: the blend's slow parts come out
+  at about 90 % of EasyGCode's length, in the same places.
+- EasyGCode resamples the blend layers to 400 points round; EasyCAD keeps every point (0.33 mm
+  apart at most, on the Béziers' curve).
 
-The wall hanger's SVG export is a file format, not a step (other formats come later).
+Dropped with the owner (28 Nov): other shapes, weave, the single hanger, the SVG export, the
+spikes' length variation, dwell and arced way out, a second tilt near the bed, the fan on the bumps
+only, the filleted bottom, a flat top, weight and price.
 
 ## Bend stool (golden since 17 Oct, with legs since 1 Nov)
 
@@ -206,7 +208,6 @@ template ships with three lines.
 
 | Gap | Why it isn't built yet | What it takes |
 |---|---|---|
-| Spike way-out as an arc, and spike bead override | Small refinements of `spikes` | Two more inputs on `spikes` |
 | Zone tags carried through tweens | Fields cover the projects as they are | Per-point attributes on curves, if a project needs exact zone edges |
 | SVG export | An export format, not a step | Later, with 3MF and STEP |
 

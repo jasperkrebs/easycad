@@ -1,0 +1,172 @@
+easycad 0.1
+project "Coat hanger"
+printer "Ginger G1"
+#~ printer {"printer":"pellet","settings":{"center.0":500,"center.1":200,"travelSpeed":83.3,"maxFlow":260,"multiplier":1.1,"endLift":50,"includeStartEnd":true,"pellet.up":205,"pellet.mid":195,"pellet.down":190,"pellet.bed":70,"pellet.pa":0,"pellet.purge":6500,"pellet.fan":100}}
+note "EasyGCode's coat hanger, simpler: a rounded rectangle printed in vase mode, one continuous line, its flat front covered in hooks (EasyGCode's spikes) and two hanging pockets on the back."
+note "Hooks: at each place the line turns straight out from the wall, runs along a short way, and turns straight back in (90° each). They sit on the front's flat stretch only, with room left free at its ends and at the bottom and top if set. Where they go is EasyGCode's: random places, as many as the density asks, then spread out so none come too close (the same seed gives the same places). They print at their own flows (out, along, back), can tilt up or down, and can be extruded for a bead of their own."
+note "Hanging pockets: hung upside down on two long flat hooks in the wall. At a set layer the line leaves the back wall through a gap, crosses the inside on a smooth curve to the front wall, runs along its inside, and crosses back: a bridge the wall hook goes under, printed slowly. The layers above shift it back to the plain back wall, step by step. The two pockets sit symmetrically, a set distance apart."
+note "Flows are volumetric (mm³/s): the wall's, each part of a hook, the pockets' bridges and the brim. After a slow part the speed can ramp back up at a set acceleration."
+
+group "Shape"
+param width      = 500 mm  in 100..1000 step 1     "Width"
+param depth      = 32 mm   in 10..200 step 0.5     "Depth"
+param height     = 610 mm  in 20..1000 step 1      "Height"
+param radius     = 16 mm   in 1..100 step 0.5      "Corner radius"
+param direction  = "clockwise" of ["clockwise", "counter-clockwise"] "Print direction (seen from above)"
+
+group "Print"
+param layer      = 4 mm    in 0.5..10 step 0.1     "Layer height"
+param line       = 6 mm    in 1..15 step 0.1       "Line width"
+param flow       = 188.5   in 1..400 step 0.1      "Wall flow (mm³/s)"
+param accel      = 0       in 0..1000 step 0.5     "Speed-up after slow parts (mm/s²; 0: at once)"
+
+group "Hooks"
+param hooks      = true                            "Hooks on the front"
+param hook_length = 27 mm  in 1..100 step 0.5      "Length"  when hooks
+param hook_tilt  = 0 deg   in -60..60 step 1       "Tilt (up +, down −)"  when hooks
+param density    = 0.13    in 0.01..2 step 0.005   "Density (hooks per cm²)"  when hooks
+param seed       = 10      in 1..9999 step 1       "Seed (other places)"  when hooks
+param spread     = true                            "Spread them out evenly"  when hooks
+param free_left  = 0 mm    in 0..500 step 1        "Free at the left end of the front"  when hooks
+param free_right = 0 mm    in 0..500 step 1        "Free at the right end of the front"  when hooks
+param free_bottom = 28 mm  in 0..500 step 1        "Free at the bottom"  when hooks
+param free_top   = 16 mm   in 0..500 step 1        "Free at the top"  when hooks
+param out_flow   = 24      in 0.5..400 step 0.1    "Flow out (mm³/s)"  when hooks
+param tip_flow   = 24      in 0.5..400 step 0.1    "Flow along the tip (mm³/s)"  when hooks
+param in_flow    = 24      in 0.5..400 step 0.1    "Flow back in (mm³/s)"  when hooks
+param hook_line  = 0 mm    in 0..15 step 0.1       "Hook line width (0: the wall's)"  when hooks
+param hook_layer = 0 mm    in 0..10 step 0.1       "Hook layer height (0: the wall's)"  when hooks
+
+group "Hanging pockets"
+param hangers    = true                            "Hanging pockets on the back"
+param spacing    = 331.7 mm in 20..1000 step 1      "Distance between them (middle to middle)"  when hangers
+param gap        = 85 mm   in 5..400 step 1        "Gap in the back wall (each)"  when hangers
+param pocket     = 45 mm   in 2..400 step 1        "Pocket along the front's inside (each)"  when hangers
+param hang_layer = 7       in 1..500 step 1        "Starts at layer"  when hangers
+param hang_blend = 65      in 1..500 step 1        "Back to the plain wall over (layers)"  when hangers
+param bridge_flow = 6.86   in 0.5..400 step 0.01   "Bridge flow (mm³/s)"  when hangers
+param oh_angle   = 30 deg  in 0..89 step 1         "Slower where the shift back leans more than (0: never)"  when hangers
+param oh_flow    = 120     in 0.5..400 step 0.1    "Flow there (mm³/s)"  when hangers
+
+group "Brim"
+param brim       = true                            "Brim"
+param brim_lines = 15      in 1..60 step 1         "Lines"  when brim
+param brim_width = 5 mm    in 0.5..15 step 0.1     "Line width"  when brim
+param brim_layer = 1.5 mm  in 0.1..10 step 0.05    "Layer height"  when brim
+param brim_flow  = 198.8   in 1..400 step 0.1      "Flow (mm³/s)"  when brim
+param brim_extrusion = 113.64 % in 10..300         "Extrusion (× the printer's multiplier)"  when brim
+
+# ---------------------------------------------------------------- the outline
+# Everything is drawn clockwise seen from above, starting at the middle of the front (−Y), then
+# mirrored in X for counter-clockwise (bk: which way the line runs along the back, +X clockwise).
+cw   = less(abs(index_of(["clockwise", "counter-clockwise"], direction)), 0.5)
+bk   = 2 * cw - 1
+r    = min(radius, depth / 2)
+r_ok = require(less(radius, depth / 2 + 0.001), less(radius, depth / 2 + 0.001), "The corner radius is more than half the depth: it's been set to half the depth", warn: true)
+a    = width / 2 - r
+side = depth / 2 - r
+w_ok = require(greater(a, 0.5), greater(a, 0.5), "The width must be more than twice the corner radius")
+
+# The corners, 24 steps each (EasyGCode's), clockwise: front left, back left, back right, front
+# right. A corner after a side of no length (the depth twice the radius) skips its first point.
+k    = range(0, 1, count: 25)
+long = greater(side, 0.000001)
+c1_a = 270 - 90 * k
+c2_a = pick(long, 180 - 90 * k, 180 - 90 * item(k, series(1, 1, 24)))
+c3_a = 90 - 90 * k
+c4_a = pick(long, -90 * k, -90 * item(k, series(1, 1, 24)))
+fx = flatten([[0], -a + r * cos(c1_a), -a + r * cos(c2_a)])
+fy = flatten([[-depth / 2], -side + r * sin(c1_a), side + r * sin(c2_a)])
+bx = flatten([a + r * cos(c3_a), a + r * cos(c4_a)])
+by = flatten([side + r * sin(c3_a), -side + r * sin(c4_a)])
+plain = polyline(point(x: bk * flatten([fx, bx]), y: flatten([fy, by])), closed: true)
+around = length(plain)
+
+# ---------------------------------------------------------------- the hanging pockets
+# Each: from the gap's first edge A on the back wall a Bézier (tangent to the wall, EasyGCode's
+# handles a third of the way) to the pocket's first end on the front's inside (a line in from
+# the front), along it, and a Bézier back to the gap's far edge B.
+hy  = depth / 2
+py  = -depth / 2 + line
+bt  = range(1 / 32, 1, count: 32)
+bm  = 1 - bt
+pn  = max(8, ceil(pocket))
+pt  = series(1, 1, pn) / pn
+g1  = -spacing / 2
+g2  = spacing / 2
+k1  = sqrt((gap / 2 - pocket / 2) ^ 2 + (hy - py) ^ 2) / 3
+# One pocket's points, A first, as offsets from its middle (x) and absolute y.
+dx = flatten([[-gap / 2],
+  bm ^ 3 * (-gap / 2) + 3 * bm ^ 2 * bt * (-gap / 2 + k1) + 3 * bm * bt ^ 2 * (-pocket / 2 - k1) + bt ^ 3 * (-pocket / 2),
+  -pocket / 2 + pocket * pt,
+  bm ^ 3 * (pocket / 2) + 3 * bm ^ 2 * bt * (pocket / 2 + k1) + 3 * bm * bt ^ 2 * (gap / 2 - k1) + bt ^ 3 * (gap / 2)])
+dy = flatten([[hy],
+  bm ^ 3 * hy + 3 * bm ^ 2 * bt * hy + 3 * bm * bt ^ 2 * py + bt ^ 3 * py,
+  py + 0 * pt,
+  bm ^ 3 * py + 3 * bm ^ 2 * bt * py + 3 * bm * bt ^ 2 * hy + bt ^ 3 * hy])
+# The same number of points on the plain back wall, each where the pocket's point sits along the
+# pocket's own length (EasyGCode's tags): the layers above shift each point back to its own.
+dn  = count(dx)
+seg = sqrt((dx - shift(dx, -1)) ^ 2 + (dy - shift(dy, -1)) ^ 2) * greater(series(0, 1, dn), 0.5)
+run = accumulate(seg)
+wx  = -gap / 2 + gap * run / item(run, -1)
+hanger = polyline(point(x: bk * flatten([fx, g1 + dx, g2 + dx, bx]), y: flatten([fy, dy, dy, by])), closed: true)
+back   = polyline(point(x: bk * flatten([fx, g1 + wx, g2 + wx, bx]), y: flatten([fy, hy + 0 * wx, hy + 0 * wx, by])), closed: true)
+fits = less(spacing / 2 + gap / 2, a - 0.5) * less(spacing / 2 + pocket / 2, a - 0.5) * greater(spacing, gap + 0.5) * greater(spacing, pocket + 0.5) * greater(gap, pocket)
+fit_ok  = require(fits, fits, "The hanging pockets don't fit: each gap must fit on the back's flat stretch and the pockets on the front's, apart from each other, and the gap wider than the pocket", warn: true)
+hang_ok = pick(hangers, fits, 0)
+top_ok  = require(1, pick(hangers, less(hang_layer + hang_blend, height / layer), 1), "The hanging pockets reach the top (or start above it): start them lower or blend over fewer layers", warn: true)
+
+# The turns: plain up to the pocket layer, the pocket layer, then step by step back to plain.
+before = tween(plain, plain, range(0, 1, count: hang_layer))
+blend  = tween(hanger, back, series(1, 1, hang_blend) / hang_blend)
+turns  = pick(hang_ok, flatten([before, [hanger], blend]), [plain])
+
+# ---------------------------------------------------------------- the wall and its hooks
+wall = vase_turns(turns, layer: layer, height: height, width: line, flow: flow)
+
+# Where the hooks go: spread over the front's flat stretch (less the free ends) and the height
+# (less the free bottom and top), as many as the density asks, EasyGCode's way. Each lands on the
+# turn nearest its height, where the spiral passes its place.
+hook_bead = pick(hook_line, hook_line, line)
+# Whole hooks only on the flat: their places stay half a hook in from its ends.
+hw    = 2 * a - free_left - free_right - hook_bead
+hh    = height - free_bottom - free_top
+n     = round(density * hw * hh / 100)
+room  = greater(hw, 1) * greater(hh, layer) * greater(n, 0)
+spots = scatter(max(hw, 1), max(hh, 1), max(n, 1), seed: seed, relax: spread)
+turns_n = ceil(height / layer - 0.000000001)
+room_ok = require(pick(hooks, room, 1), pick(hooks, room, 1), "No hooks: the free ends, bottom and top leave no room for them, or the density is too low for one", warn: true)
+# x on the front (left is −X, seen from the front); the line passes it a fraction u round.
+sx = (free_left - free_right) / 2 + sample(x, spots)
+sl = min(round((free_bottom + sample(y, spots)) / layer), turns_n - 1)
+su = mod(-bk * sx / around, 1)
+hooked = spikes(wall, at: point(x: sx, y: -depth / 2, z: layer * (sl + su)),
+  width: hook_bead, length: -bk * hook_length, angle: -bk * hook_tilt,
+  out_speed: out_flow / flow, tip_speed: tip_flow / flow, in_speed: in_flow / flow,
+  bead_width: hook_line, bead_layer: hook_layer)
+with_hooks = pick(pick(hooks, room, 0), hooked, wall)
+
+# ---------------------------------------------------------------- slow zones
+# The pockets' bridges, on their layer: the line inside the back wall's gaps.
+z0 = layer * hang_layer
+in_gaps = less(abs(abs(x) - spacing / 2), gap / 2) * greater(y, -depth / 2 + line / 2)
+bridge_zone = greater(z, z0) * less(z, z0 + layer) * in_gaps
+# The layers above, where they shift back faster than the angle allows (EasyGCode's hanger
+# overhangs): each point's shift from the layer below, in the gaps (the outer walls never move).
+stack  = move(flatten([[hanger], blend]), z: layer * (hang_layer + series(1, 1, hang_blend + 1)))
+leaning = greater(abs(lean(loft(stack))), max(oh_angle, 0.001)) * in_gaps * greater(z, z0 + layer) * less(z, z0 + layer * (hang_blend + 1)) * greater(oh_angle, 0)
+slowed = adjust(with_hooks, speed: 1 + bridge_zone * (bridge_flow / flow - 1) + leaning * (oh_flow / flow - 1))
+zoned  = pick(hang_ok, slowed, with_hooks)
+paced  = pick(greater(accel, 0), accelerate(zoned, max(accel, 0.5)), zoned)
+
+# ---------------------------------------------------------------- the brim
+# Rings round the first turn, outermost first, each starting at the front's middle.
+rings_d   = line / 2 + brim_width / 2 + series(brim_lines - 1, -1, brim_lines) * brim_width
+rings     = offset(plain, rings_d, mitre: false)
+brim_raw  = toolpath(graft(rings), width: brim_width, layer: brim_layer, flow: brim_flow)
+brim_path = adjust(brim_raw, extrude: brim_extrusion)
+path = pick(brim, join(flatten([aid(brim_path), [paced]]), clear: 2 * brim_layer), paced)
+
+show plain, path
+print path

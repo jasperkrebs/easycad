@@ -738,6 +738,146 @@ pub fn vase_spiral(
     Ok(path)
 }
 
+/// Vase mode where every turn has its own shape (EasyGCode's coat hanger): turn `k` follows
+/// `turns[k]` as drawn (x and y; its z is ignored), climbing from `k · layer` to `(k + 1) · layer`
+/// in step with how far along its own length it has come, so a turn that changes shape sharply
+/// (a detour through the inside) prints exactly as drawn instead of blending in over the turn
+/// before. Turns beyond the last curve repeat it. The spiral starts on the bed with extrusion
+/// ramping up over the first turn (its long moves cut to at most a line width, so the ramp
+/// climbs smoothly) and stops on the wall at `height`, part way round if that isn't a whole
+/// number of layers: an open top.
+pub fn vase_turns(
+    turns: &[&Curve],
+    layer: f64,
+    height: f64,
+    width: f64,
+    speed: f64,
+    flow: f64,
+    max_points: usize,
+) -> Result<Toolpath, String> {
+    if turns.is_empty() {
+        return Err("needs at least one turn's curve".into());
+    }
+    if let Some(i) = turns.iter().position(|c| !c.closed || c.points.len() < 3) {
+        return Err(format!(
+            "turn {} isn't a closed curve of 3 or more points; vase mode needs closed turns",
+            i + 1
+        ));
+    }
+    if !(layer.is_finite() && layer > 0.0) {
+        return Err(format!("`layer` must be more than 0, got {layer}"));
+    }
+    if !(height.is_finite() && height >= layer) {
+        return Err(format!(
+            "`height` must be at least one layer ({layer} mm), got {height}"
+        ));
+    }
+    let settings = Settings::from_inputs(width, layer, speed, flow)?;
+    let total = height / layer;
+    let count = (total - 1e-9).ceil().max(1.0) as usize;
+    // Each turn's points with their fraction of the way round (by length), closed.
+    let shapes: Vec<(Vec<(P3, f64)>, f64)> = turns
+        .iter()
+        .map(|c| {
+            let mut pts: Vec<P3> = c.points.clone();
+            pts.push(c.points[0]);
+            let mut along = vec![0.0];
+            for w in pts.windows(2) {
+                let d = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+                along.push(along.last().copied().unwrap_or(0.0) + d);
+            }
+            let len = along.last().copied().unwrap_or(0.0).max(1e-12);
+            let pts = pts
+                .into_iter()
+                .zip(along)
+                .map(|(p, a)| ([p[0], p[1], 0.0], a / len))
+                .collect();
+            (pts, len)
+        })
+        .collect();
+    // The ramp turn's long moves are cut to at most this.
+    let step = width.max(0.5);
+    let needed: usize = (0..count)
+        .map(|k| shapes[k.min(shapes.len() - 1)].0.len())
+        .sum::<usize>()
+        .saturating_add((shapes[0].1 / step).ceil() as usize)
+        .saturating_add(count)
+        .saturating_add(1);
+    too_many(needed, max_points, "use fewer layers or simpler curves")?;
+    let mut path = Toolpath::empty(vec![settings], needed);
+    path.layers = count;
+    let shape = |k: usize| &shapes[k.min(shapes.len() - 1)];
+    // The fan comes on after the ramp turn.
+    let mut fan_at = None;
+    let at = |pts: &[(P3, f64)], f: f64| -> P3 {
+        let i = pts.partition_point(|q| q.1 < f).clamp(1, pts.len() - 1);
+        let ((a, fa), (b, fb)) = (pts[i - 1], pts[i]);
+        let t = if fb > fa {
+            ((f - fa) / (fb - fa)).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        lerp3(a, b, t)
+    };
+    for k in 0..count {
+        let (pts, len) = shape(k);
+        let (pts, len) = (pts.as_slice(), *len);
+        let end = (total - k as f64).min(1.0);
+        let z = |f: f64| (layer * (k as f64 + f)).min(height);
+        let mut prev = 0.0;
+        let mut emit = |path: &mut Toolpath, f: f64, travel: bool| {
+            let mut p = at(pts, f);
+            p[2] = z(f);
+            let ramp = if k == 0 {
+                ((prev + f) / 2.0).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            path.push(p, travel, ramp, k as f64 + f, 0);
+            prev = f;
+        };
+        if k == 0 {
+            emit(&mut path, 0.0, true);
+        } else if k == 1 {
+            fan_at = Some(path.points.len());
+        }
+        let mut last = 0.0;
+        for &(_, f) in pts.iter().skip(1) {
+            if f >= end - 1e-9 {
+                break;
+            }
+            if k == 0 {
+                // The ramp turn: long moves in pieces of at most a line width.
+                let pieces = ((f - last) * len / step).ceil().max(1.0) as usize;
+                for j in 1..pieces {
+                    emit(
+                        &mut path,
+                        last + (f - last) * j as f64 / pieces as f64,
+                        false,
+                    );
+                }
+            }
+            emit(&mut path, f, false);
+            last = f;
+        }
+        if k == 0 {
+            let pieces = ((end - last) * len / step).ceil().max(1.0) as usize;
+            for j in 1..pieces {
+                emit(
+                    &mut path,
+                    last + (end - last) * j as f64 / pieces as f64,
+                    false,
+                );
+            }
+        }
+        emit(&mut path, end, false);
+    }
+    if let Some(i) = fan_at {
+        path.layer_starts.push(i);
+    }
+    Ok(path)
+}
+
 /// What [`spiralize`] found out about its layers, for the step's warnings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SpiralInfo {

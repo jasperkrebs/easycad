@@ -503,6 +503,21 @@ pub(super) fn contour(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
 
 // ------------------------------------------------------------------------------- toolpaths
 
+pub(super) fn vase_turns(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let turns = curves_of(a.items(0)?, "turn")?;
+    let path = toolpath::vase_turns(
+        &turns,
+        a.num(1)?,
+        a.num(2)?,
+        a.num(3)?,
+        a.num(4)?,
+        super::flow(a, 5)?,
+        ctx.remaining().min(MAX_PATH_POINTS),
+    )?;
+    ctx.spend(path.points.len())?;
+    Ok(Value::Toolpath(Rc::new(path)))
+}
+
 pub(super) fn spiralize(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let layers = curves_of(a.items(0)?, "layer")?;
     let width = a.num(1)?;

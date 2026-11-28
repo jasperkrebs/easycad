@@ -341,6 +341,10 @@ pub struct Spike {
     pub in_speed: f64,
     /// Pause at the tip, seconds.
     pub dwell: f64,
+    /// The bead the spike's three moves are extruded for (EasyGCode's spike line width and
+    /// layer height): 0 is the path's own. The moves stay where they are.
+    pub bead_width: f64,
+    pub bead_layer: f64,
 }
 
 /// Spikes pulled out of a toolpath at the places nearest each point (EasyGCode's staples):
@@ -367,6 +371,11 @@ pub fn spikes(
     ] {
         if !(v.is_finite() && v > 0.0) {
             return Err(format!("`{name}` must be more than 0, got {v}"));
+        }
+    }
+    for (name, v) in [("bead_width", s.bead_width), ("bead_layer", s.bead_layer)] {
+        if !(v.is_finite() && v >= 0.0) {
+            return Err(format!("`{name}` must be 0 or more, got {v}"));
         }
     }
     // Distance along the path at each point (travels count too, they never hold a spike).
@@ -479,7 +488,9 @@ pub fn spikes(
             let (b, _) = point_at(c + half);
             let (_, im) = point_at(c);
             // Out: the right-hand side of travel at the spike's centre.
-            let dir = unit3(sub3(path.points[im], path.points[im - 1])).unwrap_or([1.0, 0.0, 0.0]);
+            // (Level: on a rising spiral the spike still sticks out its full length.)
+            let d = sub3(path.points[im], path.points[im - 1]);
+            let dir = unit3([d[0], d[1], 0.0]).unwrap_or([1.0, 0.0, 0.0]);
             let normal = [dir[1], -dir[0], 0.0];
             let tip = |p: P3| {
                 [
@@ -500,6 +511,16 @@ pub fn spikes(
                 });
             }
             push(&mut out, ia, b, false, 1.0, base_speed * s.in_speed);
+            // The spike's own bead, where it has one.
+            let last = out.points.len();
+            for j in last - 3..last {
+                if s.bead_width > 0.0 {
+                    out.width[j] = s.bead_width;
+                }
+                if s.bead_layer > 0.0 {
+                    out.height[j] = s.bead_layer;
+                }
+            }
         }
         // The original point, unless a spike skipped over it.
         let inside = kept
@@ -1174,6 +1195,8 @@ mod tests {
             tip_speed: 0.25,
             in_speed: 0.5,
             dwell: 1.0,
+            bead_width: 0.0,
+            bead_layer: 0.0,
         };
         let (out, made) = spikes(
             &p,
@@ -1202,6 +1225,25 @@ mod tests {
         );
         // The rest of the square is all there.
         assert!((out.stats().path_length_mm - (160.0 + 2.0 * 5.0)).abs() < 1e-9);
+        assert!(out.width.iter().chain(&out.height).all(|v| *v == 0.0));
+
+        // Its own bead: the same moves, extruded (and at a set flow, slowed) for 3 × 1.5 mm.
+        let (own, _) = spikes(
+            &p,
+            &[[20.0, -3.0, 0.0]],
+            Spike {
+                bead_width: 3.0,
+                bead_layer: 1.5,
+                ..s
+            },
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        assert_eq!(own.points, out.points);
+        assert_eq!(own.width[i + 1..=i + 3], [3.0; 3]);
+        assert_eq!(own.height[i + 1..=i + 3], [1.5; 3]);
+        assert_eq!(own.width[i], 0.0);
+        assert!((own.area(i + 2) - crate::bead::bead_area(3.0, 1.5)).abs() < 1e-12);
     }
 
     /// A cross into a helix: four spokes from where it reaches the height, a quarter turn apart,

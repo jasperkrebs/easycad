@@ -2168,3 +2168,44 @@ mod wings {
         assert!(!dents.prints.is_empty());
     }
 }
+
+#[test]
+fn vase_turns_print_each_turn_as_drawn() {
+    // Three turns of 2 mm to 5 mm: a square, a square with a notch, the square again (stopping
+    // half way round).
+    let v = run(
+        "sq = polyline([[0, 0], [20, 0], [20, 20], [0, 20]], closed: true)
+notch = polyline([[0, 0], [8, 0], [10, 6], [12, 0], [20, 0], [20, 20], [0, 20]], closed: true)
+p = vase_turns([sq, notch, sq], layer: 2, height: 5, width: 1, flow: 4)
+q = vase_turns([sq], layer: 2, height: 5, width: 1)",
+    );
+    let p = path(&v, "p");
+    assert!(p.travel[0] && p.points[0] == [0.0, 0.0, 0.0]);
+    // The first turn ramps up, its 20 mm sides in pieces of a line width.
+    let first: Vec<usize> = (1..p.points.len()).filter(|&i| p.turn[i] <= 1.0).collect();
+    assert!(first.len() >= 80, "{}", first.len());
+    assert!(p.flow[1] < 0.02 && (p.flow[*first.last().unwrap()] - 1.0).abs() < 0.02);
+    // The second turn goes through the notch's tip, exactly, at its share of the way round.
+    let notch_len = 8.0 + 2.0 * 40f64.sqrt() + 8.0 + 60.0;
+    let tip = (8.0 + 40f64.sqrt()) / notch_len;
+    assert!(
+        p.points
+            .iter()
+            .any(|q| dist3(*q, [10.0, 6.0, 2.0 + 2.0 * tip]) < 1e-9)
+    );
+    // The third turn is the square again and stops half way round, on the far corner at 5 mm.
+    assert_eq!(*p.points.last().unwrap(), [20.0, 20.0, 5.0]);
+    assert!(p.points.windows(2).all(|w| w[1][2] >= w[0][2] - 1e-12));
+    // The last curve repeats.
+    assert_eq!(
+        path(&v, "q").points.last().copied(),
+        Some([20.0, 20.0, 5.0])
+    );
+    assert!(
+        error(
+            "p = vase_turns([polyline([[0, 0], [1, 0], [1, 1]])], layer: 2, height: 5, width: 1)"
+        )
+        .contains("closed")
+    );
+    assert!(error("p = vase_turns([circle(5)], layer: 2, height: 1, width: 1)").contains("height"));
+}

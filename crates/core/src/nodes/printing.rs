@@ -167,6 +167,8 @@ pub(super) fn spikes(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
         tip_speed: a.num(6)?,
         in_speed: a.num(7)?,
         dwell: a.num(8)?,
+        bead_width: a.num(9)?,
+        bead_layer: a.num(10)?,
     };
     ctx.spend(path.points.len().saturating_mul(at.len().max(1)) / 64 + 1)?;
     let (out, made) = toolpath_ops::spikes(path, &at, s, ctx.remaining().min(MAX_PATH_POINTS))?;
