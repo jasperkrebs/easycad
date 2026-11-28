@@ -9,6 +9,17 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-28: the Pedestal table template; `skip` (recipe-developer)
+
+A wooden top on one wooden post, joined by two printed parts, all shown assembled
+([pedestal-table.md](pedestal-table.md)): a foot (four arms from the leg's sides) and a top mount
+(four arms from its corners to a square of tabletop holes), each one line in vase mode round the
+leg, out each arm as two lines, round a tip ring for a heat-set insert and back; chamfers where
+the arms leave; layers that thin along the arms (the tips lower than the leg, each move extruded
+for its own layer); screw holes into the leg (four on two faces, two on the others). New engine
+step `skip(path, where)`: the line travels across a field's zone (the holes), cut at its edges.
+Open: the defaults are guesses until the owner has clicked through it and printed one.
+
 ## 2026-11-28: the view colours each move in its own colour (recipe-developer)
 
 Coloured by speed (or flow, width, layer), the view blended each colour into the next point's,

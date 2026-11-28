@@ -56,6 +56,8 @@ mod nutcracker_tests;
 #[cfg(test)]
 mod patterns_tests;
 #[cfg(test)]
+mod pedestal_table_tests;
+#[cfg(test)]
 mod pendant_tests;
 #[cfg(test)]
 mod templates_tests;

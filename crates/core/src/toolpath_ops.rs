@@ -231,6 +231,103 @@ pub fn accelerate(
     Ok(out)
 }
 
+/// Where `inside` is more than 0.5 the path doesn't print: each printing move is read every
+/// `step` mm, cut where it crosses in or out (found to 1e-6 of the move), and the pieces inside
+/// become travels (no plastic, the printer's travel speed), so a hole through a wall is a clean
+/// gap and the line starts again right at its edge. Travels are left alone.
+pub fn skip(
+    path: &Toolpath,
+    inside: &Field,
+    step: f64,
+    max_points: usize,
+) -> Result<Toolpath, String> {
+    if !(step.is_finite() && step > 0.0) {
+        return Err(format!("`step` must be more than 0 mm, got {step}"));
+    }
+    let n = path.points.len();
+    let mut out = path.emptied();
+    out.axis.clear();
+    let mut new_index = Vec::with_capacity(n);
+    let mut starts = path.layer_starts.iter().peekable();
+    let is_in = |p: P3| -> Result<bool, String> { Ok(value(inside, p, "where")? > 0.5) };
+    let copy = |out: &mut Toolpath, i: usize, p: P3, turn: f64, travel: bool| {
+        out.points.push(p);
+        out.travel.push(travel);
+        out.flow.push(if travel {
+            0.0
+        } else {
+            path.flow.get(i).copied().unwrap_or(0.0)
+        });
+        out.turn.push(turn);
+        out.part.push(path.part.get(i).copied().unwrap_or(0));
+        out.height.push(path.height.get(i).copied().unwrap_or(0.0));
+        out.width.push(path.width.get(i).copied().unwrap_or(0.0));
+        out.speed.push(path.speed_factor(i));
+    };
+    for i in 0..n {
+        if starts.peek() == Some(&&i) {
+            out.layer_starts.push(out.points.len());
+            starts.next();
+        }
+        let p = path.points[i];
+        let turn = path.turn.get(i).copied().unwrap_or(0.0);
+        if is_travel(path, i) {
+            copy(
+                &mut out,
+                i,
+                p,
+                turn,
+                path.travel.get(i).copied().unwrap_or(true),
+            );
+            new_index.push(out.points.len() - 1);
+            continue;
+        }
+        let q = path.points[i - 1];
+        let t0 = path.turn.get(i - 1).copied().unwrap_or(0.0);
+        let len = dist3(q, p);
+        let pieces = ((len / step).ceil() as usize).clamp(1, 100_000);
+        // The crossings along the move, as fractions of it, and whether it starts inside.
+        let mut cuts: Vec<f64> = Vec::new();
+        let mut was = is_in(q)?;
+        let first = was;
+        for k in 1..=pieces {
+            let t = k as f64 / pieces as f64;
+            let now = is_in(lerp3(q, p, t))?;
+            if now != was {
+                let (mut lo, mut hi) = ((k - 1) as f64 / pieces as f64, t);
+                while hi - lo > 1e-6 {
+                    let mid = (lo + hi) / 2.0;
+                    if is_in(lerp3(q, p, mid))? == was {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                cuts.push((lo + hi) / 2.0);
+                was = now;
+            }
+        }
+        let mut inside_now = first;
+        for &t in &cuts {
+            copy(
+                &mut out,
+                i,
+                lerp3(q, p, t),
+                t0 + (turn - t0) * t,
+                inside_now,
+            );
+            inside_now = !inside_now;
+        }
+        copy(&mut out, i, p, turn, inside_now);
+        new_index.push(out.points.len() - 1);
+        if out.points.len() > max_points.min(MAX_PATH_POINTS) {
+            return Err("cutting the gaps needs too many points".into());
+        }
+    }
+    out.copy_events(path, &|i| new_index.get(i).copied());
+    Ok(out)
+}
+
 /// Part fan levels (0–100 %) from a field read at each printing move's middle: the fan
 /// changes wherever the level does (EasyGCode's fan only on the bumps, or a stronger fan on
 /// overhangs). The automatic "fan on after the first layer" is replaced by these.
@@ -1019,6 +1116,28 @@ mod tests {
             MAX_PATH_POINTS,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn skip_cuts_a_clean_gap() {
+        let p = line_path(vec![[0.0; 3], [10.0, 0.0, 0.0], [20.0, 0.0, 0.0]], 20.0);
+        // A hole from x 4 to 13: the first move cut at 4, the second at 13, travel between.
+        let hole = Field::map(
+            |v| Ok(if v[0] > 4.0 && v[0] < 13.0 { 1.0 } else { 0.0 }),
+            vec![Rc::new(Field::coordinate(0))],
+        )
+        .unwrap();
+        let s = skip(&p, &hole, 0.5, 1000).unwrap();
+        let xs: Vec<f64> = s.points.iter().map(|q| q[0]).collect();
+        assert_eq!(xs.len(), 5);
+        assert!(
+            (xs[1] - 4.0).abs() < 1e-4 && (xs[3] - 13.0).abs() < 1e-4,
+            "{xs:?}"
+        );
+        assert_eq!(s.travel, vec![true, false, true, true, false]);
+        assert_eq!(s.flow[2], 0.0);
+        assert_eq!(s.flow[4], 1.0);
+        assert!(skip(&p, &hole, 0.0, 1000).is_err());
     }
 
     #[test]

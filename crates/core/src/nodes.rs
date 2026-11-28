@@ -1951,6 +1951,27 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::accelerate),
     },
     Node {
+        name: "skip",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            req(
+                "where",
+                NUM,
+                "a field: 1 (more than 0.5) where the path doesn't print, 0 where it does",
+            ),
+            opt(
+                "step",
+                "Length",
+                0.5,
+                "how often each move is read to find the edges, in mm",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Gaps in a toolpath, a negative Boolean: where `where` is more than 0.5 (holes through a wall, `less((x - 20)^2 + (z - 30)^2, 4^2)`) the line doesn't print but travels straight on at the printer's travel speed, cut exactly where it crosses in and out, so the gap is clean and the line starts printing again right at its edge.",
+        run: Run::Op(printing::skip),
+    },
+    Node {
         name: "fan",
         group: "Toolpaths",
         inputs: &[

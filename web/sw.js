@@ -45,6 +45,7 @@ const ASSETS = [
   './templates/salt-shaker.easycad',
   './templates/nutcracker.easycad',
   './templates/coat-hanger.easycad',
+  './templates/pedestal-table.easycad',
   './templates/lamp.easycad',
   './templates/thread-pendant.easycad',
   './pkg/easycad_wasm.js',

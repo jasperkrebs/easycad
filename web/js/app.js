@@ -43,6 +43,7 @@ const TEMPLATES = [
   { id: 'salt-shaker', name: 'Salt & pepper shaker' },
   { id: 'nutcracker', name: 'Nutcracker' },
   { id: 'coat-hanger', name: 'Coat hanger' },
+  { id: 'pedestal-table', name: 'Pedestal table' },
   { id: 'bend-stool', name: 'Bend stool' },
   { id: 'thread-connector', name: 'Thread connector' },
   { id: 'spiral-disc', name: 'Spiral disc' },
