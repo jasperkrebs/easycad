@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { fixtureGroup } from './fixture-mesh.js';
 
@@ -108,12 +109,12 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
   let rings = 0;
   let joined = false;
   /**
-   * A ring at (x, y, z) across (ax, ay), w wide and h tall, in point i's colour. `inner`
+   * A ring at (x, y, z) across (ax, ay), w wide and h tall, in point ci's colour (i's). `inner`
    * (at a sharp corner): the side of the section inside the turn stays at the corner's inner
    * mitre point instead of swinging round, so the joint doesn't fold over itself.
    * @param {{ bx: number, by: number, k: number, side: number } | null} [inner]
    */
-  const ring = (x, y, z, ax, ay, w, h, i, inner = null) => {
+  const ring = (x, y, z, ax, ay, w, h, i, inner = null, ci = i) => {
     // The section's frame: across (A) and up (V). Upright, A is level and V straight up;
     // tilted, V is the point's up and A the level across direction turned square to it.
     let [Ax, Ay, Az, Vx, Vy, Vz] = [ax, ay, 0, 0, 0, 1];
@@ -142,7 +143,7 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
       } else {
         pos.push(x + Ax * u + Vx * up, y + Ay * u + Vy * up, z + Az * u + Vz * up);
       }
-      col.push(colors[3 * i], colors[3 * i + 1], colors[3 * i + 2]);
+      col.push(colors[3 * ci], colors[3 * ci + 1], colors[3 * ci + 2]);
     }
     if (joined) {
       const [p, q] = [ringSize * (rings - 1), ringSize * rings];
@@ -179,6 +180,8 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
     dirs[2 * i + 1] = dy;
   }
   const printing = (i) => i > 0 && i < n && widths[i] > 0;
+  /** Whether points i and j have the same colour. */
+  const same = (i, j) => colors[3 * i] === colors[3 * j] && colors[3 * i + 1] === colors[3 * j + 1] && colors[3 * i + 2] === colors[3 * j + 2];
   const at = (i) => [points[3 * i], points[3 * i + 1], points[3 * i + 2]];
   for (let i = 0; i < n; i++) {
     const into = printing(i);
@@ -197,7 +200,7 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
       for (let c = 0; c <= CAP; c++) {
         const a = (Math.PI / 2) * (1 - c / CAP);
         const back = (w / 2) * Math.sin(a);
-        ring(x - ux * back, y - uy * back, z, -uy, ux, w * Math.cos(a), h, i);
+        ring(x - ux * back, y - uy * back, z, -uy, ux, w * Math.cos(a), h, i, null, i + 1);
       }
     } else if (!out) {
       // A run ends: the last move's bead up to the point, then a round cap ahead of it.
@@ -221,6 +224,11 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
         // Mitred, so the bead keeps its width through the bend.
         const mitre = 1 / Math.max(0.5, Math.cos(turn / 2));
         ring(x, y, z, bx / len, by / len, ((w0 + w1) / 2) * mitre, (h0 + h1) / 2, i);
+        // Each move in its own colour: the next starts with a ring of its own where it differs.
+        if (!same(i, i + 1)) {
+          joined = false;
+          ring(x, y, z, bx / len, by / len, ((w0 + w1) / 2) * mitre, (h0 + h1) / 2, i, null, i + 1);
+        }
       } else {
         const steps = Math.ceil(Math.abs(turn) / PIVOT_STEP);
         const a0 = Math.atan2(iy, ix);
@@ -240,6 +248,10 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
           const f = s / steps;
           const a = a0 + turn * f;
           ring(x, y, z, -Math.sin(a), Math.cos(a), w0 + (w1 - w0) * f, h0 + (h1 - h0) * f, i, inner);
+        }
+        if (!same(i, i + 1)) {
+          joined = false;
+          ring(x, y, z, -Math.sin(a0 + turn), Math.cos(a0 + turn), w1, h1, i, inner, i + 1);
         }
       }
     }
@@ -608,6 +620,21 @@ export function createViewport(canvas, hooks = {}) {
     return out;
   }
 
+  /**
+   * Each move in one colour, its own (a point's colour is the move into it): the line's segments
+   * as pairs, both ends the colour of the point they lead to. Blending from one point to the next
+   * drew a long move after a slow one as a long slow fade.
+   * @param {Float32Array} perPoint
+   */
+  function moveColors(perPoint) {
+    const n = perPoint.length / 3;
+    const out = new Float32Array(6 * Math.max(0, n - 1));
+    for (let k = 0; k + 1 < n; k++) {
+      for (let c = 0; c < 3; c++) out[6 * k + c] = out[6 * k + 3 + c] = perPoint[3 * (k + 1) + c];
+    }
+    return out;
+  }
+
   function recolorPaths() {
     travelColor.set(token('--view-grid'));
     autoRange = colorRange();
@@ -615,7 +642,7 @@ export function createViewport(canvas, hooks = {}) {
     range = [set[0] ?? autoRange[0], set[1] ?? autoRange[1]];
     for (const line of paths.children) {
       const geometry = /** @type {LineGeometry} */ (/** @type {Line2} */ (line).geometry);
-      geometry.setColors(pathColors(line.userData));
+      LineSegmentsGeometry.prototype.setColors.call(geometry, moveColors(pathColors(line.userData)));
     }
     if (showBeads) buildBeads();
     applyProgress();
