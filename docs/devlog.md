@@ -9,6 +9,15 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-28: the view colours each move in its own colour (recipe-developer)
+
+Coloured by speed (or flow, width, layer), the view blended each colour into the next point's,
+so a long move after a slow one (the wall after a coat hanger's hook) showed as a slow fade over
+its whole length, as long as the move: it looked like an acceleration of a different length after
+every hook. The G-code had none (a jump to the wall's speed, or with `accelerate` the same short
+ramp every time). Lines and beads now draw each move in one colour, its own
+(`web/js/viewport.js`: `moveColors`, a second ring where the colour changes).
+
 ## 2026-11-28: the Coat hanger template (recipe-developer)
 
 EasyGCode's coat hanger, simpler, as the owner asked ([coat-hanger.md](coat-hanger.md)): a rounded
