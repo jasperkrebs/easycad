@@ -13,7 +13,7 @@ param top_thick  = 15 mm  in 5..80      "Tabletop thickness"
 param height     = 750 mm in 200..1200  "Table height"
 param leg_width  = 110 mm in 20..400    "Leg width (X)"
 param leg_depth  = 95 mm  in 20..400    "Leg depth (Y)"
-param fit        = 0.5 mm in -2..5 step 0.1 "Fit round the leg (+ looser)"
+param fit        = 0.5 mm in -2..5 step 0.05 "Fit round the leg, each side (+ looser, − tighter)"
 param table_hole = 9 mm   in 1..30      "Tabletop holes"
 
 group "Foot"
