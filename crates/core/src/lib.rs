@@ -11,6 +11,7 @@
 
 pub mod assembly;
 pub mod bead;
+pub mod beads;
 pub mod curve;
 pub mod curve_ops;
 pub mod deposit;
