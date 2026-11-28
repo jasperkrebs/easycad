@@ -9,6 +9,21 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-28: bead centreline export, and the Mosso lamp's handover for the robot cell (general-manager)
+
+Projects now go to the KUKA cell as a toolpath, not a program: the cell's owner plans the arm
+with his own pipeline and current cell model (`docs/printers.md`, "Bead centreline"). The engine
+writes each part's bead centreline as JSON (`beads.rs`, `files::Which::Beads`, `exportFile`'s
+`"beads:n"`): points in print order with up the wall, the bead, flow, speed, turn, and the
+settings. First package: `robot-prints/Mosso_Lamp_300/` (the owner's lamp: `main` with a
+double-sided E27 thread, and a Ø300 `cone` screwed onto its outside). Its `rebuild.mjs` rebuilds
+both parts and a thread fit test (each thread plus 5 mm) with any setting changed, so the cell
+can tune `fit` (on the diameter) and `joint_fit` (on the radius) itself; it ships with `steady`
+off (the first turn ramps its flow at the wall's speed, as the cell's globe does).
+`fit=1.5 line=4.5` matches the cell's proven E27 throat (centreline Ø46.0, bore Ø41.5).
+Open: no button for it in the app yet (the package's script is the way in); the cell hasn't
+printed the fit test.
+
 ## 2026-11-28: the view colours each move in its own colour (recipe-developer)
 
 Coloured by speed (or flow, width, layer), the view blended each colour into the next point's,

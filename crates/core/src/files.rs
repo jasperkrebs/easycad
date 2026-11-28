@@ -17,6 +17,9 @@ pub enum Which {
     Print(usize),
     /// The file of one of the recipe's `export` lines, by its index in `Evaluation::exports`.
     Export(usize),
+    /// The bead centreline of one of the recipe's `print` lines, as JSON (`beads`): for a
+    /// machine whose own pipeline plans the motion (a robot cell).
+    Beads(usize),
 }
 
 /// A file to save. `name` is empty when the recipe doesn't name it (the printed G-code; with
@@ -38,6 +41,25 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
     }
     let title = e.project.as_deref().unwrap_or("project");
     match which {
+        Which::Beads(i) => {
+            let print = e
+                .prints
+                .get(i)
+                .ok_or("this recipe has no such part to print")?;
+            let settings = settings(&e.params);
+            let text = crate::beads::json(
+                &print.path,
+                &crate::beads::Meta {
+                    project: title,
+                    part: &print.name,
+                    settings: &settings,
+                },
+            );
+            Ok(File {
+                name: format!("{}.json", print.name),
+                bytes: text.into_bytes(),
+            })
+        }
         Which::Print(i) => {
             if e.prints.is_empty() {
                 return Err(
@@ -222,6 +244,25 @@ mod tests {
                 [0, 1, 2].map(|c| [0, 1, 2].map(|k| f(at + 12 * c + 4 * k)))
             })
             .collect()
+    }
+
+    #[test]
+    fn each_part_of_the_lamp_makes_its_bead_centreline() {
+        let lamp = include_str!("../../../web/templates/lamp.easycad");
+        let e = evaluate(lamp, Quality::Final);
+        assert!(!e.prints.is_empty());
+        for (i, print) in e.prints.iter().enumerate() {
+            let file = make(&e, Which::Beads(i), &Profile::default()).unwrap();
+            assert_eq!(file.name, format!("{}.json", print.name));
+            let text = String::from_utf8(file.bytes).unwrap();
+            assert!(text.starts_with("{\n  \"format\": \"easycad-beads 1\",\n"));
+            assert!(text.contains(&format!("\"part\": \"{}\"", print.name)));
+            // Every point has its row, and the settings it was made with are in the header.
+            let rows = text.lines().filter(|l| l.starts_with("    [")).count();
+            assert_eq!(rows, print.path.points.len());
+            assert!(text.contains("\"Line width: "), "{}", &text[..600]);
+        }
+        assert!(make(&e, Which::Beads(e.prints.len()), &Profile::default()).is_err());
     }
 
     #[test]
