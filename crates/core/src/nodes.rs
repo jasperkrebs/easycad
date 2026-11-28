@@ -1951,6 +1951,14 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::accelerate),
     },
     Node {
+        name: "beads",
+        group: "Toolpaths",
+        inputs: &[req("path", "Toolpath", "")],
+        output: "List<Surface>",
+        doc: "The printed beads as solids, to export (`export beads(path) as \"part.stl\"`): each unbroken run of printing moves one tube with flat ends, its cross-section the bead's (width × layer height, rounded at the sides, its top at the nozzle), mitred at corners. A placed toolpath (`place`) gives its beads where it's shown, in the assembly.",
+        run: Run::Op(printing::beads),
+    },
+    Node {
         name: "skip",
         group: "Toolpaths",
         inputs: &[

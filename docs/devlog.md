@@ -18,6 +18,10 @@ leg, out each arm as two lines, round a tip ring for a heat-set insert and back;
 the arms leave; layers that thin along the arms (the tips lower than the leg, each move extruded
 for its own layer); screw holes into the leg (four on two faces, two on the others). New engine
 step `skip(path, where)`: the line travels across a field's zone (the holes), cut at its edges.
+Exports, all in the assembly's coordinates: the wood as STEP, each printed part as an STL of its
+beads (new step `beads(path)`: each run of printing moves a tube of its bead's cross-section; a
+placed part's beads where it's shown), and everything as one STL. Open: one file mixing STEP
+solids and meshes, with named objects (OBJ, or Rhino's 3dm), and Booleans for the holes.
 Open: the defaults are guesses until the owner has clicked through it and printed one.
 
 ## 2026-11-28: the view colours each move in its own colour (recipe-developer)

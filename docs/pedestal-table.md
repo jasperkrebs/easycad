@@ -55,6 +55,19 @@ The line doesn't print through a hole. The new `skip` step travels straight acro
 printer's travel speed, cut where it crosses the hole's edge, and starts printing again right
 there. A 5 mm hole in 3 mm layers is crossed by two layers.
 
+## Exports
+
+Every file is in the assembly's coordinates (the floor at z 0, the leg's middle at the origin).
+Import them together into Rhino and they line up:
+- `pedestal-table-wood.step`: the leg, the tabletop and its holes as solid pins, as separate
+  solids. Subtract the pins from the tabletop for its holes; the engine has no Boolean yet.
+- `pedestal-table-foot.stl` and `pedestal-table-mount.stl`: each printed part as its beads (the
+  new `beads` step), the top mount turned over under the tabletop. These are meshes: a part's
+  beads are far more triangles than a STEP file can carry (about 300 000 for the foot).
+- `pedestal-table.stl`: everything as one mesh.
+
+The G-code files still print each part flat on the bed.
+
 ## Checks
 
 The template warns about anything that doesn't fit:

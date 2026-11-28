@@ -158,6 +158,18 @@ leg       = rectangle(leg_width, leg_depth) |> extrude(height - top_thick) |> ca
 tabletop  = rectangle(top_width, top_length) |> extrude(top_thick) |> cap |> move(z: height - top_thick)
 top_holes = circle(table_hole / 2) |> move(x: m_px, y: m_py, z: height - top_thick - 0.5) |> extrude(top_thick + 1)
 
+# ---- Exports, all where they stand in the assembly (import them together and they line up):
+# the wood as STEP (the tabletop's holes as solid pins, to subtract), the printed beads as meshes.
+pins        = top_holes |> cap
+wood        = [leg, tabletop, pins]
+foot_beads  = beads(foot)
+mount_beads = beads(mount)
+everything  = flatten([[leg, tabletop], foot_beads, mount_beads])
+export wood as "pedestal-table-wood.step"
+export foot_beads as "pedestal-table-foot.stl"
+export mount_beads as "pedestal-table-mount.stl"
+export everything as "pedestal-table.stl"
+
 mark foot_loop for foot_arm, foot_chamfer "Foot"
 mark mount_loop for mount_arm, mount_chamfer "Top mount"
 

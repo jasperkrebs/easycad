@@ -5,6 +5,7 @@
 
 use crate::field::Field;
 use crate::geom::{P3, dist3, lerp3, sub3, unit3};
+use crate::surface::Surface;
 use crate::toolpath::{Event, EventKind, MAX_PATH_POINTS, Settings, Toolpath};
 
 /// A field's value at `p`, or a message naming it.
@@ -325,6 +326,107 @@ pub fn skip(
         }
     }
     out.copy_events(path, &|i| new_index.get(i).copied());
+    Ok(out)
+}
+
+/// The printed beads as solids, for an export (STL, STEP) or a look: each unbroken run of
+/// printing moves is one tube with flat ends, its cross-section the bead's (its width × its
+/// layer height, rounded at the sides, its top at the nozzle), turned along the path and mitred
+/// at corners. Where the toolpath is shown somewhere else (`place`), the beads are put there.
+pub fn beads(path: &Toolpath, max_points: usize) -> Result<Vec<Surface>, String> {
+    // The section: a rounded rectangle round its middle, `s` across, `u` up, corners as wide as
+    // the bead allows (a stadium); always 12 points (two may meet), anticlockwise seen along
+    // the path.
+    let shape = |w: f64, h: f64| -> Vec<[f64; 2]> {
+        let r = (w.min(h) / 2.0).max(1e-6);
+        let (a, b) = ((w / 2.0 - r).max(0.0), (h / 2.0 - r).max(0.0));
+        let mut out = Vec::with_capacity(12);
+        for (cx, cy, from) in [(a, b, 0.0), (-a, b, 90.0), (-a, -b, 180.0), (a, -b, 270.0)] {
+            for step in [0.0, 45.0, 90.0] {
+                let t = f64::to_radians(from + step);
+                out.push([cx + r * t.cos(), cy + r * t.sin()]);
+            }
+        }
+        out
+    };
+    let n = path.points.len();
+    let mut out = Vec::new();
+    let mut total = 0usize;
+    let mut i = 1;
+    while i < n {
+        if is_travel(path, i) {
+            i += 1;
+            continue;
+        }
+        // A run: points i-1 ..= j, every move between them printing and with a length.
+        let mut pts: Vec<usize> = vec![i - 1];
+        let mut j = i;
+        while j < n && !is_travel(path, j) {
+            if dist3(path.points[*pts.last().unwrap_or(&0)], path.points[j]) > 1e-6 {
+                pts.push(j);
+            }
+            j += 1;
+        }
+        i = j;
+        if pts.len() < 2 {
+            continue;
+        }
+        let at = |k: usize| path.points[pts[k]];
+        let dir = |a: P3, b: P3| unit3([b[0] - a[0], b[1] - a[1], 0.0]);
+        let mut sections = Vec::with_capacity(pts.len());
+        for k in 0..pts.len() {
+            // The bead of the move into the point (the first point: the first move's).
+            let (w, h) = path.bead_of(pts[k.max(1)]);
+            let din = (k > 0).then(|| dir(at(k - 1), at(k))).flatten();
+            let dout = (k + 1 < pts.len()).then(|| dir(at(k), at(k + 1))).flatten();
+            let side_of = |d: P3| [-d[1], d[0], 0.0];
+            let (side, stretch) = match (din, dout) {
+                (Some(a), Some(b)) => {
+                    let (sa, sb) = (side_of(a), side_of(b));
+                    match unit3([sa[0] + sb[0], sa[1] + sb[1], 0.0]) {
+                        // A mitre, at most twice as wide (a hairpin turns about on the spot).
+                        Some(m) => {
+                            let cos = m[0] * sa[0] + m[1] * sa[1];
+                            (m, (1.0 / cos.max(0.5)).min(2.0))
+                        }
+                        None => (sa, 1.0),
+                    }
+                }
+                (Some(a), None) | (None, Some(a)) => (side_of(a), 1.0),
+                // Straight up or down: any side will do.
+                (None, None) => ([1.0, 0.0, 0.0], 1.0),
+            };
+            let c = at(k);
+            let section: Vec<P3> = shape(w, h)
+                .iter()
+                .map(|[sx, uy]| {
+                    let p = [
+                        c[0] + side[0] * sx * stretch,
+                        c[1] + side[1] * sx * stretch,
+                        // Never below the bed (the start ramp's first moves).
+                        (c[2] - h / 2.0 + uy).max(0.0),
+                    ];
+                    path.view.as_ref().map_or(p, |x| x.apply(p))
+                })
+                .collect();
+            sections.push(section);
+        }
+        total += sections.len();
+        if total > max_points.min(MAX_PATH_POINTS) {
+            return Err("too many beads to build".into());
+        }
+        out.push(Surface {
+            sections,
+            closed: true,
+            capped: true,
+            straight: true,
+            looped: false,
+            revolution: None,
+        });
+    }
+    if out.is_empty() {
+        return Err("the toolpath prints nothing".into());
+    }
     Ok(out)
 }
 
@@ -1116,6 +1218,49 @@ mod tests {
             MAX_PATH_POINTS,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn beads_are_the_printed_solid() {
+        // One 20 mm line, 1 wide, 0.5 high (the part's), a travel, then another.
+        let mut p = line_path(
+            vec![
+                [0.0, 0.0, 0.5],
+                [20.0, 0.0, 0.5],
+                [20.0, 5.0, 0.5],
+                [30.0, 5.0, 0.5],
+            ],
+            20.0,
+        );
+        p.travel[2] = true;
+        let tubes = beads(&p, 1000).unwrap();
+        assert_eq!(tubes.len(), 2);
+        let mesh = tubes[0].mesh(1);
+        let v = crate::surface::signed_volume(&mesh);
+        // A stadium 1 × 0.5: a 0.5 × 0.5 square and a 0.25 mm circle (its ends here two
+        // flats each, a little less), 20 mm long; outward (positive).
+        let exact = (0.25 + std::f64::consts::PI * 0.0625) * 20.0;
+        assert!(v > 0.9 * exact && v <= exact + 1e-9, "{v} {exact}");
+        let zs: Vec<f32> = mesh.positions.chunks_exact(3).map(|q| q[2]).collect();
+        let (lo, hi) = zs
+            .iter()
+            .fold((f32::MAX, f32::MIN), |m, &z| (m.0.min(z), m.1.max(z)));
+        // Its top at the nozzle, a layer deep.
+        let nozzle = p.points[1][2] as f32;
+        assert!(
+            (hi - nozzle).abs() < 1e-6 && (hi - lo - 0.5).abs() < 1e-6,
+            "{lo} {hi}"
+        );
+        // Shown elsewhere: the beads go there.
+        let mut placed = p.clone();
+        placed.view = Some(crate::geom::Xform::placed(100.0, true));
+        let m = beads(&placed, 1000).unwrap()[0].mesh(1);
+        let (top, low) = (100.0 - f64::from(lo), 100.0 - f64::from(hi));
+        assert!(
+            m.positions
+                .chunks_exact(3)
+                .all(|q| f64::from(q[2]) >= low - 1e-4 && f64::from(q[2]) <= top + 1e-4)
+        );
     }
 
     #[test]

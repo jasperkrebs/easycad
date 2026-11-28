@@ -191,3 +191,47 @@ fn what_doesnt_fit_says_so() {
     let e = table(&[("foot_chamfer", n(0.0)), ("mount_chamfer", n(0.0))]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
 }
+
+#[test]
+fn it_all_exports_in_place() {
+    use crate::files::{Which, make};
+    use crate::gcode::Profile;
+    let e = table(&[]);
+    let files: Vec<&str> = e.exports.iter().map(|x| x.file.as_str()).collect();
+    assert_eq!(
+        files,
+        [
+            "pedestal-table-wood.step",
+            "pedestal-table-foot.stl",
+            "pedestal-table-mount.stl",
+            "pedestal-table.stl"
+        ]
+    );
+    for (i, file) in files.iter().enumerate() {
+        assert!(
+            make(&e, Which::Export(i), &Profile::default()).is_ok(),
+            "{file}"
+        );
+    }
+    // The top mount's beads where it's shown: turned over, its flat side against the
+    // tabletop's underside (735 mm up), 80 mm down from there.
+    let crate::value::Value::List(l) = &e.exports[2].value else {
+        panic!("a list of beads")
+    };
+    let zs: Vec<f64> = l
+        .items
+        .iter()
+        .filter_map(|v| match v {
+            crate::value::Value::Surface(s) => Some(s.sections.iter().flatten().map(|p| p[2])),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let (lo, hi) = zs
+        .iter()
+        .fold((f64::MAX, f64::MIN), |m, &z| (m.0.min(z), m.1.max(z)));
+    assert!(
+        (hi - 735.0).abs() < 1e-6 && (lo - 655.0).abs() < 1e-6,
+        "{lo} {hi}"
+    );
+}
