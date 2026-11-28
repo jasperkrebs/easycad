@@ -27,6 +27,7 @@ const TEMPLATES = [
   { id: 'vessel', name: 'Vessel' },
   { id: 'salt-shaker', name: 'Salt & pepper shaker' },
   { id: 'nutcracker', name: 'Nutcracker' },
+  { id: 'coat-hanger', name: 'Coat hanger' },
   { id: 'bend-stool', name: 'Bend stool' },
   { id: 'thread-connector', name: 'Thread connector' },
   { id: 'spiral-disc', name: 'Spiral disc' },
@@ -775,9 +776,10 @@ async function openSource(text, how = 'opened') {
 async function openTemplate(id) {
   const response = await fetch(`templates/${id}.easycad`);
   if (!response.ok) throw new Error(`template ${id}: ${response.status}`);
-  const text = await response.text();
-  // A new project: the printer's own defaults.
-  state.profiles = {};
+  // A new project: the printer's settings the template comes with (a `#~ printer` line, as a
+  // project file's), or the printer's own defaults.
+  const { text, printer } = withoutPrinter(await response.text());
+  state.profiles = printerSettingsOf(printer);
   await openSource(text);
   setPrinter(state.printer);
   setSaveName('');
@@ -793,6 +795,8 @@ async function templateText(id) {
       id,
       fetch(`templates/${id}.easycad`)
         .then((r) => (r.ok ? r.text() : null))
+        // Its printer settings are a new project's defaults, not part of its recipe.
+        .then((text) => (text === null ? null : withoutPrinter(text).text))
         .catch(() => null),
     );
   }

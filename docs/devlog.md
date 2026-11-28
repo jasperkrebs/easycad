@@ -9,6 +9,29 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-28: the Coat hanger template (recipe-developer)
+
+EasyGCode's coat hanger, simpler, as the owner asked ([coat-hanger.md](coat-hanger.md)): a rounded
+rectangle in vase mode, hooks (EasyGCode's spikes) on the front's flat stretch only (free ends,
+bottom and top in mm), two hanging pockets on the back (distance between them, gap, pocket, start
+layer, blend layers), flows in mm³/s for the wall, the hooks (out, along, in), the bridges, the
+blend's slow parts and the brim; speed-up after slow parts; clockwise or counter-clockwise.
+Defaults: the owner's first file; the second file's settings (hooks with their own bead, tilt,
+acceleration, the blend slowed above 1°) all work.
+
+- Engine (the owner's leave to do general steps): `vase_turns` (each turn its own shape, climbing a
+  layer by its own length; the pocket layer appears at once); `spikes` gained `bead_width` and
+  `bead_layer`, and sticks out level (it lost a hair on a rising spiral); `scatter`'s spacing
+  pass is now EasyGCode's exactly (pushes added up a round, stopping early), tested against its
+  output.
+- The app opens a template with the printer settings it carries (a `#~ printer` line, as a
+  project file's); the coat hanger carries the owner's G1 settings for it.
+- Checked against EasyGCode's G-code for both files: plain layers command for command, the
+  pockets' moves the same, the blend within 0.33 mm, the bridges' 218 slow moves the same, the
+  hooks' staples and feeds the same. Tests: `coat_hanger_tests.rs`, `vase_turns_print_each_turn_as_drawn`,
+  `relaxed_points_are_easygcodes`.
+- Open: print it; then an approved print.
+
 ## 2026-11-28: a kinder denoiser; the batch plan in the project file (claude/lampshade-light-render-wcvx6x)
 
 - Fixed: the denoise strength cleared the picture again (the renderer didn't keep where the

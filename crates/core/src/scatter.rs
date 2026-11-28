@@ -21,8 +21,9 @@ impl Mulberry32 {
 pub const MAX_SCATTER: usize = 5000;
 
 /// `count` points over x in −width/2..width/2 and y in 0..height (z = 0), each the best of 15
-/// random candidates (the one farthest from the points so far). With `relax`, 30 rounds push
-/// any two points closer than the ideal spacing for this many points apart.
+/// random candidates (the one farthest from the points so far). With `relax`, up to 30 rounds push
+/// any two points closer than the ideal spacing for this many points apart, EasyGCode's way:
+/// each round's pushes are added up and applied together.
 pub fn scatter(
     width: f64,
     height: f64,
@@ -61,31 +62,37 @@ pub fn scatter(
         pts.push(best);
     }
     if relax && count > 1 {
-        let target = ((2.0 / 3f64.sqrt()) * width * height / count as f64).sqrt();
+        // EasyGCode's relaxSpacing: each round adds up every pair's push first and moves the
+        // points after (damped by a half), and stops once no two points are too close.
+        let target = ((2.0 / 3f64.sqrt()) * (width * height / count as f64)).sqrt();
         for _ in 0..30 {
+            let mut moves = vec![[0.0f64; 2]; count];
+            let mut any_close = false;
             for a in 0..count {
                 for b in a + 1..count {
-                    let (p, q) = (pts[a], pts[b]);
-                    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+                    let (dx, dy) = (pts[b][0] - pts[a][0], pts[b][1] - pts[a][1]);
                     let d = dx.hypot(dy);
-                    if d >= target {
-                        continue;
+                    if d < 1e-9 {
+                        any_close = true;
+                        moves[a][0] -= target * 0.5;
+                        moves[b][0] += target * 0.5;
+                    } else if d < target {
+                        any_close = true;
+                        let push = (target - d) * 0.5 * 0.5;
+                        let (ux, uy) = (dx / d, dy / d);
+                        moves[a][0] -= ux * push;
+                        moves[a][1] -= uy * push;
+                        moves[b][0] += ux * push;
+                        moves[b][1] += uy * push;
                     }
-                    let (ux, uy) = if d > 1e-12 {
-                        (dx / d, dy / d)
-                    } else {
-                        (1.0, 0.0)
-                    };
-                    let push = 0.25 * (target - d).min(target);
-                    let clamp = |v: [f64; 2]| {
-                        [
-                            v[0].clamp(-width / 2.0, width / 2.0),
-                            v[1].clamp(0.0, height),
-                        ]
-                    };
-                    pts[a] = clamp([p[0] - ux * push, p[1] - uy * push]);
-                    pts[b] = clamp([q[0] + ux * push, q[1] + uy * push]);
                 }
+            }
+            if !any_close {
+                break;
+            }
+            for (p, m) in pts.iter_mut().zip(&moves) {
+                p[0] = (p[0] + m[0]).clamp(-width / 2.0, width / 2.0);
+                p[1] = (p[1] + m[1]).clamp(0.0, height);
             }
         }
     }
@@ -123,5 +130,31 @@ mod tests {
         assert!(closest > 3.0, "{closest}");
         assert_ne!(a, scatter(100.0, 50.0, 60, 8.0, true).unwrap());
         assert!(scatter(0.0, 1.0, 3, 1.0, false).is_err());
+    }
+
+    #[test]
+    fn relaxed_points_are_easygcodes() {
+        // EasyGCode's bestCandidate(12, -40, 40, 0, 30, 10) then relaxSpacing, in Node.js.
+        let want = [
+            [0.13948179825274548, 27.554920680677796],
+            [-36.92079832777381, 2.2294792206957936],
+            [26.47009474859671, 2.9104569734574373],
+            [40.0, 29.56522307857232],
+            [-36.07243578388749, 26.79149476326801],
+            [-8.328823069157357, 6.405380892351569],
+            [18.46133572434161, 26.29784142631707],
+            [8.468421173613025, 14.857003026053016],
+            [-22.363548657105937, 12.23346665911473],
+            [-20.879070074336397, 27.357501483552912],
+            [30.822550152369747, 17.46235146411182],
+            [11.560253987854495, 0.0],
+        ];
+        let got = scatter(80.0, 30.0, 12, 10.0, true).unwrap();
+        for (g, w) in got.iter().zip(want) {
+            assert!(
+                (g[0] - w[0]).abs() < 1e-9 && (g[1] - w[1]).abs() < 1e-9,
+                "{g:?} {w:?}"
+            );
+        }
     }
 }

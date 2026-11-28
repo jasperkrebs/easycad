@@ -1718,6 +1718,34 @@ pub static NODES: &[Node] = &[
         run: Run::Op(vase_revolve),
     },
     Node {
+        name: "vase_turns",
+        group: "Toolpaths",
+        inputs: &[
+            all(
+                "turns",
+                "List<Curve>",
+                "one closed curve per turn, from the bed up (drawn flat); the last repeats",
+            ),
+            req("layer", "Length", "how far each turn climbs"),
+            req(
+                "height",
+                "Length",
+                "where the spiral stops (part way round if not whole layers)",
+            ),
+            req("width", "Length", "line width"),
+            opt("speed", "Speed", 40.0, "print speed in mm/s"),
+            opt(
+                "flow",
+                "Number",
+                0.0,
+                "volumetric flow in mm³/s; when set, it sets each move's speed (flow ÷ bead area)",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Vase mode where every turn has its own shape (EasyGCode's coat hanger): turn k follows the k-th curve as drawn, climbing one `layer` by how far along its own length it has come, so a turn that changes shape sharply (a detour through the inside) prints exactly as drawn instead of blending in over the turn before (as `spiralize` does). Starts on the bed with extrusion ramping up over the first turn (its long moves cut to a line width) and stops at `height`: an open top.",
+        run: Run::Op(toolbox::vase_turns),
+    },
+    Node {
         name: "spiralize",
         group: "Toolpaths",
         inputs: &[
@@ -2148,9 +2176,21 @@ pub static NODES: &[Node] = &[
             opt("tip_speed", "Number", 1.0, "speed factor across the tip"),
             opt("in_speed", "Number", 1.0, "speed factor on the way back"),
             opt("dwell", "Number", 0.0, "pause at the tip, seconds"),
+            opt(
+                "bead_width",
+                "Length",
+                0.0,
+                "line width the spike is extruded for (0: the path's); the moves stay put",
+            ),
+            opt(
+                "bead_layer",
+                "Length",
+                0.0,
+                "layer height the spike is extruded for (0: the path's)",
+            ),
         ],
         output: "Toolpath",
-        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `scatter` makes good places.",
+        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `bead_width`/`bead_layer` extrude the spike's three moves for another bead (more or less plastic on the same moves; at a set flow, their speed follows). `scatter` makes good places.",
         run: Run::Op(printing::spikes),
     },
     Node {

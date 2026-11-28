@@ -1,0 +1,222 @@
+//! The Coat hanger template (web/templates/coat-hanger.easycad): EasyGCode's coat hanger, a
+//! rounded rectangle in vase mode with hooks on its flat front and two hanging pockets on the back.
+//! Its walls, pockets, blends, hooks and slow zones were checked against EasyGCode's own G-code for
+//! the owner's two settings files (the same moves to within 0.01 mm, the pockets' blends within
+//! 0.4 mm where EasyGCode resamples them); these tests keep what that showed.
+
+use crate::bead::bead_area;
+use crate::eval::{Evaluation, Quality, evaluate};
+use crate::toolpath::Toolpath;
+use easycad_lang::{Literal, set_values};
+
+const TEMPLATE: &str = include_str!("../../../web/templates/coat-hanger.easycad");
+
+fn hanger(values: &[(&str, Literal)]) -> Evaluation {
+    let v: Vec<(String, Literal)> = values
+        .iter()
+        .map(|(k, x)| (k.to_string(), x.clone()))
+        .collect();
+    evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+}
+
+fn n(x: f64) -> Literal {
+    Literal::Number(x)
+}
+
+fn path(e: &Evaluation) -> &Toolpath {
+    &e.prints.first().expect("it prints").path
+}
+
+/// The wall's moves (not the brim's): (index, point).
+fn wall(p: &Toolpath, width: f64) -> Vec<usize> {
+    (1..p.points.len())
+        .filter(|&i| !p.travel[i] && (p.settings(i).width - width).abs() < 1e-9)
+        .collect()
+}
+
+/// The hooks' tip moves: those that end more than half the length out from the front (above
+/// the brim).
+fn tips(p: &Toolpath, front: f64, length: f64) -> Vec<usize> {
+    (1..p.points.len())
+        .filter(|&i| !p.travel[i] && p.points[i][2] > 5.0 && p.points[i][1] < front - length / 2.0)
+        .collect()
+}
+
+#[test]
+fn a_coat_hanger_as_it_ships() {
+    let e = hanger(&[]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let moves = wall(p, 6.0);
+    // Clockwise from the front's middle, up to 610 mm, ending half way round (152.5 layers): on
+    // the back's middle.
+    let first = moves[0];
+    assert!(p.points[first][0] < 0.0 && (p.points[first][1] + 16.0).abs() < 1e-9);
+    let last = p.points[*moves.last().unwrap()];
+    assert!(
+        last[0].abs() < 1e-6 && (last[1] - 16.0).abs() < 1e-6 && (last[2] - 610.0).abs() < 1e-6
+    );
+
+    // Hooks: out 27 mm, 6 mm wide, only on the front's flat stretch (468 mm: 500 less two 16 mm
+    // corners), as many as 0.13 a cm² over it less the free bottom and top (28 and 16 mm). Each
+    // on the turn nearest its height, where the spiral passes it (EasyGCode's): up to half a layer
+    // below the free bottom, a layer and a half above the free top.
+    let t = tips(p, -16.0, 27.0);
+    let count = (0.13_f64 * (468.0 - 6.0) * (610.0 - 28.0 - 16.0) / 100.0).round() as usize;
+    assert_eq!(t.len(), 2 * count, "two tip corners a hook");
+    // (A hook at the very end of the flat can land a rounding's width onto the corner.)
+    assert!(t.iter().all(|&i| (p.points[i][1] + 43.0).abs() < 1e-4));
+    assert!(t.iter().all(|&i| p.points[i][0].abs() <= 234.0 + 1e-3));
+    assert!(
+        t.iter()
+            .all(|&i| p.points[i][2] > 28.0 - 2.0 && p.points[i][2] < 610.0 - 16.0 + 6.0)
+    );
+    // Out and along at 24 mm³/s (the wall's 188.5 slowed), back in ramping up to it.
+    let flow = |i: usize| p.settings(i).flow.unwrap_or(0.0) * p.speed_factor(i);
+    assert!(t.iter().all(|&i| (flow(i) - 24.0).abs() < 1e-9));
+
+    // The pockets, on layer 7 (28 to 32 mm): through each 85 mm gap in the back, 165.84 mm either
+    // side of the middle, to a line in from the front (y −10), slowly (6.86 mm³/s).
+    let in_gap = |i: usize| {
+        let q = p.points[i];
+        (q[0].abs() - 165.85).abs() < 42.5 && q[1] > -13.0
+    };
+    let pocket: Vec<usize> = moves
+        .iter()
+        .copied()
+        .filter(|&i| p.points[i][2] > 28.0 && p.points[i][2] < 32.0 && in_gap(i))
+        .collect();
+    let deepest = pocket
+        .iter()
+        .map(|&i| p.points[i][1])
+        .fold(f64::INFINITY, f64::min);
+    assert!((deepest + 10.0).abs() < 1e-6, "{deepest}");
+    assert!(pocket.len() > 200);
+    let mid = |i: usize| (p.points[i - 1][0] + p.points[i][0]) / 2.0;
+    assert!(
+        pocket
+            .iter()
+            .filter(|&&i| ((mid(i)).abs() - 165.85).abs() < 42.0)
+            .all(|&i| (flow(i) - 6.86).abs() < 1e-9)
+    );
+    // Blending back over 65 layers: half way, the pockets' line is half way back; from layer 73
+    // on, and below layer 7, the back wall is plain.
+    let deepest_at = |lo: f64, hi: f64| {
+        moves
+            .iter()
+            .filter(|&&i| p.points[i][2] > lo && p.points[i][2] < hi && in_gap(i))
+            .map(|&i| p.points[i][1])
+            .fold(f64::INFINITY, f64::min)
+    };
+    let half = deepest_at(4.0 * 39.0, 4.0 * 40.0);
+    assert!(half > -1.0 && half < 6.0, "{half}");
+    assert!((deepest_at(4.0 * 73.0 + 0.5, 600.0) - 16.0).abs() < 1e-6);
+    assert!((deepest_at(1.0, 28.0) - 16.0).abs() < 1e-6);
+}
+
+#[test]
+fn counter_clockwise_mirrors_it_and_hooks_tilt() {
+    let e = hanger(&[
+        ("direction", Literal::Text("counter-clockwise".into())),
+        ("hook_tilt", n(30.0)),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let moves = wall(p, 6.0);
+    assert!(p.points[moves[0]][0] > 0.0, "the other way round");
+    // Out from the front and up: 27 mm at 30°.
+    let t = tips(p, -16.0, 20.0);
+    assert!(!t.is_empty());
+    for &i in &t {
+        let q = p.points[i];
+        assert!((q[1] + 16.0 + 27.0 * 30f64.to_radians().cos()).abs() < 1e-4);
+    }
+    let first = t[0];
+    let rise = p.points[first][2] - p.points[first - 1][2];
+    assert!(
+        (rise - 27.0 * 30f64.to_radians().sin()).abs() < 0.05,
+        "{rise}"
+    );
+}
+
+#[test]
+fn hooks_keep_to_the_room_left_for_them() {
+    let e = hanger(&[
+        ("free_left", n(100.0)),
+        ("free_right", n(50.0)),
+        ("free_bottom", n(100.0)),
+        ("free_top", n(100.0)),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let t = tips(p, -16.0, 27.0);
+    // Left is −X, seen from the front.
+    assert!(t.iter().all(|&i| p.points[i][0] >= -234.0 + 100.0 - 1e-3));
+    assert!(t.iter().all(|&i| p.points[i][0] <= 234.0 - 50.0 + 1e-3));
+    assert!(
+        t.iter()
+            .all(|&i| p.points[i][2] > 98.0 && p.points[i][2] < 516.0)
+    );
+    let count = (0.13_f64 * (468.0 - 150.0 - 6.0) * 410.0 / 100.0).round() as usize;
+    assert_eq!(t.len(), 2 * count);
+}
+
+#[test]
+fn hooks_with_their_own_bead_and_flows() {
+    // The owner's second file: 2.5 mm layers, 4 mm line, hooks extruded as a 6 × 4 mm bead.
+    let e = hanger(&[
+        ("layer", n(2.5)),
+        ("line", n(4.0)),
+        ("flow", n(175.0)),
+        ("out_flow", n(38.0)),
+        ("tip_flow", n(15.0)),
+        ("in_flow", n(55.0)),
+        ("hook_line", n(6.0)),
+        ("hook_layer", n(4.0)),
+        ("accel", n(6.0)),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let t = tips(p, -16.0, 27.0);
+    // EasyGCode's feeds: 38 and 15 mm³/s through the hook's own bead.
+    let feed = |i: usize| p.settings(i).feed_for(p.area(i)) * p.speed_factor(i);
+    let out = t[0];
+    assert!((p.area(out) - bead_area(6.0, 4.0)).abs() < 1e-12);
+    assert!((feed(out) - 38.0 * 60.0 / bead_area(6.0, 4.0)).abs() < 1e-6);
+    assert!((feed(out + 1) - 15.0 * 60.0 / bead_area(6.0, 4.0)).abs() < 1e-6);
+    // The way back ramps up to 55 mm³/s, the wall after it up to the wall's flow.
+    let back = (out + 2..p.points.len())
+        .find(|&i| (p.points[i][1] + 16.0).abs() < 1e-9)
+        .unwrap();
+    assert!((feed(back) - 55.0 * 60.0 / bead_area(6.0, 4.0)).abs() < 1e-6);
+    assert!(feed(back + 1) < feed(back + 8));
+}
+
+#[test]
+fn what_doesnt_fit_says_so() {
+    let warns = |values: &[(&str, Literal)]| -> String {
+        hanger(values)
+            .diagnostics
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    assert!(warns(&[("spacing", n(60.0))]).contains("don't fit"));
+    assert!(warns(&[("hang_layer", n(200.0))]).contains("reach the top"));
+    assert!(warns(&[("free_left", n(500.0))]).contains("No hooks"));
+    assert!(warns(&[("radius", n(40.0))]).contains("half the depth"));
+    // Off, they're simply not there.
+    let e = hanger(&[
+        ("hooks", Literal::Bool(false)),
+        ("hangers", Literal::Bool(false)),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    assert!(tips(p, -16.0, 27.0).is_empty());
+    assert!(
+        wall(p, 6.0)
+            .iter()
+            .all(|&i| p.points[i][1].abs() > 15.9 || p.points[i][0].abs() > 233.9)
+    );
+}

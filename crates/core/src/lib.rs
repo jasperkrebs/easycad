@@ -44,6 +44,8 @@ pub use eval::{
 #[cfg(test)]
 mod blocks_tests;
 #[cfg(test)]
+mod coat_hanger_tests;
+#[cfg(test)]
 mod eval_tests;
 #[cfg(test)]
 mod golden_tests;
