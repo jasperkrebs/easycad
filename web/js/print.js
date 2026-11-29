@@ -14,6 +14,7 @@ const EASYGCODE = {
   endLift: 50,
   travelSpeed: 100,
   center: [125, 125],
+  rotation: 0,
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
   pellet: {
     up: 210, mid: 210, down: 210, bed: 50, pa: 0.3, purge: 5000, fan: 0,
@@ -198,6 +199,7 @@ const FIELDS = [
   { key: 'bed.2', label: 'Build height', unit: 'mm', min: 1, max: 5000 },
   { key: 'center.0', label: 'Recipe origin at X', unit: 'mm', min: -5000, max: 5000 },
   { key: 'center.1', label: 'Recipe origin at Y', unit: 'mm', min: -5000, max: 5000 },
+  { key: 'rotation', label: 'Turn the print on the bed', unit: '°', min: -360, max: 360, not: 'robot' },
   { key: 'travelSpeed', label: 'Travel speed', unit: 'mm/s', min: 1, max: 2000, not: 'robot' },
   { key: 'maxFlow', label: 'Max flow (0: no check)', unit: 'mm³/s', min: 0, max: 2000 },
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
@@ -430,7 +432,7 @@ export function describePrinter(id, profile) {
 export function machineGuide() {
   const nozzles = G1.nozzles.map((n) => `${n.d} mm: layer ${n.layer}, line ${n.line}${n.maxFlow ? `, up to ~${n.maxFlow} mm³/s` : ''}`);
   return `The pellet printer is a Ginger Additive G1 (Klipper, 3 heating zones, E in mm³), and every pellet template is made for it:
-- Build volume 1000 × 1000 × 1000 mm. The recipe origin sits at the bed's centre (X500 Y500, from the bed size; set_printer \`center.0\`/\`center.1\` offsets it). The bed's temperature sensor is there too: a large solid bottom right over it can fool the bed into its 110 °C cutoff.
+- Build volume 1000 × 1000 × 1000 mm. The recipe origin sits at the bed's centre (X500 Y500, from the bed size; set_printer \`center.0\`/\`center.1\` offsets it; \`rotation\` (degrees, counter-clockwise) turns the whole print about the origin on the bed, 180 to put the front at the back, as the part fan blows harder from the front). The bed's temperature sensor is there too: a large solid bottom right over it can fool the bed into its 110 °C cutoff.
 - Nozzles are interchangeable and chosen per project (the user mostly runs the 5 mm; a project's notes may say which), with Ginger's layer height and line width: ${nozzles.join('; ')}. Layers thicker than about half the nozzle drag it on the layer below.
 - Flow: Ginger's profiles run 200 mm³/s (up to 500 on big nozzles with the right material). Below about ${G1.lowFlow} mm³/s (and really around 100) the barrel inlet can plug, because the passing pellets are what cool it: at low flow, run the upper (feeding) zone 10–40 °C below the other two, never hotter. Layer time, not flow, is usually what limits a good print: thick beads need time to cool.
 - Zones: upper (feeding, Klipper's \`extruder\`), middle (melting, \`extruder1\`), lower (nozzle, \`extruder2\`), each ${minExtrudeTemp}–${maxTemp} °C (Klipper won't extrude below ${minExtrudeTemp}); bed up to ${maxBed} °C. Material presets (set_printer \`material\`, from Ginger Slicer): ${G1.materials.map((m) => `${m.name} ${m.up}/${m.mid}/${m.down}, bed ${m.bed}, ${m.maxFlow} mm³/s`).join('; ')}.
@@ -526,11 +528,16 @@ export function printChecks(st, printerId, profile) {
   const machine = printer.machine;
   const [bx, by, bz] = profile.bed;
   const [cx, cy] = profile.center;
+  // The print's footprint as it goes on the bed: its box's corners turned by `rotation` (the
+  // box of the turned box: a little larger than the print at an angle, exact at 90° steps).
   const b = st.bounds;
-  const x0 = b.min[0] + cx;
-  const x1 = b.max[0] + cx;
-  const y0 = b.min[1] + cy;
-  const y1 = b.max[1] + cy;
+  const turn = ((profile.rotation || 0) * Math.PI) / 180;
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const corners = [[b.min[0], b.min[1]], [b.max[0], b.min[1]], [b.max[0], b.max[1]], [b.min[0], b.max[1]]].map(([x, y]) => [x * c - y * s, x * s + y * c]);
+  const x0 = Math.min(...corners.map((q) => q[0])) + cx;
+  const x1 = Math.max(...corners.map((q) => q[0])) + cx;
+  const y0 = Math.min(...corners.map((q) => q[1])) + cy;
+  const y1 = Math.max(...corners.map((q) => q[1])) + cy;
   const onBed = x0 >= 0 && x1 <= bx && y0 >= 0 && y1 <= by;
   // Word joiners keep a range like "65–186" on one line.
   const span = (axis, a, z) => `${axis} ${fmt(a)}⁠–⁠${fmt(z)}`;

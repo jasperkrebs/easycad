@@ -1023,7 +1023,7 @@ function onProfileChange() {
   moveTimes = null; // the travel speed counts in the playback's times
   // The extrusion multiplier counts in the simulation.
   if (state.simulate && state.last) run('final');
-  viewport.setBed(state.profile.bed, state.profile.center);
+  viewport.setBed(state.profile.bed, state.profile.center, state.profile.rotation || 0);
   renderPrintTab();
   if (state.last) renderExports(state.last);
 }

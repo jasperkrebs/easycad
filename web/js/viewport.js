@@ -487,7 +487,12 @@ export function createViewport(canvas, hooks = {}) {
     grid = new THREE.GridHelper(1, 8, c, c);
     grid.scale.set(w, 1, d);
     grid.rotation.x = Math.PI / 2;
-    grid.position.set(w / 2 - bed.center[0], d / 2 - bed.center[1], 0);
+    // A print turned on the bed (the printer's `rotation`): the bed turns the other way round
+    // the origin, so the view still shows the recipe as it's drawn.
+    const turn = -((bed.rotation || 0) * Math.PI) / 180;
+    const [px, py] = [w / 2 - bed.center[0], d / 2 - bed.center[1]];
+    grid.position.set(px * Math.cos(turn) - py * Math.sin(turn), px * Math.sin(turn) + py * Math.cos(turn), 0);
+    grid.rotation.set(Math.PI / 2, turn, 0);
     scene.add(grid);
   }
 
@@ -1099,9 +1104,10 @@ export function createViewport(canvas, hooks = {}) {
     /**
      * @param {number[]} size bed width and depth in mm
      * @param {number[]} center where the recipe's origin sits on the bed, in mm
+     * @param {number} [rotation] the print turned on the bed, in degrees (counter-clockwise)
      */
-    setBed(size, center) {
-      bed = { size: [size[0], size[1]], center: [center[0], center[1]] };
+    setBed(size, center, rotation = 0) {
+      bed = { size: [size[0], size[1]], center: [center[0], center[1]], rotation };
       rebuildGrid();
       requestRender();
     },

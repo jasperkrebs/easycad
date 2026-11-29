@@ -28,6 +28,15 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-11-29: turn the print on the bed (recipe-developer)
+
+The owner's G1 fan blows harder in front of the nozzle than behind it. A new printer setting,
+"Turn the print on the bed" (`rotation` in the profile, degrees counter-clockwise about the recipe
+origin), turns the whole G-code before it is written (`gcode::write`), so 180° puts the print's
+front at the back. The bed check (engine and Print tab) and the view's bed turn with it; saved
+with the printer settings in a project file. Not for the robot (its program is planned in the
+cell). Test: `the_print_can_be_turned_on_the_bed`.
+
 ## 2026-11-28: the Pedestal table template; `skip` (recipe-developer)
 
 A wooden top on one wooden post, joined by two printed parts, all shown assembled

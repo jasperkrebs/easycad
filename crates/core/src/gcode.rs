@@ -130,6 +130,10 @@ pub struct Profile {
     pub travel_speed: f64,
     /// Where the recipe's origin sits on the bed (x, y), in mm.
     pub center: [f64; 2],
+    /// The whole print turned about the recipe's origin, in degrees (counter-clockwise seen from
+    /// above) before it goes on the bed: 180 puts what faces the front at the back (a part fan
+    /// that blows harder from one side).
+    pub rotation: f64,
     /// Bed width, depth and build height, in mm: the toolpath must fit inside.
     pub bed: [f64; 3],
     pub filament: Filament,
@@ -147,6 +151,7 @@ impl Default for Profile {
             end_lift: 50.0,
             travel_speed: 100.0,
             center: [125.0, 125.0],
+            rotation: 0.0,
             bed: [1000.0, 1000.0, 1000.0],
             filament: Filament::default(),
             pellet: Pellet::default(),
@@ -369,8 +374,29 @@ pub fn write(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, 
     if profile.robot.is_some() {
         return Err("the robot takes a robot program, not G-code".into());
     }
+    let turned;
+    let path = match turn(path, profile)? {
+        Some(t) => {
+            turned = t;
+            &turned
+        }
+        None => path,
+    };
     check(path, profile)?;
     emit(path, profile, title)
+}
+
+/// The toolpath turned by the profile's `rotation` about the recipe's origin, when it has one.
+fn turn(path: &Toolpath, profile: &Profile) -> Result<Option<Toolpath>, String> {
+    let r = profile.rotation;
+    if !r.is_finite() {
+        return Err(format!("the print's rotation must be a number, got {r}"));
+    }
+    if r.rem_euclid(360.0) == 0.0 {
+        return Ok(None);
+    }
+    path.transformed(&crate::geom::Xform::rotate_z(r), 1.0)
+        .map(Some)
 }
 
 /// [`write`] without the safety checks, for golden tests against G-code that EasyGCode writes
@@ -931,6 +957,74 @@ mod tests {
         );
         assert!(!body[4].contains('F'));
         assert_eq!(body.len(), 3 + 4);
+    }
+
+    #[test]
+    fn the_print_can_be_turned_on_the_bed() {
+        let ring = Curve::circle(10.0, 4);
+        let path = toolpath::from_curves(
+            &[&ring],
+            Settings::new(2.0, 0.6, 20.0).unwrap(),
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        let body = |rotation: f64| -> Vec<String> {
+            let profile = Profile {
+                include_start_end: false,
+                rotation,
+                ..Profile::default()
+            };
+            let out = write(&path, &profile, "ring").unwrap().text;
+            out.lines()
+                .filter(|l| !l.starts_with(';'))
+                .map(str::to_string)
+                .collect()
+        };
+        // Half a turn about the origin (X125 Y125): the start on +X goes to −X, the first
+        // corner from +Y to −Y; the same plastic.
+        let (plain, turned) = (body(0.0), body(180.0));
+        assert_eq!(turned[2], "G0 X115.000 Y125.000 Z0.600 F6000");
+        assert!(turned[3].starts_with("G1 X125.000 Y115.000 Z0.600 E"));
+        let e = |l: &str| {
+            l.split(" E")
+                .nth(1)
+                .map(|r| r.split(' ').next().map(str::to_string))
+        };
+        assert_eq!(e(&plain[3]), e(&turned[3]));
+        // A whole turn changes nothing; a turn that takes it off the bed is refused (a square
+        // 50 to 60 mm out along X, the origin 55 mm from the bed's edge).
+        assert_eq!(body(360.0), plain);
+        let off = Curve::new(
+            vec![
+                [50.0, 0.0, 0.0],
+                [60.0, 0.0, 0.0],
+                [60.0, 10.0, 0.0],
+                [50.0, 10.0, 0.0],
+            ],
+            true,
+        );
+        let off = toolpath::from_curves(
+            &[&off],
+            Settings::new(2.0, 0.6, 20.0).unwrap(),
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        let at = |rotation: f64| Profile {
+            center: [55.0, 125.0],
+            rotation,
+            ..Profile::default()
+        };
+        assert!(write(&off, &at(0.0), "square").is_ok());
+        assert!(
+            write(&off, &at(180.0), "square")
+                .unwrap_err()
+                .contains("leaves the bed")
+        );
+        let bad = Profile {
+            rotation: f64::NAN,
+            ..Profile::default()
+        };
+        assert!(write(&path, &bad, "ring").is_err());
     }
 
     #[test]
