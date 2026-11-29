@@ -54,7 +54,13 @@ All flows in mm³/s: the wall's, the hook's three, the bridge's, the blend's slo
 brim's. `Flow round the corners` (0: the wall's) prints the four rounded corners slower: every
 move whose middle is on a corner's arc, so the bead isn't pulled in across the bend (the owner saw
 the corners drag inwards). Keep pressure advance at 0 in vase mode (printers.md): it doesn't stop
-that pull, and above 0 it marks the wall. `Speed-up after slow parts` (mm/s², 0: at once) ramps back up after a hook or a bridge
+that pull, and above 0 it marks the wall.
+
+`Slow down into slow parts too` (on, shown when `Speed-up after slow parts` is above 0) eases the
+line down into every slower part (a corner, a hook, a bridge) at the same rate it speeds back up,
+in steps: 8 on each move between the slowest it's allowed and its own speed. Where two slow parts
+are too close for the full speed, it gets only as fast as it can and eases down again. Off:
+EasyGCode's way, down at once and up in steps. At 0 (as it ships) both are at once. `Speed-up after slow parts` (mm/s², 0: at once) ramps back up after a hook or a bridge
 (EasyCAD also ramps the way back into the wall after a hook's slow tip, which EasyGCode doesn't).
 
 ## Brim

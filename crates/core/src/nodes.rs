@@ -1945,9 +1945,15 @@ pub static NODES: &[Node] = &[
         inputs: &[
             req("path", "Toolpath", ""),
             req("acceleration", "Number", "mm/s²"),
+            opt(
+                "decelerate",
+                "Bool",
+                0.0,
+                "true: also slow down into slower moves, at the same rate",
+            ),
         ],
         output: "Toolpath",
-        doc: "Speed that only rises as fast as `acceleration` allows: wherever a move is faster than the one before, the stretch after it is cut into 8 pieces that speed up step by step (EasyGCode's acceleration ramps after its spikes and bridges).",
+        doc: "Speed that only rises as fast as `acceleration` allows: wherever a move is faster than the one before, the stretch after it is cut into 8 pieces that speed up step by step (EasyGCode's acceleration ramps after its spikes and bridges). `decelerate: true` also eases down into every slower move at the same rate, and where two slow parts are too close for the full speed it only gets as fast as it can between them: 8 steps on each move between the slowest it's allowed and its own speed, each piece at the step at or just above what's allowed.",
         run: Run::Op(printing::accelerate),
     },
     Node {

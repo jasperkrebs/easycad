@@ -133,7 +133,12 @@ pub(super) fn tilt(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
 
 pub(super) fn accelerate(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
-    let out = toolpath_ops::accelerate(path, a.num(1)?, ctx.remaining().min(MAX_PATH_POINTS))?;
+    let limit = ctx.remaining().min(MAX_PATH_POINTS);
+    let out = if a.flag(2)? {
+        toolpath_ops::accelerate_both(path, a.num(1)?, limit)?
+    } else {
+        toolpath_ops::accelerate(path, a.num(1)?, limit)?
+    };
     ctx.spend(out.points.len())?;
     Ok(Value::Toolpath(Rc::new(out)))
 }

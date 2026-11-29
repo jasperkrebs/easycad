@@ -48,6 +48,11 @@ After a print: the hooks' ends kept dragging out, and the rounded corners pulled
 on over the skipped stretch); the template's "Back in where it left the wall" uses it, on by
 default. "Flow round the corners" (mm³/s, 0: the wall's) slows the moves on the corners' arcs.
 Pressure advance stays 0 in vase mode. Test: `hooks_end_where_they_left_and_corners_go_slower`.
+Then `accelerate(decelerate: true)` (`accelerate_both`): also eases down into slower moves, each
+place's speed the lowest of its own, what it can reach from the slow places before it and what it
+can still slow down from to those after it, in 8 steps a move; the template's "Slow down into slow
+parts too" (on; only with a speed-up above 0). Tests: `accelerate_both_eases_in_and_out`,
+`it_eases_into_and_out_of_the_corners`.
 Open: the owner's print to set the corner flow.
 
 ## 2026-11-29: turn the print on the bed (recipe-developer)

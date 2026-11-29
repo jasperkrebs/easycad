@@ -232,6 +232,166 @@ pub fn accelerate(
     Ok(out)
 }
 
+/// Speed that rises and falls no faster than `acceleration` (mm/s²): before a slower move the
+/// line eases down to it, after one it eases back up, and where two slow moves are too close
+/// for the full speed it only gets as fast as it can and eases down again. Within each unbroken
+/// run of printing moves, the speed allowed at a place is the lowest of its move's own, what
+/// it can reach from every slower place before it, and what it can still slow down from to
+/// every slower place after it. That is printed in steps: 8 on each move between the slowest
+/// it's allowed (at one of its ends) and its own speed, each piece at the step at or just above
+/// what's allowed along it.
+pub fn accelerate_both(
+    path: &Toolpath,
+    acceleration: f64,
+    max_points: usize,
+) -> Result<Toolpath, String> {
+    if !(acceleration.is_finite() && acceleration > 0.0) {
+        return Err(format!(
+            "`acceleration` must be more than 0 mm/s², got {acceleration}"
+        ));
+    }
+    const STEPS: f64 = 8.0;
+    let a = acceleration;
+    let n = path.points.len();
+    let len: Vec<f64> = (0..n)
+        .map(|i| {
+            if i == 0 {
+                0.0
+            } else {
+                dist3(path.points[i - 1], path.points[i])
+            }
+        })
+        .collect();
+    let v: Vec<f64> = (0..n)
+        .map(|i| {
+            if is_travel(path, i) {
+                0.0
+            } else {
+                speed_of(path, i)
+            }
+        })
+        .collect();
+    // The fastest each point may be passed, from the moves before it (vf) and after it (vb).
+    let mut vf = vec![0.0; n];
+    let mut vb = vec![0.0; n];
+    let printing = |i: usize| i < n && !is_travel(path, i);
+    for i in 1..n {
+        if !printing(i) {
+            continue;
+        }
+        let into = if printing(i - 1) { vf[i - 1] } else { v[i] };
+        let reach = (into * into + 2.0 * a * len[i]).sqrt();
+        let junction = if printing(i + 1) {
+            v[i].min(v[i + 1])
+        } else {
+            v[i]
+        };
+        vf[i] = reach.min(junction);
+    }
+    for i in (1..n).rev() {
+        if !printing(i) {
+            continue;
+        }
+        vb[i] = if printing(i + 1) {
+            let back = (vb[i + 1] * vb[i + 1] + 2.0 * a * len[i + 1]).sqrt();
+            back.min(v[i].min(v[i + 1]))
+        } else {
+            v[i]
+        };
+    }
+    let mut out = path.emptied();
+    let mut new_index = Vec::with_capacity(n);
+    let mut starts = path.layer_starts.iter().peekable();
+    let copy = |out: &mut Toolpath, i: usize, p: P3, factor: f64| {
+        out.points.push(p);
+        out.travel.push(path.travel.get(i).copied().unwrap_or(true));
+        out.flow.push(path.flow.get(i).copied().unwrap_or(0.0));
+        out.turn.push(path.turn.get(i).copied().unwrap_or(0.0));
+        out.part.push(path.part.get(i).copied().unwrap_or(0));
+        out.height.push(path.height.get(i).copied().unwrap_or(0.0));
+        out.width.push(path.width.get(i).copied().unwrap_or(0.0));
+        out.speed.push(factor);
+    };
+    for i in 0..n {
+        if starts.peek() == Some(&&i) {
+            out.layer_starts.push(out.points.len());
+            starts.next();
+        }
+        let p = path.points[i];
+        let factor = path.speed_factor(i);
+        if !printing(i) || len[i] <= 0.0 {
+            copy(&mut out, i, p, factor);
+            new_index.push(out.points.len() - 1);
+            continue;
+        }
+        let q = path.points[i - 1];
+        let (vi, l) = (v[i], len[i]);
+        let start_v = if printing(i - 1) { vf[i - 1] } else { vi };
+        let end_v = vb[i];
+        let allowed = |x: f64| {
+            vi.min((start_v * start_v + 2.0 * a * x).sqrt())
+                .min((end_v * end_v + 2.0 * a * (l - x).max(0.0)).sqrt())
+        };
+        // Along a move what's allowed is lowest at one of its ends: the steps run from there
+        // to the move's own speed.
+        let (lo, hi) = (allowed(0.0).min(allowed(l)), vi);
+        if hi - lo <= 1e-9 * hi {
+            copy(&mut out, i, p, factor);
+            new_index.push(out.points.len() - 1);
+            continue;
+        }
+        // The step at or just above a speed, never above the move's own.
+        let step_of = |s: f64| {
+            ((s - lo) / (hi - lo) * STEPS - 1e-9)
+                .ceil()
+                .clamp(0.0, STEPS)
+        };
+        let speed_of_step = |k: f64| (lo + (hi - lo) * k / STEPS).min(vi);
+        // Read along the move every half millimetre (at least 16 times) for where the step
+        // changes, each change found to 1e-6 of the move.
+        let samples = ((l / 0.5).ceil() as usize).clamp(16, 100_000);
+        let mut k_now = step_of(allowed(0.0));
+        let mut from = 0.0;
+        for j in 1..=samples {
+            let t = j as f64 / samples as f64;
+            let k = step_of(allowed(t * l));
+            // Every step it passes between two readings (several, where the speed changes
+            // fast), each where it changes.
+            let mut lo_t = (j - 1) as f64 / samples as f64;
+            while k != k_now {
+                let mut hi_t = t;
+                while hi_t - lo_t > 1e-6 {
+                    let mid = (lo_t + hi_t) / 2.0;
+                    if step_of(allowed(mid * l)) == k_now {
+                        lo_t = mid;
+                    } else {
+                        hi_t = mid;
+                    }
+                }
+                let cut = (lo_t + hi_t) / 2.0;
+                if cut > from + 1e-9 {
+                    copy(
+                        &mut out,
+                        i,
+                        lerp3(q, p, cut),
+                        factor * speed_of_step(k_now) / vi,
+                    );
+                    from = cut;
+                }
+                k_now = step_of(allowed(hi_t * l));
+                lo_t = hi_t;
+            }
+        }
+        copy(&mut out, i, p, factor * speed_of_step(k_now) / vi);
+        new_index.push(out.points.len() - 1);
+        if out.points.len() > max_points.min(MAX_PATH_POINTS) {
+            return Err("the ramps need too many points; use a higher acceleration".into());
+        }
+    }
+    out.copy_events(path, &|i| new_index.get(i).copied());
+    Ok(out)
+}
+
 /// Where `inside` is more than 0.5 the path doesn't print: each printing move is read every
 /// `step` mm, cut where it crosses in or out (found to 1e-6 of the move), and the pieces inside
 /// become travels (no plastic, the printer's travel speed), so a hole through a wall is a clean
@@ -1271,6 +1431,99 @@ mod tests {
                 .chunks_exact(3)
                 .all(|q| f64::from(q[2]) >= low - 1e-4 && f64::from(q[2]) <= top + 1e-4)
         );
+    }
+
+    #[test]
+    fn accelerate_both_eases_in_and_out() {
+        // 20 mm/s, a slow stretch at 5 mm/s from x 40 to 50, then 20 again; 10 mm/s².
+        let mut p = line_path(
+            vec![
+                [0.0; 3],
+                [40.0, 0.0, 0.0],
+                [50.0, 0.0, 0.0],
+                [100.0, 0.0, 0.0],
+            ],
+            20.0,
+        );
+        p.speed[2] = 0.25;
+        let r = accelerate_both(&p, 10.0, 10_000).unwrap();
+        // Each piece's speed (mm/s) and the stretch it covers.
+        let pieces: Vec<(f64, f64, f64)> = (1..r.points.len())
+            .map(|i| (r.points[i - 1][0], r.points[i][0], 20.0 * r.speed_factor(i)))
+            .collect();
+        let allowed = |x: f64| {
+            let up = if x >= 50.0 {
+                (25.0 + 20.0 * (x - 50.0)).sqrt()
+            } else {
+                5.0
+            };
+            let down = if x <= 40.0 {
+                (25.0 + 20.0 * (40.0 - x)).sqrt()
+            } else {
+                5.0
+            };
+            if x >= 50.0 {
+                20f64.min(up)
+            } else if x <= 40.0 {
+                20f64.min(down)
+            } else {
+                5.0
+            }
+        };
+        let step = 15.0 / 8.0;
+        for &(a, b, v) in &pieces {
+            // At or just above what's allowed anywhere along it, at most a step more.
+            let most = allowed(a).max(allowed(b));
+            assert!(
+                v >= most - 1e-3 && v <= most + step + 1e-6,
+                "{a}..{b}: {v} vs {most}"
+            );
+        }
+        // Slowing down starts where what's allowed drops below the top step (18.125 mm/s:
+        // (18.125² − 5²) / 2a = 15.18 mm before the slow stretch); speeding up gets back to
+        // the full speed as far after it; the slow stretch itself is untouched.
+        let slowing: Vec<&(f64, f64, f64)> = pieces
+            .iter()
+            .filter(|q| q.1 <= 40.0 && q.2 < 20.0)
+            .collect();
+        let begins = 40.0 - (18.125f64.powi(2) - 25.0) / 20.0;
+        assert!((slowing[0].0 - begins).abs() < 1e-4, "{:?}", slowing[0]);
+        assert!(
+            pieces
+                .iter()
+                .any(|q| (q.0 - 40.0).abs() < 1e-9 && (q.2 - 5.0).abs() < 1e-9)
+        );
+        let last_up = pieces.iter().rfind(|q| q.0 >= 50.0 && q.2 < 20.0).unwrap();
+        assert!(
+            (last_up.1 - (50.0 + 40.0 - begins)).abs() < 1e-4,
+            "{last_up:?}"
+        );
+        // Speeds only fall towards the slow stretch and only rise after it.
+        for w in pieces.windows(2) {
+            if w[1].0 < 40.0 {
+                assert!(w[1].2 <= w[0].2 + 1e-9);
+            } else if w[0].0 >= 50.0 {
+                assert!(w[1].2 >= w[0].2 - 1e-9);
+            }
+        }
+        // Two slow stretches 10 mm apart: the line between them never gets past what it can
+        // reach in 5 mm and still slow down in the next 5 (√(25 + 2·10·5) ≈ 11.2 mm/s).
+        let mut p = line_path(
+            vec![
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [20.0, 0.0, 0.0],
+                [30.0, 0.0, 0.0],
+            ],
+            20.0,
+        );
+        p.speed[1] = 0.25;
+        p.speed[3] = 0.25;
+        let r = accelerate_both(&p, 10.0, 10_000).unwrap();
+        let top = (1..r.points.len())
+            .map(|i| 20.0 * r.speed_factor(i))
+            .fold(0.0, f64::max);
+        assert!(top <= 125f64.sqrt() + step && top < 20.0, "{top}");
     }
 
     #[test]
