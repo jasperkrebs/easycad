@@ -138,6 +138,31 @@ pub(super) fn accelerate(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     Ok(Value::Toolpath(Rc::new(out)))
 }
 
+pub(super) fn beads(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    ctx.spend(path.points.len().saturating_mul(12))?;
+    let out = toolpath_ops::beads(path, ctx.remaining().min(MAX_PATH_POINTS))?;
+    Value::list(
+        out.into_iter()
+            .map(|s| Value::Surface(Rc::new(s)))
+            .collect(),
+    )
+}
+
+pub(super) fn skip(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    ctx.spend(path.points.len())?;
+    let inside = a.field(1)?;
+    let out = toolpath_ops::skip(
+        path,
+        &inside,
+        a.num(2)?,
+        ctx.remaining().min(MAX_PATH_POINTS),
+    )?;
+    ctx.spend(out.points.len())?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
 pub(super) fn fan(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
     ctx.spend(path.points.len())?;

@@ -1951,6 +1951,35 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::accelerate),
     },
     Node {
+        name: "beads",
+        group: "Toolpaths",
+        inputs: &[req("path", "Toolpath", "")],
+        output: "List<Surface>",
+        doc: "The printed beads as solids, to export (`export beads(path) as \"part.stl\"`): each unbroken run of printing moves one tube with flat ends, its cross-section the bead's (width × layer height, rounded at the sides, its top at the nozzle), mitred at corners. A placed toolpath (`place`) gives its beads where it's shown, in the assembly.",
+        run: Run::Op(printing::beads),
+    },
+    Node {
+        name: "skip",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            req(
+                "where",
+                NUM,
+                "a field: 1 (more than 0.5) where the path doesn't print, 0 where it does",
+            ),
+            opt(
+                "step",
+                "Length",
+                0.5,
+                "how often each move is read to find the edges, in mm",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Gaps in a toolpath, a negative Boolean: where `where` is more than 0.5 (holes through a wall, `less((x - 20)^2 + (z - 30)^2, 4^2)`) the line doesn't print but travels straight on at the printer's travel speed, cut exactly where it crosses in and out, so the gap is clean and the line starts printing again right at its edge.",
+        run: Run::Op(printing::skip),
+    },
+    Node {
         name: "fan",
         group: "Toolpaths",
         inputs: &[

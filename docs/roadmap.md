@@ -16,7 +16,9 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   Thread Lampshade Sketcher's pendant, printable; it opens the sketcher's settings files,
   [thread-pendant.md](thread-pendant.md)) and the **Nutcracker** (a cap and a key that screws
   into it, flattening into a handle, [nutcracker.md](nutcracker.md)) and the **Coat hanger**
-  (EasyGCode's, simpler: hooks on the front, two hanging pockets, [coat-hanger.md](coat-hanger.md)).
+  (EasyGCode's, simpler: hooks on the front, two hanging pockets, [coat-hanger.md](coat-hanger.md))
+  and the **Pedestal table** (a printed foot and top mount joining a wooden top and post, shown
+  assembled, [pedestal-table.md](pedestal-table.md)).
 - **G-code** for the G1 and the P1P with EasyGCode's start/end blocks; the EasyGCode projects
   golden-tested command for command; speeds as volumetric flow; bed, height and heater checks.
 - **A robot program** (KUKA KRL) for the SPHR handover's KR50 pellet cell, the nozzle along the
@@ -120,6 +122,9 @@ so in the dev log); when something new comes up, add it here, not only in the de
 - **Coat hanger** ([coat-hanger.md](coat-hanger.md)): a template since 28 Nov, checked against
   EasyGCode's G-code for the owner's two files; to print (the new enclosure against warping).
   Once one prints well, it becomes an approved print.
+- **Pedestal table** ([pedestal-table.md](pedestal-table.md)): a first version since 28 Nov for
+  the owner to click through; the defaults (heights, arm lengths, holes) are guesses to print and
+  correct.
 - **Tube with wings** ([tube-with-wings.md](tube-with-wings.md)), in the Lampshade and the Lamp:
   print it (the crease where a wing starts; "same layer length" within 4 %).
 - **Overhang compensation: layer height only.** The owner uses only "layer height"; width

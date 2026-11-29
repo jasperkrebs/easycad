@@ -9,6 +9,21 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-28: the Pedestal table template; `skip` (recipe-developer)
+
+A wooden top on one wooden post, joined by two printed parts, all shown assembled
+([pedestal-table.md](pedestal-table.md)): a foot (four arms from the leg's sides) and a top mount
+(four arms from its corners to a square of tabletop holes), each one line in vase mode round the
+leg, out each arm as two lines, round a tip ring for a heat-set insert and back; chamfers where
+the arms leave; layers that thin along the arms (the tips lower than the leg, each move extruded
+for its own layer); screw holes into the leg (four on two faces, two on the others). New engine
+step `skip(path, where)`: the line travels across a field's zone (the holes), cut at its edges.
+Exports, all in the assembly's coordinates: the wood as STEP, each printed part as an STL of its
+beads (new step `beads(path)`: each run of printing moves a tube of its bead's cross-section; a
+placed part's beads where it's shown), and everything as one STL. Open: one file mixing STEP
+solids and meshes, with named objects (OBJ, or Rhino's 3dm), and Booleans for the holes.
+Open: the defaults are guesses until the owner has clicked through it and printed one.
+
 ## 2026-11-28: bead centreline export, and the Mosso lamp's handover for the robot cell (general-manager)
 
 Projects now go to the KUKA cell as a toolpath, not a program: the cell's owner plans the arm

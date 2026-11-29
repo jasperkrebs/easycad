@@ -1,0 +1,88 @@
+# Pedestal table
+
+*28 Nov 2026: a first version for the owner to click through (the owner's brief).*
+
+A table on one post: the tabletop and the leg are wood, shown in the assembly view but not
+printed. Two printed parts join them, each its own G-code file:
+- **the foot**, round the leg's bottom, with four arms out from the middle of its sides;
+- **the top mount**, round the leg's top, with four arms out from its corners, screwed under the
+  tabletop. It prints flat side down and is shown turned over, its flat side against the
+  tabletop.
+
+Everything is in mm; the assembly stands on the floor (z 0). The leg runs from the floor to
+the tabletop's underside.
+
+## One line in vase mode
+
+Both parts are the same shape, built the same way:
+1. **Round the leg.** The loop's middle is half a line width plus the fit out from the leg, so the
+   bead touches it.
+2. **Out along each arm.** The line leaves the side half a line before the arm's axis and runs
+   out. It goes round a ring at the tip and comes back half a line after the axis: two lines side
+   by side, one line apart.
+3. **The tip ring.** It circles a hole of the set diameter (for a heat-set insert): the ring's
+   middle is half a line out from the hole.
+4. **The chamfer.** It cuts each turn from the side onto the arm that many mm back along both, for
+   a stronger root. At 0 the arms leave square.
+
+The loop is printed as one spiral (`spiralize`), from a flat start on the bed.
+
+## Arms lower at the tips
+
+Each part has a height at the leg and a height at the arms' tips. The layer count is whole layers
+to the height at the leg (the layer height snaps). Each layer is then thinner along the arm,
+straight down from the leg's layer height to the tip's, reached at the tip ring. The tip ring
+itself is level.
+
+Each move is extruded for its own layer height, so a thinner layer gets less plastic and, at
+the set flow, a faster move. The part rises flat from the bed and leans more the higher it goes.
+
+## The top mount's arms
+
+The tips sit on the corners of a square, so the tabletop's holes (their own diameter) line up.
+Half the square's side is the loop's mean half-size plus the arm length ÷ √2: each arm is that
+long under a square leg. Under a longer leg, each arm leans a little off 45° and is a little
+longer, so the square stays a square.
+
+## Screws into the leg
+
+The holes go through the walls into the leg. Their diameter is a setting, and so is how far in
+they sit from each face's edges. Two opposite faces get four holes (the face's corners, set in).
+The other two get two holes, half way up, as far in from the sides (`Four holes on` picks which
+faces). Screws from neighbouring faces never meet in the leg's corners.
+
+The line doesn't print through a hole. The new `skip` step travels straight across it at the
+printer's travel speed, cut where it crosses the hole's edge, and starts printing again right
+there. A 5 mm hole in 3 mm layers is crossed by two layers.
+
+## Exports
+
+Every file is in the assembly's coordinates (the floor at z 0, the leg's middle at the origin).
+Import them together into Rhino and they line up:
+- `pedestal-table-wood.step`: the leg, the tabletop and its holes as solid pins, as separate
+  solids. Subtract the pins from the tabletop for its holes; the engine has no Boolean yet.
+- `pedestal-table-foot.stl` and `pedestal-table-mount.stl`: each printed part as its beads (the
+  new `beads` step), the top mount turned over under the tabletop. These are meshes: a part's
+  beads are far more triangles than a STEP file can carry (about 300 000 for the foot).
+- `pedestal-table.stl`: everything as one mesh.
+
+The G-code files still print each part flat on the bed.
+
+## Checks
+
+The template warns about anything that doesn't fit:
+- arms too short for their chamfer and tip ring;
+- a foot and top mount taller than the leg;
+- tabletop holes off its edge;
+- screw holes that don't fit on the faces.
+
+## Open
+
+The defaults are guesses to print and correct:
+- foot: 150 mm at the leg, 112 at the tips, 280 mm arms;
+- top mount: 80 and 60 mm, 250 mm arms;
+- 10 mm insert holes, 9 mm tabletop holes;
+- 5 mm screw holes, 20 mm in;
+- printing: 3 mm layers, a 6 mm line, 150 mm³/s.
+
+Tests: `crates/core/src/pedestal_table_tests.rs`.

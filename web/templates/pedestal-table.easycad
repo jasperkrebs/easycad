@@ -1,0 +1,178 @@
+easycad 0.1
+project "Pedestal table"
+printer "Ginger G1"
+note "A table on one wooden post: a wooden top and a wooden leg (shown, not printed) joined by two printed parts. The foot wraps the leg's bottom and runs out four arms, one from the middle of each side; the top mount wraps the leg's top and runs out four arms from its corners to a square under the tabletop. Each part is one continuous line in vase mode: round the leg (one line width out from it, plus the fit), out along each arm as two lines side by side, round a ring at the tip (a hole for a heat-set insert) and back."
+note "The arms are lower at the tip than at the leg: every layer is thinner along the arm, from the leg's layer height down to the tip's, and each move is extruded for its own layer height, so the part rises flat from the bed and leans down along the arms towards the top. The top mount prints the same way and is turned over onto the tabletop, its flat side up against it."
+note "Screws go through the walls into the leg: four on two opposite faces (the face's corners, set in from its edges), two on the other two (half way up, as far in from the sides), so screws from neighbouring faces never meet. The line doesn't print through them: it travels across each hole and starts again right at its edge (the skip step)."
+note "The top mount's arms point at the corners of a square so the tabletop's holes line up, also under a leg that isn't square: each arm then leans a little off 45°. Dimensions in mm; the assembly view stands the table on the floor (z 0)."
+
+group "Table"
+param top_width  = 800 mm in 200..2000  "Tabletop width (X)"
+param top_length = 800 mm in 200..2000  "Tabletop length (Y)"
+param top_thick  = 15 mm  in 5..80      "Tabletop thickness"
+param height     = 750 mm in 200..1200  "Table height"
+param leg_width  = 110 mm in 20..400    "Leg width (X)"
+param leg_depth  = 95 mm  in 20..400    "Leg depth (Y)"
+param fit        = 0.5 mm in -2..5 step 0.05 "Fit round the leg, each side (+ looser, − tighter)"
+param table_hole = 9 mm   in 1..30      "Tabletop holes"
+
+group "Foot"
+param foot_h      = 150 mm in 10..600   "Height at the leg"
+param foot_tip_h  = 112 mm in 5..600    "Height at the arms' tips"
+param foot_arm    = 280 mm in 20..800   "Arm length (leg's side to the tip's middle)"
+param foot_insert = 10 mm  in 1..60     "Tip hole (heat-set insert)"
+param foot_chamfer = 15 mm in 0..100    "Chamfer where the arms leave the leg (0: square)"
+
+group "Top mount"
+param mount_h      = 80 mm  in 10..600  "Height at the leg"
+param mount_tip_h  = 60 mm  in 5..600   "Height at the arms' tips"
+param mount_arm    = 250 mm in 20..800  "Arm length (leg's corner to the tip's middle)"
+param mount_insert = 10 mm  in 1..60    "Tip hole (heat-set insert)"
+param mount_chamfer = 15 mm in 0..100   "Chamfer where the arms leave the leg (0: square)"
+
+group "Screws into the leg"
+param screws    = true                  "Screw holes"
+param screw_d   = 5 mm  in 1..20        "Hole diameter"  when screws
+param screw_in  = 20 mm in 3..200       "In from the face's edges"  when screws
+param four_on   = "front and back" of ["front and back", "left and right"] "Four holes on"  when screws
+
+group "Print"
+param layer = 3 mm   in 0.5..8          "Layer height at the leg (snaps to the height)"
+param line  = 6 mm   in 1..15           "Line width"
+param flow  = 150    in 1..400          "Flow (mm³/s)"
+
+# ---- Round the leg: the line's middle one line width (half a line each side) out from it.
+h      = line / 2
+la     = leg_width / 2 + fit + h          # the loop's half width (X)
+lb     = leg_depth / 2 + fit + h          # and half depth (Y)
+loop_r = rectangle(2 * la, 2 * lb)
+
+# ---- An arm, four times at once (lists of four, in loop order, counter-clockwise):
+# it leaves the side it comes along (t_in) half a line before the arm's axis, runs out to the tip
+# (the left line), round the tip ring and back (the right line), half a line after the axis, onto
+# the side it carries on along (t_out). With a chamfer each turn is cut `chamfer` mm back on both.
+# c: where the axis meets the loop; tip: the ring's middle.
+# The foot: from the middle of each side, straight out.
+f_cx   = [0, la, 0, -la]
+f_cy   = [-lb, 0, lb, 0]
+f_tx   = [1, 0, -1, 0]
+f_ty   = [0, 1, 0, -1]
+f_dx   = f_ty
+f_dy   = -f_tx
+# The top mount: from the corners, to the corners of a square (each arm `mount_arm` long for a
+# square leg; a longer leg leans them off 45° so the tips still make a square).
+m_T    = (la + lb) / 2 + mount_arm / sqrt(2)
+m_cx   = [la, la, -la, -la]
+m_cy   = [-lb, lb, lb, -lb]
+m_tix  = [1, 0, -1, 0]
+m_tiy  = [0, 1, 0, -1]
+m_tox  = [0, -1, 0, 1]
+m_toy  = [1, 0, -1, 0]
+m_px   = [m_T, m_T, -m_T, -m_T]
+m_py   = [-m_T, m_T, m_T, -m_T]
+m_len  = sqrt((m_T - la) ^ 2 + (m_T - lb) ^ 2)
+m_dx   = (m_px - m_cx) / m_len
+m_dy   = (m_py - m_cy) / m_len
+
+# Foot arms.
+f_px   = f_cx + foot_arm * f_dx
+f_py   = f_cy + foot_arm * f_dy
+f_ring = foot_insert / 2 + h               # the tip ring's middle line
+f_beta = asin(h / f_ring)
+f_ang  = atan2(f_dy, f_dx)
+f_tips = arc(f_ring, start: f_ang + 180 + f_beta, end: f_ang + 540 - f_beta, tolerance: 0.05) |> move(x: f_px, y: f_py)
+f_A    = point(f_cx - (h + foot_chamfer) * f_tx, f_cy - (h + foot_chamfer) * f_ty)
+f_B    = point(f_cx - h * f_tx + foot_chamfer * f_dx, f_cy - h * f_ty + foot_chamfer * f_dy)
+f_C    = point(f_cx + h * f_tx + foot_chamfer * f_dx, f_cy + h * f_ty + foot_chamfer * f_dy)
+f_D    = point(f_cx + (h + foot_chamfer) * f_tx, f_cy + (h + foot_chamfer) * f_ty)
+f_ch   = greater(foot_chamfer, 0)
+f_arm0 = pick(f_ch, flatten([[item(f_A, 0), item(f_B, 0)], vertices(item(f_tips, 0)), [item(f_C, 0), item(f_D, 0)]]), flatten([[item(f_A, 0)], vertices(item(f_tips, 0)), [item(f_D, 0)]]))
+f_arm1 = pick(f_ch, flatten([[item(f_A, 1), item(f_B, 1)], vertices(item(f_tips, 1)), [item(f_C, 1), item(f_D, 1)]]), flatten([[item(f_A, 1)], vertices(item(f_tips, 1)), [item(f_D, 1)]]))
+f_arm2 = pick(f_ch, flatten([[item(f_A, 2), item(f_B, 2)], vertices(item(f_tips, 2)), [item(f_C, 2), item(f_D, 2)]]), flatten([[item(f_A, 2)], vertices(item(f_tips, 2)), [item(f_D, 2)]]))
+f_arm3 = pick(f_ch, flatten([[item(f_A, 3), item(f_B, 3)], vertices(item(f_tips, 3)), [item(f_C, 3), item(f_D, 3)]]), flatten([[item(f_A, 3)], vertices(item(f_tips, 3)), [item(f_D, 3)]]))
+foot_loop = polyline(flatten([f_arm0, [point(la, -lb)], f_arm1, [point(la, lb)], f_arm2, [point(-la, lb)], f_arm3, [point(-la, -lb)]]), closed: true)
+
+# Top mount arms: where each line meets its side (the side and the line solved together).
+m_qx   = -m_dy
+m_qy   = m_dx
+m_din  = m_dx * m_tiy - m_dy * m_tix
+m_dout = m_dx * m_toy - m_dy * m_tox
+m_s    = h * (m_qx * m_tiy - m_qy * m_tix) / m_din
+m_lam  = h * (m_qx * m_dy - m_qy * m_dx) / m_din
+m_s2   = -h * (m_qx * m_toy - m_qy * m_tox) / m_dout
+m_mu   = -h * (m_qx * m_dy - m_qy * m_dx) / m_dout
+m_ring = mount_insert / 2 + h
+m_beta = asin(h / m_ring)
+m_ang  = atan2(m_dy, m_dx)
+m_tips = arc(m_ring, start: m_ang + 180 + m_beta, end: m_ang + 540 - m_beta, tolerance: 0.05) |> move(x: m_px, y: m_py)
+m_A    = point(m_cx + (m_lam - mount_chamfer) * m_tix, m_cy + (m_lam - mount_chamfer) * m_tiy)
+m_B    = point(m_cx - h * m_qx + (m_s + mount_chamfer) * m_dx, m_cy - h * m_qy + (m_s + mount_chamfer) * m_dy)
+m_C    = point(m_cx + h * m_qx + (m_s2 + mount_chamfer) * m_dx, m_cy + h * m_qy + (m_s2 + mount_chamfer) * m_dy)
+m_D    = point(m_cx + (m_mu + mount_chamfer) * m_tox, m_cy + (m_mu + mount_chamfer) * m_toy)
+m_ch   = greater(mount_chamfer, 0)
+m_arm0 = pick(m_ch, flatten([[item(m_A, 0), item(m_B, 0)], vertices(item(m_tips, 0)), [item(m_C, 0), item(m_D, 0)]]), flatten([[item(m_A, 0)], vertices(item(m_tips, 0)), [item(m_D, 0)]]))
+m_arm1 = pick(m_ch, flatten([[item(m_A, 1), item(m_B, 1)], vertices(item(m_tips, 1)), [item(m_C, 1), item(m_D, 1)]]), flatten([[item(m_A, 1)], vertices(item(m_tips, 1)), [item(m_D, 1)]]))
+m_arm2 = pick(m_ch, flatten([[item(m_A, 2), item(m_B, 2)], vertices(item(m_tips, 2)), [item(m_C, 2), item(m_D, 2)]]), flatten([[item(m_A, 2)], vertices(item(m_tips, 2)), [item(m_D, 2)]]))
+m_arm3 = pick(m_ch, flatten([[item(m_A, 3), item(m_B, 3)], vertices(item(m_tips, 3)), [item(m_C, 3), item(m_D, 3)]]), flatten([[item(m_A, 3)], vertices(item(m_tips, 3)), [item(m_D, 3)]]))
+mount_loop = polyline(flatten([m_arm0, m_arm1, m_arm2, m_arm3]), closed: true)
+
+# ---- Layers: whole layers to the height at the leg; along the arms each layer thins, straight
+# down from the leg's layer height to the tip's (reached at the tip ring's near side), so the top
+# leans down along the arms.
+out_d    = max(0, distance(loop_r))
+f_n      = max(1, round(foot_h / layer))
+f_slope  = clamp(out_d / max(1, foot_arm - f_ring), 0, 1)
+f_top    = foot_loop |> move(z: foot_h + (foot_tip_h - foot_h) * f_slope)
+f_layers = tween(foot_loop, f_top, range(0, 1, count: f_n + 1))
+m_n      = max(1, round(mount_h / layer))
+m_slope  = clamp(out_d / max(1, m_len - m_ring), 0, 1)
+m_top    = mount_loop |> move(z: mount_h + (mount_tip_h - mount_h) * m_slope)
+m_layers = tween(mount_loop, m_top, range(0, 1, count: m_n + 1))
+
+# ---- Screw holes through the walls into the leg: on the faces with four, the corners of the
+# face set in by `screw_in`; on the others two, half way up, as far in from the sides.
+four_x   = less(index_of(["front and back", "left and right"], four_on), 0.5)
+sr       = screw_d / 2
+on_fb    = less(abs(abs(y) - lb), line)
+on_lr    = less(abs(abs(x) - la), line)
+fb_in    = la - screw_in
+lr_in    = lb - screw_in
+foot_holes = pick(screws, max(on_fb * pick(four_x, less((abs(x) - fb_in) ^ 2 + min(abs(z - screw_in), abs(z - foot_h + screw_in)) ^ 2, sr ^ 2), less((abs(x) - fb_in) ^ 2 + (z - foot_h / 2) ^ 2, sr ^ 2)), on_lr * pick(four_x, less((abs(y) - lr_in) ^ 2 + (z - foot_h / 2) ^ 2, sr ^ 2), less((abs(y) - lr_in) ^ 2 + min(abs(z - screw_in), abs(z - foot_h + screw_in)) ^ 2, sr ^ 2))), 0)
+mount_holes = pick(screws, max(on_fb * pick(four_x, less((abs(x) - fb_in) ^ 2 + min(abs(z - screw_in), abs(z - mount_h + screw_in)) ^ 2, sr ^ 2), less((abs(x) - fb_in) ^ 2 + (z - mount_h / 2) ^ 2, sr ^ 2)), on_lr * pick(four_x, less((abs(y) - lr_in) ^ 2 + (z - mount_h / 2) ^ 2, sr ^ 2), less((abs(y) - lr_in) ^ 2 + min(abs(z - screw_in), abs(z - mount_h + screw_in)) ^ 2, sr ^ 2))), 0)
+
+# ---- What doesn't fit.
+fit_ok   = require(1, less(foot_chamfer + f_ring + h, foot_arm), "The foot's arms are too short for their chamfer and tip ring: lengthen them or make the chamfer or tip hole smaller")
+fit_ok2  = require(1, less(mount_chamfer + m_ring + h, m_len), "The top mount's arms are too short for their chamfer and tip ring: lengthen them or make the chamfer or tip hole smaller")
+tip_ok   = require(1, greater(foot_tip_h, layer) * greater(mount_tip_h, layer), "The arms' tips can't be lower than a layer", warn: true)
+leg_ok   = require(1, greater(height - top_thick, foot_h + mount_h), "The foot and the top mount don't fit on the leg: lower them or raise the table", warn: true)
+edge_ok  = require(1, less(m_T + table_hole, min(top_width, top_length) / 2), "The tabletop's holes are off its edge: shorten the top mount's arms or widen the tabletop", warn: true)
+scr_ok   = require(1, pick(screws, less(sr, screw_in) * less(screw_in + sr, min(min(la, lb) - h - line, min(foot_h, mount_h) / 2)), 1), "The screw holes don't fit on the faces: move them in less or make them smaller", warn: true)
+
+# ---- The two prints, each on the bed's centre, flat on the bed.
+foot  = spiralize(f_layers, width: line, flow: flow) |> skip(foot_holes) |> place(z: 0)
+mount = spiralize(m_layers, width: line, flow: flow) |> skip(mount_holes) |> place(z: height - top_thick, flip: true)
+
+# ---- The wood, shown in place: the leg from the floor up to the tabletop, the tabletop with a
+# hole over each of the top mount's tips.
+leg       = rectangle(leg_width, leg_depth) |> extrude(height - top_thick) |> cap
+tabletop  = rectangle(top_width, top_length) |> extrude(top_thick) |> cap |> move(z: height - top_thick)
+top_holes = circle(table_hole / 2) |> move(x: m_px, y: m_py, z: height - top_thick - 0.5) |> extrude(top_thick + 1)
+
+# ---- Exports, all where they stand in the assembly (import them together and they line up):
+# the wood as STEP (the tabletop's holes as solid pins, to subtract), the printed beads as meshes.
+pins        = top_holes |> cap
+wood        = [leg, tabletop, pins]
+foot_beads  = beads(foot)
+mount_beads = beads(mount)
+everything  = flatten([[leg, tabletop], foot_beads, mount_beads])
+export wood as "pedestal-table-wood.step"
+export foot_beads as "pedestal-table-foot.stl"
+export mount_beads as "pedestal-table-mount.stl"
+export everything as "pedestal-table.stl"
+
+mark foot_loop for foot_arm, foot_chamfer "Foot"
+mark mount_loop for mount_arm, mount_chamfer "Top mount"
+
+show leg, tabletop, top_holes, foot, mount
+print foot
+print mount
