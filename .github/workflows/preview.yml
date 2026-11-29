@@ -1,0 +1,87 @@
+# A draft of the app from Brunos-branch, to try before it goes into `main`.
+#
+# GitHub Pages has one site per repository, and `main` owns this one (ci.yml). So the preview
+# goes to a second repository's Pages site: every push to Brunos-branch builds the web app the
+# same way ci.yml does and pushes it to that repository's `gh-pages` branch, replacing the last
+# preview. Nothing here touches `main` or the live site.
+#
+# Set up once (docs/preview.md):
+#   1. An empty public repository, by default jasperkrebs/easycad-preview (or set the repository
+#      variable PREVIEW_REPO to another owner/name), with Settings → Pages → Source: "Deploy from
+#      a branch", branch gh-pages, folder / (root). The branch appears after the first preview.
+#   2. A repository secret PREVIEW_TOKEN in this repository: a fine-grained token that may only
+#      write Contents in the preview repository.
+# Without the secret the job builds, leaves a notice and stays green.
+#
+# The preview uses the live app's AI proxy address (from the live config.json), so the Chat tab
+# works there too when the preview lives under the same github.io owner as the live app.
+name: Preview (Brunos-branch)
+
+on:
+  push:
+    branches: [Brunos-branch]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Build and publish the preview
+    runs-on: ubuntu-24.04
+    env:
+      PREVIEW_REPO: ${{ vars.PREVIEW_REPO || 'jasperkrebs/easycad-preview' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: wasm-bindgen version (same as Cargo.lock)
+        id: bindgen
+        run: |
+          v=$(cargo metadata --format-version 1 --locked | python3 -c "import sys, json; print(next(p['version'] for p in json.load(sys.stdin)['packages'] if p['name'] == 'wasm-bindgen'))")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: bindgen-cache
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-${{ steps.bindgen.outputs.version }}-${{ runner.os }}
+      - name: Install wasm-bindgen-cli
+        if: steps.bindgen-cache.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version "${{ steps.bindgen.outputs.version }}" --locked
+      - run: scripts/build-web.sh
+      - name: App config (the live app's AI proxy, this repo for feature requests, this version)
+        env:
+          REPO: ${{ github.repository }}
+          VERSION: ${{ github.sha }}
+        run: |
+          owner=$(printf '%s' "${REPO%%/*}" | tr '[:upper:]' '[:lower:]'); name="${REPO#*/}"
+          live=$(curl -fsSL "https://$owner.github.io/$name/config.json" || echo '{}')
+          LIVE="$live" python3 -c "import json, os
+          try: agent = json.loads(os.environ['LIVE']).get('agentUrl', '')
+          except Exception: agent = ''
+          json.dump({'agentUrl': agent, 'repo': os.environ['REPO'], 'version': os.environ['VERSION']}, open('web/config.json', 'w'))"
+      - name: Stamp the version on every code URL
+        run: python3 scripts/stamp-version.py web "${GITHUB_SHA::12}"
+      - name: Publish to the preview repository
+        env:
+          TOKEN: ${{ secrets.PREVIEW_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::Built, but not published: no PREVIEW_TOKEN secret yet (docs/preview.md)."
+            exit 0
+          fi
+          cd web
+          touch .nojekyll
+          git init -q -b gh-pages
+          git -c user.name="preview bot" -c user.email="actions@users.noreply.github.com" add -A
+          git -c user.name="preview bot" -c user.email="actions@users.noreply.github.com" commit -q -m "Preview of ${GITHUB_REF_NAME} at ${GITHUB_SHA::12}"
+          # The preview branch holds only the latest build, so it is replaced each time.
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${PREVIEW_REPO}.git" gh-pages
+          owner=$(printf '%s' "${PREVIEW_REPO%%/*}" | tr '[:upper:]' '[:lower:]')
+          echo "::notice::Preview published: https://$owner.github.io/${PREVIEW_REPO#*/}/ (the sketcher: …/sketcher/). Pages takes a minute to update."

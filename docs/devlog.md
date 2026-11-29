@@ -9,6 +9,14 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-29: a preview site for Brunos-branch (Brunos-branch)
+
+`.github/workflows/preview.yml`: every push to `Brunos-branch` builds the web app (as `ci.yml`
+does, without the tests) and publishes it to a second repository's Pages site, by default
+`jasperkrebs/easycad-preview`, so changes can be tried before a pull request into `main`
+([preview.md](preview.md)). The live site and `main` are untouched. Open: needs the preview
+repository and the `PREVIEW_TOKEN` secret set up once by the owner.
+
 ## 2026-11-29: the Thread Lampshade Sketcher in the repo (Brunos-branch)
 
 The sketcher (the Claude artifact the Thread pendant reads settings from) is now part of the repo
