@@ -404,6 +404,55 @@ pub fn accelerate_both(
     Ok(out)
 }
 
+/// Slower where the path bends: every printing move whose plan-view bend at either end is
+/// tighter than `radius` mm (the turn there over the moves' mean length, so a long straight
+/// move meeting a curve at a slight angle stays straight) goes no faster than `speed` times
+/// its part's speed (at a set flow, its flow too); a move already slower than that keeps its
+/// own (a bridge). Rounded corners, curves and bulges go slower; straight stretches keep their
+/// speed. Returns the toolpath and how many moves it slowed.
+pub fn slow_bends(path: &Toolpath, speed: f64, radius: f64) -> Result<(Toolpath, usize), String> {
+    if !(speed.is_finite() && speed > 0.0) {
+        return Err(format!("`speed` must be more than 0, got {speed}"));
+    }
+    if !(radius.is_finite() && radius > 0.0) {
+        return Err(format!("`radius` must be more than 0 mm, got {radius}"));
+    }
+    let n = path.points.len();
+    let flat = |i: usize| -> Option<(P3, f64)> {
+        if i == 0 || i >= n || is_travel(path, i) {
+            return None;
+        }
+        let d = sub3(path.points[i], path.points[i - 1]);
+        let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+        unit3([d[0], d[1], 0.0]).map(|u| (u, l))
+    };
+    // How tightly it bends at point i (between move i and move i + 1), 1/mm.
+    let bend = |i: usize| -> f64 {
+        match (flat(i), flat(i + 1)) {
+            (Some((a, la)), Some((b, lb))) => {
+                let cross = a[0] * b[1] - a[1] * b[0];
+                let dot = a[0] * b[0] + a[1] * b[1];
+                cross.atan2(dot).abs() / ((la + lb) / 2.0).max(1e-9)
+            }
+            _ => 0.0,
+        }
+    };
+    let mut out = path.clone();
+    let mut slowed = 0;
+    for i in 1..n {
+        if is_travel(path, i) {
+            continue;
+        }
+        if bend(i - 1).max(bend(i)) > 1.0 / radius {
+            if let Some(v) = out.speed.get_mut(i) {
+                *v = v.min(speed);
+            }
+            slowed += 1;
+        }
+    }
+    Ok((out, slowed))
+}
+
 /// Where `inside` is more than 0.5 the path doesn't print: each printing move is read every
 /// `step` mm, cut where it crosses in or out (found to 1e-6 of the move), and the pieces inside
 /// become travels (no plastic, the printer's travel speed), so a hole through a wall is a clean
@@ -1551,6 +1600,33 @@ mod tests {
             .map(|i| 20.0 * r.speed_factor(i))
             .fold(0.0, f64::max);
         assert!(top <= 125f64.sqrt() + step && top < 20.0, "{top}");
+    }
+
+    #[test]
+    fn slow_bends_slows_only_the_curves() {
+        // 50 mm straight, a quarter circle of 10 mm (18 moves), 50 mm straight.
+        let mut pts = vec![[-50.0, 0.0, 0.0]];
+        for k in 0..=18 {
+            let a = (k as f64 * 5.0).to_radians();
+            pts.push([10.0 * a.sin(), 10.0 - 10.0 * a.cos(), 0.0]);
+        }
+        pts.push([10.0, 60.0, 0.0]);
+        let p = line_path(pts, 20.0);
+        let (s, slowed) = slow_bends(&p, 0.5, 100.0).unwrap();
+        assert_eq!(slowed, 18);
+        // The straights at full speed, every move round the bend at half.
+        assert_eq!(s.points.len(), 21);
+        assert_eq!(s.speed_factor(1), 1.0);
+        assert!((2..=19).all(|i| s.speed_factor(i) == 0.5));
+        assert_eq!(s.speed_factor(20), 1.0);
+        // A radius under the bend's: nothing slows.
+        assert_eq!(slow_bends(&p, 0.5, 5.0).unwrap().1, 0);
+        assert!(slow_bends(&p, 0.0, 5.0).is_err());
+        // A move already slower keeps its own speed.
+        let mut q = p.clone();
+        q.speed[5] = 0.1;
+        let (s, _) = slow_bends(&q, 0.5, 100.0).unwrap();
+        assert_eq!(s.speed_factor(5), 0.1);
     }
 
     #[test]

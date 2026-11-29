@@ -166,6 +166,13 @@ pub(super) fn beads(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     )
 }
 
+pub(super) fn slow_bends(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    ctx.spend(path.points.len())?;
+    let (out, _) = toolpath_ops::slow_bends(path, a.num(1)?, a.num(2)?)?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
 pub(super) fn skip(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
     ctx.spend(path.points.len())?;

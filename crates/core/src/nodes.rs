@@ -1965,6 +1965,22 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::beads),
     },
     Node {
+        name: "slow_bends",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            req(
+                "speed",
+                "Number",
+                "the most speed where it bends, as a factor of the part's (at a set flow, the flow scales with it); slower moves keep theirs",
+            ),
+            req("radius", "Length", "bends tighter than this radius count"),
+        ],
+        output: "Toolpath",
+        doc: "Slower where the path bends: every printing move whose bend at either end (in plan: the turn over the moves' mean length) is tighter than `radius` goes no faster than `speed` times its part's speed (a move already slower, a bridge, keeps its own). Rounded corners, curves and detours go slower wherever they are; straight stretches, and a long straight move meeting a curve at a slight angle, keep their speed. Put it before steps that add their own slow moves (`spikes`), and before `accelerate` to ease in and out.",
+        run: Run::Op(printing::slow_bends),
+    },
+    Node {
         name: "skip",
         group: "Toolpaths",
         inputs: &[

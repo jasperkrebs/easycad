@@ -55,7 +55,11 @@ place's speed the lowest of its own, what it can reach from the slow places befo
 can still slow down from to those after it, in 8 steps a move; the template's "Slow down into slow
 parts too" (on; only with a speed-up above 0). Then the owner asked for its own rate:
 `decelerate` takes mm/s² (`true`: the same), `acceleration` may then be 0 (up at once), and the
-template's toggle became "Slow-down into slow parts (mm/s²; 0: at once)". Tests: `accelerate_both_eases_in_and_out`,
+template's toggle became "Slow-down into slow parts (mm/s²; 0: at once)". And the corner flow
+now covers every bend, not just the four corners (the pockets' curves ran at full speed): new
+step `slow_bends(path, speed, radius)` (no faster than `speed` where the path bends tighter than
+`radius`; slower moves keep theirs), "Flow where the wall bends" with "Bends tighter than this
+radius count" (150 mm). Test: `every_bend_goes_slower_not_just_the_corners`. Tests: `accelerate_both_eases_in_and_out`,
 `it_eases_into_and_out_of_the_corners`.
 Open: the owner's print to set the corner flow.
 
