@@ -333,3 +333,46 @@ fn it_eases_into_and_out_of_the_corners() {
         .any(|i| flow(i - 1) - flow(i) > 100.0);
     assert!(drops);
 }
+
+#[test]
+fn every_bend_goes_slower_not_just_the_corners() {
+    // 60 mm³/s where the wall bends: the pockets' curves and the blend layers' bulges too, the
+    // bridges keeping their own 6.86, the straight walls their 188.5.
+    let e = hanger(&[("corner_flow", n(60.0)), ("hooks", Literal::Bool(false))]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let flow = |i: usize| p.settings(i).flow.unwrap_or(0.0) * p.speed_factor(i);
+    let moves = wall(p, 6.0);
+    let in_gap = |i: usize| {
+        let q = p.points[i];
+        (q[0].abs() - 165.85).abs() < 42.5 && q[1] > -13.0
+    };
+    // The blend layers' bulges (layers 8 to 40), in the gaps: slowed where they curve.
+    let bulges: Vec<usize> = moves
+        .iter()
+        .copied()
+        .filter(|&i| in_gap(i) && p.points[i][2] > 33.0 && p.points[i][2] < 160.0)
+        .collect();
+    assert!(
+        bulges
+            .iter()
+            .filter(|&&i| (flow(i) - 60.0).abs() < 1e-9)
+            .count()
+            > 500
+    );
+    assert!(bulges.iter().all(|&i| flow(i) <= 188.5 + 1e-9));
+    // The bridges keep theirs.
+    let bridge = moves
+        .iter()
+        .copied()
+        .filter(|&i| in_gap(i) && p.points[i][2] > 28.5 && p.points[i][2] < 31.5)
+        .filter(|&i| (((p.points[i - 1][0] + p.points[i][0]) / 2.0).abs() - 165.85).abs() < 42.0);
+    assert!(bridge.into_iter().all(|i| (flow(i) - 6.86).abs() < 1e-9));
+    // High above the pockets, the back wall's straight is at the wall's flow again.
+    assert!(
+        moves
+            .iter()
+            .filter(|&&i| p.points[i][2] > 400.0 && p.points[i][0].abs() < 230.0)
+            .all(|&i| (flow(i) - 188.5).abs() < 1e-9)
+    );
+}

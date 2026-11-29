@@ -52,9 +52,12 @@ its layer instead of being blended in over the turn before (as `spiralize` would
 ## Speeds
 
 All flows in mm³/s: the wall's, the hook's three, the bridge's, the blend's slow parts' and the
-brim's. `Flow round the corners` (0: the wall's) prints the four rounded corners slower: every
-move whose middle is on a corner's arc, so the bead isn't pulled in across the bend (the owner saw
-the corners drag inwards). Keep pressure advance at 0 in vase mode (printers.md): it doesn't stop
+brim's. `Flow where the wall bends` (0: the wall's) prints every stretch that isn't straight slower: the
+rounded corners, the pockets' curves and the blend layers' bulges above them, so the bead isn't
+pulled in across the bend (the owner saw the corners drag inwards, then asked for the pockets'
+bends too). A move counts when the line bends tighter than `Bends tighter than this radius
+count` (150 mm as it ships) at either end; a part already slower (a bridge, a hook) keeps its own
+(`slow_bends`, before the hooks). Keep pressure advance at 0 in vase mode (printers.md): it doesn't stop
 that pull, and above 0 it marks the wall.
 
 `Slow-down into slow parts` (mm/s², 0: at once) eases the line down into every slower part (a
