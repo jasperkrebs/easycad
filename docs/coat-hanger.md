@@ -23,6 +23,11 @@ straight back in: a staple sticking out `Length` mm, tilted up or down (`Tilt`).
   the spiral passes its place. The engine's `scatter` matches EasyGCode's `bestCandidate` and
   `relaxSpacing` to 1e-9 mm (a test against its output).
 - **Flows:** out, along the tip and back in, each in mm³/s.
+- **Back in where it left the wall** (on as it ships, the owner's ask after a print: the hook's
+  end kept dragging out): the way back ends on the very point where the way out left the wall,
+  pressing the hook's end onto its start, and the wall then carries on from there over the
+  stretch the hook skipped (`spikes(close: true)`). Off: EasyGCode's staple, back in a hook's
+  width further on.
 - **Own bead** (`Hook line width`, `Hook layer height`; 0: the wall's): the hook's moves extruded
   for a bigger bead (more plastic on the same moves; the flows then go through that bead, as
   EasyGCode's spike extrusion override). The hook is then that line width across.
@@ -46,7 +51,10 @@ its layer instead of being blended in over the turn before (as `spiralize` would
 ## Speeds
 
 All flows in mm³/s: the wall's, the hook's three, the bridge's, the blend's slow parts' and the
-brim's. `Speed-up after slow parts` (mm/s², 0: at once) ramps back up after a hook or a bridge
+brim's. `Flow round the corners` (0: the wall's) prints the four rounded corners slower: every
+move whose middle is on a corner's arc, so the bead isn't pulled in across the bend (the owner saw
+the corners drag inwards). Keep pressure advance at 0 in vase mode (printers.md): it doesn't stop
+that pull, and above 0 it marks the wall. `Speed-up after slow parts` (mm/s², 0: at once) ramps back up after a hook or a bridge
 (EasyCAD also ramps the way back into the wall after a hook's slow tip, which EasyGCode doesn't).
 
 ## Brim

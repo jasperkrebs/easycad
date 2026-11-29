@@ -2217,9 +2217,15 @@ pub static NODES: &[Node] = &[
                 0.0,
                 "layer height the spike is extruded for (0: the path's)",
             ),
+            opt(
+                "close",
+                "Bool",
+                0.0,
+                "true: the way back ends where the spike left the wall, then the wall carries on",
+            ),
         ],
         output: "Toolpath",
-        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `bead_width`/`bead_layer` extrude the spike's three moves for another bead (more or less plastic on the same moves; at a set flow, their speed follows). `scatter` makes good places.",
+        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `bead_width`/`bead_layer` extrude the spike's three moves for another bead (more or less plastic on the same moves; at a set flow, their speed follows). `close: true` brings the way back to the very point where the spike left the wall (its end pressed onto its start), and the wall carries on from there over the stretch it skipped. `scatter` makes good places.",
         run: Run::Op(printing::spikes),
     },
     Node {
