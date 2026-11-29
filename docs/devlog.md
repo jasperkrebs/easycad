@@ -9,6 +9,25 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-29: a preview site for Brunos-branch (Brunos-branch)
+
+`.github/workflows/preview.yml`: every push to `Brunos-branch` builds the web app (as `ci.yml`
+does, without the tests) and publishes it to a second repository's Pages site, by default
+`jasperkrebs/easycad-preview`, so changes can be tried before a pull request into `main`
+([preview.md](preview.md)). The live site and `main` are untouched. Open: needs the preview
+repository and the `PREVIEW_TOKEN` secret set up once by the owner.
+
+## 2026-11-29: the Thread Lampshade Sketcher in the repo (Brunos-branch)
+
+The sketcher (the Claude artifact the Thread pendant reads settings from) is now part of the repo
+as one self-contained page, `web/sketcher/index.html` ([sketcher.md](sketcher.md)): pendant, floor
+lamp and linear pendant, wings threading onto the socket, true-helix Z, globe and wing-path
+editors, full assembly export. Changed from the artifact: three.js from `web/vendor/three/` (was a
+CDN), no Google Fonts, ordinary browser downloads outside claude.ai. Checked in headless Chrome
+against the vendored three.js 0.186: all three lamp types build, settings and export download
+(zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
+worker; no automated test of its own.
+
 ## 2026-11-28: the Pedestal table template; `skip` (recipe-developer)
 
 A wooden top on one wooden post, joined by two printed parts, all shown assembled
