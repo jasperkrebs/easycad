@@ -5,7 +5,7 @@ printer "Ginger G1"
 note "EasyGCode's coat hanger, simpler: a rounded rectangle printed in vase mode, one continuous line, its flat front covered in hooks (EasyGCode's spikes) and two hanging pockets on the back."
 note "Hooks: at each place the line turns straight out from the wall, runs along a short way, and turns straight back in (90° each). They sit on the front's flat stretch only, with room left free at its ends and at the bottom and top if set. Where they go is EasyGCode's: random places, as many as the density asks, then spread out so none come too close (the same seed gives the same places). They print at their own flows (out, along, back), can tilt up or down, and can be extruded for a bead of their own."
 note "Hanging pockets: hung upside down on two long flat hooks in the wall. At a set layer the line leaves the back wall through a gap, crosses the inside on a smooth curve to the front wall, runs along its inside, and crosses back: a bridge the wall hook goes under, printed slowly. The layers above shift it back to the plain back wall, step by step. The two pockets sit symmetrically, a set distance apart."
-note "Flows are volumetric (mm³/s): the wall's, each part of a hook, the pockets' bridges and the brim. The rounded corners can have a flow of their own (slower, so the bead isn't pulled in across the bend). After a slow part the speed can ramp back up at a set acceleration."
+note "Flows are volumetric (mm³/s): the wall's, each part of a hook, the pockets' bridges and the brim. The rounded corners can have a flow of their own (slower, so the bead isn't pulled in across the bend). After a slow part the speed can ramp back up at a set acceleration, and ease down into the next one at a rate of its own."
 
 group "Shape"
 param width      = 500 mm  in 100..1000 step 1     "Width"
@@ -19,6 +19,7 @@ param layer      = 4 mm    in 0.5..10 step 0.1     "Layer height"
 param line       = 6 mm    in 1..15 step 0.1       "Line width"
 param flow       = 188.5   in 1..400 step 0.1      "Wall flow (mm³/s)"
 param accel      = 0       in 0..1000 step 0.5     "Speed-up after slow parts (mm/s²; 0: at once)"
+param decel      = 0       in 0..1000 step 0.5     "Slow-down into slow parts (mm/s²; 0: at once)"
 param corner_flow = 0      in 0..400 step 0.1      "Flow round the corners (mm³/s, 0: the wall's)"
 
 group "Hooks"
@@ -35,7 +36,7 @@ param free_top   = 16 mm   in 0..500 step 1        "Free at the top"  when hooks
 param out_flow   = 24      in 0.5..400 step 0.1    "Flow out (mm³/s)"  when hooks
 param tip_flow   = 24      in 0.5..400 step 0.1    "Flow along the tip (mm³/s)"  when hooks
 param in_flow    = 24      in 0.5..400 step 0.1    "Flow back in (mm³/s)"  when hooks
-param hook_close = true                            "Back in where it left the wall (its end pressed onto its start)"  when hooks
+param hook_back  = 100 %   in 0..100 step 1        "Back in: from a hook's width on (0 %) to where it left the wall (100 %)"  when hooks
 param hook_line  = 0 mm    in 0..15 step 0.1       "Hook line width (0: the wall's)"  when hooks
 param hook_layer = 0 mm    in 0..10 step 0.1       "Hook layer height (0: the wall's)"  when hooks
 
@@ -146,7 +147,7 @@ su = mod(-bk * sx / around, 1)
 hooked = spikes(wall, at: point(x: sx, y: -depth / 2, z: layer * (sl + su)),
   width: hook_bead, length: -bk * hook_length, angle: -bk * hook_tilt,
   out_speed: out_flow / flow, tip_speed: tip_flow / flow, in_speed: in_flow / flow,
-  bead_width: hook_line, bead_layer: hook_layer, close: hook_close)
+  bead_width: hook_line, bead_layer: hook_layer, close: hook_back)
 hooks_on = pick(pick(hooks, room, 0), hooked, wall)
 # The rounded corners at their own flow: moves whose middle is on a corner's arc (beyond the
 # straight sides both ways), slower so the bead isn't pulled in across the bend.
@@ -164,7 +165,8 @@ stack  = move(flatten([[hanger], blend]), z: layer * (hang_layer + series(1, 1, 
 leaning = greater(abs(lean(loft(stack))), max(oh_angle, 0.001)) * in_gaps * greater(z, z0 + layer) * less(z, z0 + layer * (hang_blend + 1)) * greater(oh_angle, 0)
 slowed = adjust(with_hooks, speed: 1 + bridge_zone * (bridge_flow / flow - 1) + leaning * (oh_flow / flow - 1))
 zoned  = pick(hang_ok, slowed, with_hooks)
-paced  = pick(greater(accel, 0), accelerate(zoned, max(accel, 0.5)), zoned)
+eased  = greater(accel + decel, 0)
+paced  = pick(eased, accelerate(zoned, pick(eased, accel, 0.5), decelerate: decel), zoned)
 
 # ---------------------------------------------------------------- the brim
 # Rings round the first turn, outermost first, each starting at the front's middle.

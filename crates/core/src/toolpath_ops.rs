@@ -232,6 +232,178 @@ pub fn accelerate(
     Ok(out)
 }
 
+/// Speed that rises no faster than `acceleration` and falls no faster than `deceleration`
+/// (mm/s²; 0: at once): before a slower move the line eases down to it, after one it eases back
+/// up, and where two slow moves are too close
+/// for the full speed it only gets as fast as it can and eases down again. Within each unbroken
+/// run of printing moves, the speed allowed at a place is the lowest of its move's own, what
+/// it can reach from every slower place before it, and what it can still slow down from to
+/// every slower place after it. That is printed in steps: 8 on each move between the slowest
+/// it's allowed (at one of its ends) and its own speed, each piece at the step at or just above
+/// what's allowed along it.
+pub fn accelerate_both(
+    path: &Toolpath,
+    acceleration: f64,
+    deceleration: f64,
+    max_points: usize,
+) -> Result<Toolpath, String> {
+    for (name, v) in [("acceleration", acceleration), ("decelerate", deceleration)] {
+        if !(v.is_finite() && v >= 0.0) {
+            return Err(format!(
+                "`{name}` must be 0 (at once) or more mm/s², got {v}"
+            ));
+        }
+    }
+    const STEPS: f64 = 8.0;
+    // The fastest it can be `d` mm on from `v0` at `a` mm/s² (0: at once, any speed).
+    let reach_from = |v0: f64, a: f64, d: f64| {
+        if a <= 0.0 {
+            f64::INFINITY
+        } else {
+            (v0 * v0 + 2.0 * a * d).sqrt()
+        }
+    };
+    let (up, down) = (acceleration, deceleration);
+    let n = path.points.len();
+    let len: Vec<f64> = (0..n)
+        .map(|i| {
+            if i == 0 {
+                0.0
+            } else {
+                dist3(path.points[i - 1], path.points[i])
+            }
+        })
+        .collect();
+    let v: Vec<f64> = (0..n)
+        .map(|i| {
+            if is_travel(path, i) {
+                0.0
+            } else {
+                speed_of(path, i)
+            }
+        })
+        .collect();
+    // The fastest each point may be passed, from the moves before it (vf) and after it (vb).
+    let mut vf = vec![0.0; n];
+    let mut vb = vec![0.0; n];
+    let printing = |i: usize| i < n && !is_travel(path, i);
+    for i in 1..n {
+        if !printing(i) {
+            continue;
+        }
+        let into = if printing(i - 1) { vf[i - 1] } else { v[i] };
+        let reach = reach_from(into, up, len[i]);
+        let junction = if printing(i + 1) {
+            v[i].min(v[i + 1])
+        } else {
+            v[i]
+        };
+        vf[i] = reach.min(junction);
+    }
+    for i in (1..n).rev() {
+        if !printing(i) {
+            continue;
+        }
+        vb[i] = if printing(i + 1) {
+            let back = reach_from(vb[i + 1], down, len[i + 1]);
+            back.min(v[i].min(v[i + 1]))
+        } else {
+            v[i]
+        };
+    }
+    let mut out = path.emptied();
+    let mut new_index = Vec::with_capacity(n);
+    let mut starts = path.layer_starts.iter().peekable();
+    let copy = |out: &mut Toolpath, i: usize, p: P3, factor: f64| {
+        out.points.push(p);
+        out.travel.push(path.travel.get(i).copied().unwrap_or(true));
+        out.flow.push(path.flow.get(i).copied().unwrap_or(0.0));
+        out.turn.push(path.turn.get(i).copied().unwrap_or(0.0));
+        out.part.push(path.part.get(i).copied().unwrap_or(0));
+        out.height.push(path.height.get(i).copied().unwrap_or(0.0));
+        out.width.push(path.width.get(i).copied().unwrap_or(0.0));
+        out.speed.push(factor);
+    };
+    for i in 0..n {
+        if starts.peek() == Some(&&i) {
+            out.layer_starts.push(out.points.len());
+            starts.next();
+        }
+        let p = path.points[i];
+        let factor = path.speed_factor(i);
+        if !printing(i) || len[i] <= 0.0 {
+            copy(&mut out, i, p, factor);
+            new_index.push(out.points.len() - 1);
+            continue;
+        }
+        let q = path.points[i - 1];
+        let (vi, l) = (v[i], len[i]);
+        let start_v = if printing(i - 1) { vf[i - 1] } else { vi };
+        let end_v = vb[i];
+        let allowed = |x: f64| {
+            vi.min(reach_from(start_v, up, x))
+                .min(reach_from(end_v, down, (l - x).max(0.0)))
+        };
+        // Along a move what's allowed is lowest at one of its ends: the steps run from there
+        // to the move's own speed.
+        let (lo, hi) = (allowed(0.0).min(allowed(l)), vi);
+        if hi - lo <= 1e-9 * hi {
+            copy(&mut out, i, p, factor);
+            new_index.push(out.points.len() - 1);
+            continue;
+        }
+        // The step at or just above a speed, never above the move's own.
+        let step_of = |s: f64| {
+            ((s - lo) / (hi - lo) * STEPS - 1e-9)
+                .ceil()
+                .clamp(0.0, STEPS)
+        };
+        let speed_of_step = |k: f64| (lo + (hi - lo) * k / STEPS).min(vi);
+        // Read along the move every half millimetre (at least 16 times) for where the step
+        // changes, each change found to 1e-6 of the move.
+        let samples = ((l / 0.5).ceil() as usize).clamp(16, 100_000);
+        let mut k_now = step_of(allowed(0.0));
+        let mut from = 0.0;
+        for j in 1..=samples {
+            let t = j as f64 / samples as f64;
+            let k = step_of(allowed(t * l));
+            // Every step it passes between two readings (several, where the speed changes
+            // fast), each where it changes.
+            let mut lo_t = (j - 1) as f64 / samples as f64;
+            while k != k_now {
+                let mut hi_t = t;
+                while hi_t - lo_t > 1e-6 {
+                    let mid = (lo_t + hi_t) / 2.0;
+                    if step_of(allowed(mid * l)) == k_now {
+                        lo_t = mid;
+                    } else {
+                        hi_t = mid;
+                    }
+                }
+                let cut = (lo_t + hi_t) / 2.0;
+                if cut > from + 1e-9 {
+                    copy(
+                        &mut out,
+                        i,
+                        lerp3(q, p, cut),
+                        factor * speed_of_step(k_now) / vi,
+                    );
+                    from = cut;
+                }
+                k_now = step_of(allowed(hi_t * l));
+                lo_t = hi_t;
+            }
+        }
+        copy(&mut out, i, p, factor * speed_of_step(k_now) / vi);
+        new_index.push(out.points.len() - 1);
+        if out.points.len() > max_points.min(MAX_PATH_POINTS) {
+            return Err("the ramps need too many points; use a higher acceleration".into());
+        }
+    }
+    out.copy_events(path, &|i| new_index.get(i).copied());
+    Ok(out)
+}
+
 /// Where `inside` is more than 0.5 the path doesn't print: each printing move is read every
 /// `step` mm, cut where it crosses in or out (found to 1e-6 of the move), and the pieces inside
 /// become travels (no plastic, the printer's travel speed), so a hole through a wall is a clean
@@ -544,9 +716,10 @@ pub struct Spike {
     /// layer height): 0 is the path's own. The moves stay where they are.
     pub bead_width: f64,
     pub bead_layer: f64,
-    /// The way back ends where the spike left the wall (not `width` further on), so its end
-    /// is pressed onto its own start; the wall then carries on from there.
-    pub close: bool,
+    /// Where the way back ends, from `width` further on (0, EasyGCode's staple) to where the
+    /// spike left the wall (1: its end pressed onto its own start), in between for a part of
+    /// it; the wall then carries on from there.
+    pub close: f64,
 }
 
 /// Spikes pulled out of a toolpath at the places nearest each point (EasyGCode's staples):
@@ -574,6 +747,12 @@ pub fn spikes(
         if !(v.is_finite() && v > 0.0) {
             return Err(format!("`{name}` must be more than 0, got {v}"));
         }
+    }
+    if !(s.close.is_finite() && (0.0..=1.0).contains(&s.close)) {
+        return Err(format!(
+            "`close` must be from 0 (back in a width on) to 1 (back where it left), got {}",
+            s.close
+        ));
     }
     for (name, v) in [("bead_width", s.bead_width), ("bead_layer", s.bead_layer)] {
         if !(v.is_finite() && v >= 0.0) {
@@ -712,14 +891,8 @@ pub fn spikes(
                     kind: EventKind::Dwell(s.dwell),
                 });
             }
-            push(
-                &mut out,
-                ia,
-                if s.close { a } else { b },
-                false,
-                1.0,
-                base_speed * s.in_speed,
-            );
+            let (back, _) = point_at(c + half - s.close * s.width);
+            push(&mut out, ia, back, false, 1.0, base_speed * s.in_speed);
             // The spike's own bead, where it has one.
             let last = out.points.len();
             for j in last - 3..last {
@@ -1274,6 +1447,113 @@ mod tests {
     }
 
     #[test]
+    fn accelerate_both_eases_in_and_out() {
+        // 20 mm/s, a slow stretch at 5 mm/s from x 40 to 50, then 20 again; 10 mm/s².
+        let mut p = line_path(
+            vec![
+                [0.0; 3],
+                [40.0, 0.0, 0.0],
+                [50.0, 0.0, 0.0],
+                [100.0, 0.0, 0.0],
+            ],
+            20.0,
+        );
+        p.speed[2] = 0.25;
+        let r = accelerate_both(&p, 10.0, 10.0, 10_000).unwrap();
+        // Each piece's speed (mm/s) and the stretch it covers.
+        let pieces: Vec<(f64, f64, f64)> = (1..r.points.len())
+            .map(|i| (r.points[i - 1][0], r.points[i][0], 20.0 * r.speed_factor(i)))
+            .collect();
+        let allowed = |x: f64| {
+            let up = if x >= 50.0 {
+                (25.0 + 20.0 * (x - 50.0)).sqrt()
+            } else {
+                5.0
+            };
+            let down = if x <= 40.0 {
+                (25.0 + 20.0 * (40.0 - x)).sqrt()
+            } else {
+                5.0
+            };
+            if x >= 50.0 {
+                20f64.min(up)
+            } else if x <= 40.0 {
+                20f64.min(down)
+            } else {
+                5.0
+            }
+        };
+        let step = 15.0 / 8.0;
+        for &(a, b, v) in &pieces {
+            // At or just above what's allowed anywhere along it, at most a step more.
+            let most = allowed(a).max(allowed(b));
+            assert!(
+                v >= most - 1e-3 && v <= most + step + 1e-6,
+                "{a}..{b}: {v} vs {most}"
+            );
+        }
+        // Slowing down starts where what's allowed drops below the top step (18.125 mm/s:
+        // (18.125² − 5²) / 2a = 15.18 mm before the slow stretch); speeding up gets back to
+        // the full speed as far after it; the slow stretch itself is untouched.
+        let slowing: Vec<&(f64, f64, f64)> = pieces
+            .iter()
+            .filter(|q| q.1 <= 40.0 && q.2 < 20.0)
+            .collect();
+        let begins = 40.0 - (18.125f64.powi(2) - 25.0) / 20.0;
+        assert!((slowing[0].0 - begins).abs() < 1e-4, "{:?}", slowing[0]);
+        assert!(
+            pieces
+                .iter()
+                .any(|q| (q.0 - 40.0).abs() < 1e-9 && (q.2 - 5.0).abs() < 1e-9)
+        );
+        let last_up = pieces.iter().rfind(|q| q.0 >= 50.0 && q.2 < 20.0).unwrap();
+        assert!(
+            (last_up.1 - (50.0 + 40.0 - begins)).abs() < 1e-4,
+            "{last_up:?}"
+        );
+        // Speeds only fall towards the slow stretch and only rise after it.
+        for w in pieces.windows(2) {
+            if w[1].0 < 40.0 {
+                assert!(w[1].2 <= w[0].2 + 1e-9);
+            } else if w[0].0 >= 50.0 {
+                assert!(w[1].2 >= w[0].2 - 1e-9);
+            }
+        }
+        // Its own rates: speeding up at once (0), slowing down at 40 mm/s² (a quarter of the
+        // way: 4.7 mm for 20 → 5 mm/s).
+        let r = accelerate_both(&p, 0.0, 40.0, 10_000).unwrap();
+        let after: Vec<f64> = (1..r.points.len())
+            .filter(|&i| r.points[i - 1][0] >= 50.0 - 1e-9)
+            .map(|i| 20.0 * r.speed_factor(i))
+            .collect();
+        assert_eq!(after, [20.0]);
+        let first_slow = (1..r.points.len())
+            .find(|&i| 20.0 * r.speed_factor(i) < 20.0)
+            .unwrap();
+        let begins = 40.0 - (18.125f64.powi(2) - 25.0) / 80.0;
+        assert!((r.points[first_slow - 1][0] - begins).abs() < 1e-4);
+        assert!(accelerate_both(&p, 10.0, -1.0, 10_000).is_err());
+        // Two slow stretches 10 mm apart: the line between them never gets past what it can
+        // reach in 5 mm and still slow down in the next 5 (√(25 + 2·10·5) ≈ 11.2 mm/s).
+        let mut p = line_path(
+            vec![
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [20.0, 0.0, 0.0],
+                [30.0, 0.0, 0.0],
+            ],
+            20.0,
+        );
+        p.speed[1] = 0.25;
+        p.speed[3] = 0.25;
+        let r = accelerate_both(&p, 10.0, 10.0, 10_000).unwrap();
+        let top = (1..r.points.len())
+            .map(|i| 20.0 * r.speed_factor(i))
+            .fold(0.0, f64::max);
+        assert!(top <= 125f64.sqrt() + step && top < 20.0, "{top}");
+    }
+
+    #[test]
     fn skip_cuts_a_clean_gap() {
         let p = line_path(vec![[0.0; 3], [10.0, 0.0, 0.0], [20.0, 0.0, 0.0]], 20.0);
         // A hole from x 4 to 13: the first move cut at 4, the second at 13, travel between.
@@ -1471,7 +1751,7 @@ mod tests {
             dwell: 1.0,
             bead_width: 0.0,
             bead_layer: 0.0,
-            close: false,
+            close: 0.0,
         };
         let (out, made) = spikes(
             &p,
@@ -1525,7 +1805,7 @@ mod tests {
         let (closed, _) = spikes(
             &p,
             &[[20.0, -3.0, 0.0]],
-            Spike { close: true, ..s },
+            Spike { close: 1.0, ..s },
             MAX_PATH_POINTS,
         )
         .unwrap();
@@ -1537,6 +1817,24 @@ mod tests {
         let back_in = (5.0f64 * 5.0 + 2.0 * 2.0).sqrt();
         let expect = 160.0 + 5.0 + 2.0 + back_in;
         assert!((closed.stats().path_length_mm - expect).abs() < 1e-9);
+        // A quarter of the way: back in at 20.5, half a millimetre after it left.
+        let (part, _) = spikes(
+            &p,
+            &[[20.0, -3.0, 0.0]],
+            Spike { close: 0.25, ..s },
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        assert!(near(part.points[i + 3], [20.5, 0.0, 0.5]));
+        assert!(
+            spikes(
+                &p,
+                &[[20.0, -3.0, 0.0]],
+                Spike { close: 1.5, ..s },
+                MAX_PATH_POINTS
+            )
+            .is_err()
+        );
     }
 
     /// A cross into a helix: four spokes from where it reaches the height, a quarter turn apart,

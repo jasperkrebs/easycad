@@ -133,7 +133,24 @@ pub(super) fn tilt(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
 
 pub(super) fn accelerate(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
-    let out = toolpath_ops::accelerate(path, a.num(1)?, ctx.remaining().min(MAX_PATH_POINTS))?;
+    let limit = ctx.remaining().min(MAX_PATH_POINTS);
+    let up = a.num(1)?;
+    // `decelerate`: true is the same rate as speeding up, false or 0 at once, or its own rate.
+    let down = match a.get(2)? {
+        Value::Bool(b) => {
+            if *b {
+                up
+            } else {
+                0.0
+            }
+        }
+        _ => a.num(2)?,
+    };
+    let out = if down != 0.0 {
+        toolpath_ops::accelerate_both(path, up, down, limit)?
+    } else {
+        toolpath_ops::accelerate(path, up, limit)?
+    };
     ctx.spend(out.points.len())?;
     Ok(Value::Toolpath(Rc::new(out)))
 }
@@ -194,7 +211,11 @@ pub(super) fn spikes(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
         dwell: a.num(8)?,
         bead_width: a.num(9)?,
         bead_layer: a.num(10)?,
-        close: a.flag(11)?,
+        // true is all the way back to where it left, false a width on; a number in between.
+        close: match a.get(11)? {
+            Value::Bool(b) => f64::from(u8::from(*b)),
+            _ => a.num(11)?,
+        },
     };
     ctx.spend(path.points.len().saturating_mul(at.len().max(1)) / 64 + 1)?;
     let (out, made) = toolpath_ops::spikes(path, &at, s, ctx.remaining().min(MAX_PATH_POINTS))?;

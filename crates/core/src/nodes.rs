@@ -1945,9 +1945,15 @@ pub static NODES: &[Node] = &[
         inputs: &[
             req("path", "Toolpath", ""),
             req("acceleration", "Number", "mm/s²"),
+            opt(
+                "decelerate",
+                "Number",
+                0.0,
+                "mm/s² to slow down into slower moves (true: the same as speeding up; 0 or false: at once)",
+            ),
         ],
         output: "Toolpath",
-        doc: "Speed that only rises as fast as `acceleration` allows: wherever a move is faster than the one before, the stretch after it is cut into 8 pieces that speed up step by step (EasyGCode's acceleration ramps after its spikes and bridges).",
+        doc: "Speed that only rises as fast as `acceleration` allows: wherever a move is faster than the one before, the stretch after it is cut into 8 pieces that speed up step by step (EasyGCode's acceleration ramps after its spikes and bridges). `decelerate` (mm/s², or `true` for the same rate) also eases down into every slower move (then `acceleration` may be 0: up at once), and where two slow parts are too close for the full speed it only gets as fast as it can between them: 8 steps on each move between the slowest it's allowed and its own speed, each piece at the step at or just above what's allowed.",
         run: Run::Op(printing::accelerate),
     },
     Node {
@@ -2219,13 +2225,13 @@ pub static NODES: &[Node] = &[
             ),
             opt(
                 "close",
-                "Bool",
+                "Number",
                 0.0,
-                "true: the way back ends where the spike left the wall, then the wall carries on",
+                "where the way back ends: 0 a width on, 1 (or true) where the spike left the wall, between for part of the way; the wall carries on from there",
             ),
         ],
         output: "Toolpath",
-        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `bead_width`/`bead_layer` extrude the spike's three moves for another bead (more or less plastic on the same moves; at a set flow, their speed follows). `close: true` brings the way back to the very point where the spike left the wall (its end pressed onto its start), and the wall carries on from there over the stretch it skipped. `scatter` makes good places.",
+        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `bead_width`/`bead_layer` extrude the spike's three moves for another bead (more or less plastic on the same moves; at a set flow, their speed follows). `close` moves where the way back ends: 0 a width on (EasyGCode's), 1 (or `true`) the very point where the spike left the wall (its end pressed onto its start), 0.5 half way; the wall carries on from there over the stretch it skipped. `scatter` makes good places.",
         run: Run::Op(printing::spikes),
     },
     Node {

@@ -174,6 +174,10 @@ fn hooks_with_their_own_bead_and_flows() {
         ("hook_line", n(6.0)),
         ("hook_layer", n(4.0)),
         ("accel", n(6.0)),
+        // EasyGCode only speeds up; it never eases down into a slower move.
+        ("decel", n(0.0)),
+        // And its hook comes back in a hook's width further on.
+        ("hook_back", n(0.0)),
     ]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
     let p = path(&e);
@@ -235,11 +239,17 @@ fn hooks_end_where_they_left_and_corners_go_slower() {
         );
     }
     // Open: the way back comes in a hook's width further on.
-    let open = hanger(&[("hook_close", Literal::Bool(false))]);
+    let open = hanger(&[("hook_back", n(0.0))]);
     let q = path(&open);
     let t = tips(q, -16.0, 27.0);
     let (a, b) = (q.points[t[0] - 1], q.points[t[1] + 1]);
     assert!(((a[0] - b[0]).abs() - 6.0).abs() < 1e-3, "{a:?} {b:?}");
+    // Half way: half a hook's width (3 mm) on from where it left.
+    let half = hanger(&[("hook_back", n(50.0))]);
+    let q = path(&half);
+    let t = tips(q, -16.0, 27.0);
+    let (a, b) = (q.points[t[0] - 1], q.points[t[1] + 1]);
+    assert!(((a[0] - b[0]).abs() - 3.0).abs() < 1e-3, "{a:?} {b:?}");
 
     // Corners at 60 mm³/s: the moves on the four arcs, nothing on the straight sides.
     let e = hanger(&[("corner_flow", n(60.0)), ("hangers", Literal::Bool(false))]);
@@ -270,4 +280,56 @@ fn hooks_end_where_they_left_and_corners_go_slower() {
             .into_iter()
             .all(|i| (flow(i) - 188.5).abs() < 1e-9 || flow(i) < 30.0)
     );
+}
+
+#[test]
+fn it_eases_into_and_out_of_the_corners() {
+    // Corners at 60 mm³/s, 6 mm/s²: the wall's speed falls in steps before each corner and
+    // climbs in steps after it, never jumping more than a step (an eighth of the corner's 60
+    // to the wall's 188.5 mm³/s) from one move to the next.
+    let e = hanger(&[
+        ("corner_flow", n(60.0)),
+        ("accel", n(6.0)),
+        ("decel", n(6.0)),
+        ("hangers", Literal::Bool(false)),
+        ("hooks", Literal::Bool(false)),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let flow = |i: usize| p.settings(i).flow.unwrap_or(0.0) * p.speed_factor(i);
+    let moves: Vec<usize> = wall(p, 6.0)
+        .into_iter()
+        .filter(|&i| p.points[i][2] > 20.0 && p.points[i][2] < 590.0)
+        .collect();
+    let step = (188.5 - 60.0) / 8.0 + 1e-6;
+    for w in moves.windows(2) {
+        if w[1] == w[0] + 1 {
+            assert!(
+                (flow(w[1]) - flow(w[0])).abs() <= step,
+                "{} → {}",
+                flow(w[0]),
+                flow(w[1])
+            );
+        }
+    }
+    // Before a corner, the front's last stretch is already slowing down.
+    let slowing = moves
+        .iter()
+        .filter(|&&i| p.points[i][0].abs() < 233.0 && p.points[i][1].abs() > 15.9)
+        .any(|&i| flow(i) < 188.5 - 1.0 && flow(i) > 60.0 + 1.0);
+    assert!(slowing);
+    // Off: down at once, up in steps.
+    let e = hanger(&[
+        ("corner_flow", n(60.0)),
+        ("accel", n(6.0)),
+        ("decel", n(0.0)),
+        ("hangers", Literal::Bool(false)),
+        ("hooks", Literal::Bool(false)),
+    ]);
+    let p = path(&e);
+    let flow = |i: usize| p.settings(i).flow.unwrap_or(0.0) * p.speed_factor(i);
+    let drops = (2..p.points.len())
+        .filter(|&i| !p.travel[i] && !p.travel[i - 1] && p.points[i][2] > 20.0)
+        .any(|i| flow(i - 1) - flow(i) > 100.0);
+    assert!(drops);
 }
