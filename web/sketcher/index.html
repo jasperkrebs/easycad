@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thread Lampshade Sketcher</title>
+<style>
+:root{color-scheme:light;--bg:#f4f3f0;--panel:#fbfaf8;--ink:#1d1c1a;--mute:#7a7770;--line:#e2dfd8;--acc:#1d1c1a;--warn:#b4471f;--ok:#2f6f45}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.4 Inter,system-ui,sans-serif}
+#app{display:grid;grid-template-columns:340px 1fr;height:100vh}
+#panel{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:16px 18px 40px}
+h1{font-size:15px;font-weight:600;margin:0 0 2px}.sub{color:var(--mute);font-size:12px;margin-bottom:14px}
+details{border-top:1px solid var(--line);padding:10px 0}details>summary{cursor:pointer;font-weight:600;font-size:12px;letter-spacing:.04em;text-transform:uppercase;list-style:none;display:flex;justify-content:space-between}
+details>summary::after{content:'+';color:var(--mute)}details[open]>summary::after{content:'–'}
+.row{display:grid;grid-template-columns:1fr 64px;gap:4px 8px;align-items:center;margin:9px 0 0}
+.row label{grid-column:1/3;display:flex;justify-content:space-between;color:#3b3a37}.row label span{color:var(--mute)}
+.row input[type=range]{grid-column:1/2;width:100%;accent-color:var(--acc)}
+.row input[type=number]{color:var(--ink);-webkit-text-fill-color:var(--ink);width:64px;padding:3px 5px;border:1px solid var(--line);border-radius:4px;background:#fff;font:inherit;text-align:right}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+.seg button{flex:1;border:0;background:#fff;-webkit-text-fill-color:currentColor;padding:6px 4px;font:inherit;cursor:pointer;color:#3b3a37}.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--acc);color:#fff}
+.chk{display:flex;align-items:center;gap:8px;margin-top:9px}
+.hint{color:var(--mute);font-size:11.5px;margin-top:6px}
+.ed{width:100%;background:#fff;border:1px solid var(--line);border-radius:6px;touch-action:none;cursor:crosshair;margin-top:8px;display:block}
+.presets{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.presets button,.btn{color:var(--ink);border:1px solid var(--line);background:#fff;border-radius:5px;padding:4px 8px;font:inherit;cursor:pointer}
+.btn.primary{background:var(--acc);color:#fff!important;border-color:var(--acc);padding:8px 12px;width:100%;margin-top:10px}
+.btn:disabled{opacity:.45;cursor:default}
+main{position:relative;overflow:hidden}canvas#c3d{width:100%;height:100%;display:block}
+#stats{position:absolute;right:14px;top:14px;background:rgba(251,250,248,.92);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:230px;font-size:12px}
+#stats div{display:flex;justify-content:space-between;gap:16px}#stats b{font-weight:500}
+#warn{position:absolute;left:14px;bottom:14px;right:14px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#warn div{align-self:flex-start;background:#fff4ef;border:1px solid #f0c9b8;color:var(--warn);border-radius:6px;padding:6px 10px;font-size:12px}
+#warn div.ok{background:#eff7f1;border-color:#bfdcc8;color:var(--ok)}
+#legend{position:absolute;left:14px;top:14px;color:var(--mute);font-size:11.5px}
+#msg{font-size:11.5px;color:var(--mute);margin-top:6px;min-height:15px}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="app">
+<aside id="panel">
+  <h1>Thread Lampshade Sketcher</h1>
+  <div class="sub">Oberdoerfer &amp; Krebs · 5 mm bead · layer height = socket thread pitch · all mm</div>
+
+  <div class="seg" id="lamp" style="margin-bottom:12px"><button data-v="pendant">Pendant</button><button data-v="floor">Floor lamp</button><button data-v="linear">Linear pendant</button></div>
+
+  <details open id="floorBox"><summary>Floor lamp</summary>
+    <div class="hint">Printed upside down: the floor edge is the last thing printed. In the last layers, the layer thickness drops locally so the rim ends in an arch, and the cord leaves through it. The thread is printed before any of this, so it stays a true helix. Your G-code export has to reduce flow where layers get thinner.</div>
+    <div id="g-floor"></div>
+  </details>
+
+  <details open id="linearBox"><summary>Linear pendant</summary>
+    <div class="hint">A long tube printed standing up and hung horizontally. In the middle, the wings clamp a round LED profile and centre it. At both ends they grip threaded aluminium end caps; each cap has a wire gripper on top, running straight up to its own ceiling cup, and one cap takes the cable. Standing: the bottom cap becomes a wide foot (with the cable exit) and the top cap closes the tube. The first layers sit on the build plate, so the wings start at full size.</div>
+    <div class="seg" id="linOrient"><button data-v="hang">Hanging</button><button data-v="stand">Standing (floor)</button></div>
+    <div class="seg" id="footMat"><button data-v="steel">Steel foot</button><button data-v="alu">Aluminium foot</button></div>
+    <div id="g-linear"></div>
+  </details>
+
+  <details open><summary>Shade shape</summary>
+    <canvas id="prof" class="ed" style="height:300px"></canvas>
+    <div class="hint">Drag handles · double-click to add or remove one · click a handle to select it, then “Corner ⟷ smooth” (or shift-click) to switch it to a sharp corner. Square handles are corners. Light band = wings, dark band = grip / screw part.</div>
+    <div class="presets"><button id="hAdd">+ handle</button><button id="hDel">− handle</button><button id="hEven">Even out</button><button id="hCorner" disabled>Corner ⟷ smooth</button></div>
+    <div class="presets" id="presets"></div>
+    <div id="g-shape"></div>
+  </details>
+
+  <details open><summary>Wings</summary>
+    <canvas id="wingEd" class="ed" style="height:190px"></canvas>
+    <div class="hint">Wing length (→) against height (↑), from where the wing zone starts up to the top layer. Wings always run to the top layer, so they move with the shade when you change its height. A length of zero leaves just the spoke. Growth is capped by max overhang, so wings always come out of the wall gradually.</div>
+    <div id="g-wings"></div>
+    <div class="hint">Each entry point sends out two wings, one in each direction.</div>
+  </details>
+
+  <details open id="pathBox"><summary>Wing path to socket</summary>
+    <canvas id="pathEd" class="ed" style="height:200px"></canvas>
+    <div class="hint">How the wings travel from the wall (right) in to the socket grip (left), over “Path height” below the grip. Drag or double-click handles like the shape editor. Drawn to true scale. Red parts of the curve are steeper than the max overhang and can't print that way; the grey line is what will actually print there.</div>
+    <div class="presets" id="pathPresets"></div>
+    <div id="g-path"></div>
+  </details>
+
+  <details open><summary>Mounting</summary>
+    <div class="seg" id="mountSeg"><div class="seg" id="mount" style="margin:0;border:0;flex:1"><button data-v="socket">Wings thread onto socket</button><button data-v="coupler">Separate screw part</button></div></div>
+    <div class="seg" id="topMode"><button data-v="crease">Above grip: crease only</button><button data-v="full">Above grip: full wings</button></div>
+    <div class="seg" id="socket"><button data-v="E27">E27</button><button data-v="E14">E14</button></div>
+    <div id="g-socket"></div>
+    <div class="hint" id="mounthint"></div>
+    <div id="threadModeBox">
+      <div class="seg" id="mode"><button data-v="follow">Follows shape</button><button data-v="fixed">Fixed thread Ø</button></div>
+      <div id="g-thread"></div>
+      <div class="hint" id="modehint"></div>
+    </div>
+    <div class="seg" id="zMode"><button data-v="angle">Z by angle (true helix)</button><button data-v="length">Z by path length</button></div>
+    <div class="hint">“By angle” makes every ring a true helix, and the spokes take up the height difference. “By path length” is how a normal vase slicer does it, and the thread drifts.</div>
+  </details>
+
+  <details open id="couplerBox"><summary>Screw part (vase mode)</summary>
+    <div class="seg" id="cView"><button data-v="off">Hide</button><button data-v="place">In place</button><button data-v="beside">Beside</button></div>
+    <label class="chk"><input type="checkbox" id="floor" checked> Spiral floor between rings</label>
+    <div id="g-coupler"></div>
+    <div class="hint">Outer ring screws into the shade's wings, inner ring threads onto the lampholder barrel. One spoke gives a single-bead inner ring; 2+ spokes give a double-bead inner ring. The barrel thread varies by maker, so measure yours.</div>
+  </details>
+
+  <details open><summary>View &amp; export</summary>
+    <div class="seg" id="bulb"><button data-v="none">No bulb</button><button data-v="A60">A60</button><button data-v="G95">G95</button><button data-v="G125">G125</button><button data-v="T30">Tube 300</button></div>
+    <label class="chk"><input type="checkbox" id="section"> Section cut</label>
+    <div class="seg" id="res"><button data-v="draft">Draft</button><button data-v="fine">Fine</button></div>
+    <button class="btn primary" id="export">Export STL (.zip)</button>
+  </details>
+
+  <details open><summary>Saved designs</summary>
+    <div style="display:flex;gap:6px;margin-top:8px"><input id="designName" placeholder="Name this design" style="flex:1;padding:5px 7px;border:1px solid var(--line);border-radius:5px;font:inherit;color:var(--ink);-webkit-text-fill-color:var(--ink);background:#fff"><button class="btn" id="saveDesign">Save</button></div>
+    <div id="designList" style="margin-top:8px"></div>
+    <div class="hint">Designs are kept in this browser. To keep them safe or move them to another computer, save them as a file.</div>
+    <div class="presets"><button id="saveFile">Save settings file</button><label class="btn" style="cursor:pointer">Open settings file<input type="file" id="importSettings" accept=".json,application/json" style="display:none"></label><button id="copySettings">Copy settings</button></div>
+    <div id="msg2" class="hint"></div>
+    <div id="msg"></div>
+  </details>
+</aside>
+<main>
+  <canvas id="c3d"></canvas>
+  <div id="legend">drag to orbit · scroll to zoom · right-drag to pan</div>
+  <div id="stats"></div>
+  <div id="warn"></div>
+</main>
+</div>
+<script>
+// ---------- core geometry (no three.js) ----------
+let LH = 2.5, BEAD_AREA = 11.159;
+const BW = 5, Q = 2.5, TAU = Math.PI * 2;
+function setLH(h) { LH = h; BEAD_AREA = 11.159 * h / 2.5; }
+
+function monotoneSpline(xs, ys) {
+  const n = xs.length;
+  if (n === 1) return () => ys[0];
+  const d = [], m = new Array(n);
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / Math.max(1e-9, xs[i + 1] - xs[i]));
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+  }
+  return x => {
+    if (x <= xs[0]) return ys[0];
+    if (x >= xs[n - 1]) return ys[n - 1];
+    let i = 0; while (x > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+function makeRadiusFn(profile, H, scale) {
+  // sharp handles split the curve into independent smooth pieces -> a corner at each sharp handle
+  const p = [...profile].sort((a, b) => a.u - b.u);
+  const pieces = []; let cur = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    cur.push(p[i]);
+    if (p[i].sharp && i < p.length - 1) { pieces.push(cur); cur = [p[i]]; }
+  }
+  pieces.push(cur);
+  const fns = pieces.map(g => ({ z0: g[0].u * H, z1: g[g.length - 1].u * H, f: monotoneSpline(g.map(q => q.u * H), g.map(q => q.r * scale)) }));
+  return z => { for (const s of fns) if (z <= s.z1) return s.f(z); return fns[fns.length - 1].f(z); };
+}
+function makePathFn(path) {
+  const p = [...path].sort((a, b) => a.u - b.u);
+  const f = monotoneSpline(p.map(q => q.u), p.map(q => q.w));
+  return u => Math.min(1, Math.max(0, f(Math.min(1, Math.max(0, u)))));
+}
+function makeWingFn(wing) {
+  const p = [...wing].sort((a, b) => a.u - b.u);
+  const f = monotoneSpline(p.map(q => q.u), p.map(q => q.l));
+  return u => Math.min(1, Math.max(0, f(u)));
+}
+
+// ---- one revolution builder: points carry an "angle anchor" for z-by-angle ----
+function Rev(step) {
+  const xs = [], ys = [], za = [];
+  const P = (x, y, a) => {
+    const m = xs.length;
+    if (m && Math.hypot(x - xs[m - 1], y - ys[m - 1]) < 0.05) { if (!isNaN(a)) za[m - 1] = a; return; }
+    xs.push(x); ys.push(y); za.push(a);
+  };
+  const arc = (r, a0, a1) => {
+    const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) * r / step));
+    for (let j = 0; j <= n; j++) { const a = a0 + (a1 - a0) * j / n; P(r * Math.cos(a), r * Math.sin(a), a); }
+  };
+  const loc = (al, lr, lt, anchored = true) => {
+    const c = Math.cos(al), s = Math.sin(al);
+    P(lr * c - lt * s, lr * s + lt * c, anchored ? al + Math.atan2(lt, lr) : NaN);
+  };
+  const ang = (al, lr, lt) => al + Math.atan2(lt, lr);
+  return { xs, ys, za, P, arc, loc, ang };
+}
+// in-neck local points (r,t): outer (Ro) -> radial at t=-dn -> lands on radius r1 travelling CW (-t)
+function neckPts(Ro, r1, dn, step, qb = Q) {
+  // qb = radius of the bottom turn onto r1 (0 = turn straight into whatever follows)
+  const pts = [];
+  for (let j = 0; j <= 4; j++) { const s = j / 4 * Math.PI / 2; pts.push([Ro - Q + Q * Math.cos(s), -dn - Q + Q * Math.sin(s)]); }
+  const len = (Ro - Q) - (r1 + qb), n = Math.max(0, Math.ceil(len / step));
+  for (let j = 1; j < n; j++) pts.push([Ro - Q - len * j / n, -dn]);
+  if (qb > 0.05) for (let j = 0; j <= 4; j++) { const s = j / 4 * Math.PI / 2; pts.push([r1 + qb - qb * Math.sin(s), -dn - qb + qb * Math.cos(s)]); }
+  else pts.push([r1, -dn]);
+  return pts;
+}
+// entry features. Each starts on the outer wall travelling CCW and ends there. cur = current outer angle.
+function featSpoke(rv, Ro, al, d, dn, step, cur) {
+  const pts = [];
+  if (d >= dn + Q + 0.05) {
+    for (let j = 0; j <= 4; j++) { const s = j / 4 * Math.PI / 2; pts.push([Ro - Q + Q * Math.cos(s), -dn - Q + Q * Math.sin(s)]); }
+    const rU = Ro - d + dn, len = (Ro - Q) - rU, n = Math.max(0, Math.ceil(len / step));
+    for (let j = 1; j < n; j++) pts.push([Ro - Q - len * j / n, -dn]);
+    for (let j = 0; j <= 8; j++) { const s = j / 8 * Math.PI; pts.push([rU - dn * Math.sin(s), -dn * Math.cos(s)]); }
+    for (let j = n - 1; j >= 1; j--) pts.push([Ro - Q - len * j / n, dn]);
+    for (let j = 0; j <= 4; j++) { const s = j / 4 * Math.PI / 2; pts.push([Ro - Q + Q * Math.sin(s), dn + Q - Q * Math.cos(s)]); }
+  } else {
+    const w = dn + Q;
+    for (let j = 0; j <= 12; j++) { const t = -w + 2 * w * j / 12; pts.push([Ro - d * 0.5 * (1 + Math.cos(Math.PI * t / w)), t]); }
+  }
+  rv.arc(Ro, cur, rv.ang(al, pts[0][0], pts[0][1]));
+  for (const [r, t] of pts) rv.loc(al, r, t);
+  const e = pts[pts.length - 1];
+  return rv.ang(al, e[0], e[1]);
+}
+function featWings(rv, Ro, rm, ri, al, L, dn, step, cur) {
+  const Rt = (rm + ri) / 2, rho2 = (rm - ri) / 2;
+  const qb = Math.min(Q, Math.max(0, L - dn));           // short wings: the neck turns straight into the wing tip
+  const nin = neckPts(Ro, rm, dn, step, qb), nout = nin.map(([r, t]) => [r, -t]).reverse();
+  rv.arc(Ro, cur, rv.ang(al, nin[0][0], nin[0][1]));
+  for (const [r, t] of nin) rv.loc(al, r, t);
+  const bA = al - L / Rt, bB = al + L / Rt;
+  rv.arc(rm, rv.ang(al, rm, -dn - qb), bA);
+  for (let j = 0; j <= 8; j++) { const s = j / 8 * Math.PI; rv.loc(bA, Rt + rho2 * Math.cos(s), -rho2 * Math.sin(s)); }
+  rv.arc(ri, bA, bB);
+  for (let j = 0; j <= 8; j++) { const s = j / 8 * Math.PI; rv.loc(bB, Rt - rho2 * Math.cos(s), rho2 * Math.sin(s)); }
+  rv.arc(rm, bB, rv.ang(al, rm, dn + qb));
+  for (const [r, t] of nout) rv.loc(al, r, t);
+  const e = nout[nout.length - 1];
+  return rv.ang(al, e[0], e[1]);
+}
+// single inner ring (one spoke): ring is travelled CW all the way round; the way out ramps up one layer
+function featRing(rv, Ro, ri, al, dn, step, cur) {
+  const nin = neckPts(Ro, ri, dn, step), nout = nin.map(([r, t]) => [r, -t]).reverse();
+  rv.arc(Ro, cur, rv.ang(al, nin[0][0], nin[0][1]));
+  for (const [r, t] of nin) rv.loc(al, r, t);
+  rv.arc(ri, rv.ang(al, ri, -dn - Q), rv.ang(al, ri, dn + Q) - TAU);
+  nout.forEach(([r, t], i) => rv.loc(al, r, t, i === nout.length - 1));
+  const e = nout[nout.length - 1];
+  return rv.ang(al, e[0], e[1]);
+}
+// turn a revolution into xyz with z by angle (true helix) or by path length (slicer-style)
+function finishRev(rv, base, thS, zMode, out, skipFirst, adj) {
+  const { xs, ys, za } = rv, n = xs.length;
+  const cum = [0];
+  for (let j = 1; j < n; j++) cum.push(cum[j - 1] + Math.hypot(xs[j] - xs[j - 1], ys[j] - ys[j - 1]));
+  const len = cum[n - 1];
+  const z = new Array(n);
+  if (zMode === 'length') { for (let j = 0; j < n; j++) z[j] = base + LH * cum[j] / len; }
+  else {
+    for (let j = 0; j < n; j++) z[j] = isNaN(za[j]) ? NaN : base + LH * (za[j] - thS) / TAU;
+    let last = 0;
+    for (let j = 1; j < n; j++) {
+      if (isNaN(z[j])) continue;
+      for (let m = last + 1; m < j; m++) z[m] = z[last] + (z[j] - z[last]) * (cum[m] - cum[last]) / (cum[j] - cum[last]);
+      last = j;
+    }
+  }
+  for (let j = skipFirst ? 1 : 0; j < n; j++) {
+    if (adj) { const [x, y] = adj(xs[j], ys[j], z[j]); out.push(x, y, z[j]); }
+    else out.push(xs[j], ys[j], z[j]);
+  }
+  return len;
+}
+
+function genShade(P) {
+  setLH(P.LH || 2.5);
+  const R = makeRadiusFn(P.profile, P.H, P.scale), W = makeWingFn(P.wing), PF = P.path ? makePathFn(P.path) : null;
+  const nL = Math.max(2, Math.round(P.H / LH) - 1);
+  const N = P.N, step = P.res === 'fine' ? 1.2 : 2.5;
+  const phi0 = Math.PI / 2 + (P.wingRot || 0) * Math.PI / 180, thS = phi0 - Math.PI / N;
+  const dn = (P.neckGap + BW) / 2;
+  const grow = LH * Math.tan(P.maxOver * Math.PI / 180);
+  const info = { clamped: false, tooMany: false, limited: false, layers: [], len: 0 };
+  const out = [];
+  let dPrev = 0, LPrev = 0, RtPrev = 0, riPrev = 0;
+  const zEnd = nL * LH + LH, zStart = zEnd - P.wingLen;
+  info.zStart = zStart; info.zEnd = zEnd;
+  const socket = P.mount === 'socket';
+  const rGrip = P.sockD / 2 - P.eSock + BW / 2;          // centre of the innermost wing bead in the grip zone
+  const zGT = zEnd - (P.hide || 0), zGB = zGT - P.grip, slope = Math.tan(P.maxOver * Math.PI / 180);
+  info.zGB = zGB; info.zGT = zGT; info.rGrip = rGrip;
+  info.pathR0 = R(Math.max(0, zGB - (P.pathLen || 0))) - BW - P.wallGap - BW - P.pinGap;
+  for (let k = 0; k < nL; k++) {
+    const zc = k * LH + LH;
+    let Ro = R(zc);
+    const inZone = N > 0 && zc >= zStart && zc <= zEnd;
+    let rm = 0, ri = 0, riWanted = null;
+    if (inZone) {
+      if (P.lamp === 'linear') {
+        // end zones grip the threaded end caps; the middle clamps the LED profile; transitions at max overhang
+        const wallRi = Ro - BW - P.wallGap - BW - P.pinGap;
+        const rCap = P.capD / 2 + BW / 2, rProf = P.profD / 2 + P.profClr + BW / 2;
+        const dEnd = Math.max(0, Math.min(zc - P.endLen, (zEnd - P.endLen) - zc));
+        const inEnd = zc <= P.endLen || zc >= zEnd - P.endLen;
+        const delta = rCap - rProf;
+        ri = inEnd ? rCap : rProf + Math.sign(delta) * Math.max(0, Math.abs(delta) - dEnd * slope);
+        ri = Math.min(wallRi, ri);
+        rm = ri + BW + P.pinGap;
+        const req = rm + BW + P.wallGap;
+        if (Ro < req - 1e-6) { Ro = req; info.clamped = true; }
+      } else if (socket) {
+        const wallRi = Ro - BW - P.wallGap - BW - P.pinGap;
+        if (zc >= zGB && zc <= zGT) ri = rGrip;
+        else if (zc < zGB && P.path && P.pathLen > 0) {
+          // below the grip: the user's wing path from the socket (w=0) out to the wall (w=1) over pathLen
+          // the curve is real geometry: w spans from the grip out to the wall radius where the path starts
+          const t = (zGB - zc) / P.pathLen;
+          const R0 = R(Math.max(0, zGB - P.pathLen)) - BW - P.wallGap - BW - P.pinGap;
+          ri = t >= 1 ? wallRi : rGrip + PF(t) * (R0 - rGrip);
+        } else ri = rGrip + Math.max(0, zGB - zc, zc - zGT) * slope;
+        ri = Math.min(wallRi, ri);
+        riWanted = ri;
+        rm = ri + BW + P.pinGap;
+        const req = rm + BW + P.wallGap;
+        if (Ro < req - 1e-6) { Ro = req; info.clamped = true; }
+      } else if (P.mode === 'fixed') {
+        ri = P.threadD / 2 + BW / 2; rm = ri + BW + P.pinGap;
+        const req = rm + BW + P.wallGap;
+        if (Ro < req - 1e-6) { Ro = req; info.clamped = true; }
+      } else { rm = Ro - BW - P.wallGap; ri = rm - BW - P.pinGap; }
+    }
+    if (inZone && LPrev > 0 && riPrev > 0 && P.lamp !== 'linear') {
+      const wallRi = Ro - BW - P.wallGap - BW - P.pinGap;
+      ri = Math.min(wallRi, Math.max(riPrev - grow, Math.min(riPrev + grow, ri)));
+      rm = ri + BW + P.pinGap;
+      if (riWanted != null && Math.abs(ri - riWanted) > 0.5) info.pathLimited = true;
+    }
+    const rv = Rev(step);
+    let kind = 'none', d = 0, L = 0;
+    const creaseTop = socket && P.topMode === 'crease' && zc > zGT && inZone;
+    if (creaseTop) {
+      // above the grip: drop the wing rings, keep only a shallow fold so the line on the outside carries on to the top
+      d = Math.min(P.crease, Ro - BW); kind = d > 0.05 ? 'spoke' : 'none'; L = 0;
+    } else if (inZone) {
+      const dFull = Ro - ri;
+      d = ((P.lamp === 'linear' && k === 0) || LPrev > 0) ? dFull : Math.min(dFull, dPrev + grow);
+      const Rt = (rm + ri) / 2, rho2 = (rm - ri) / 2;
+      const Lmin = dn + 0.01;   // narrowest wing: one overhang step wider than the spoke under it
+      let Lmax = Math.PI * Rt / N - (P.tipGap + BW) / 2 - rho2;
+      if (Lmax < Lmin) { info.tooMany = true; Lmax = Lmin; }
+      const u = (zc - zStart) / Math.max(1e-6, zEnd - zStart);
+      const wv = W(u);
+      if (d >= dFull - 1e-6 && wv > 0.002) {
+        const target = Lmin + wv * (Lmax - Lmin);
+        L = LPrev > 0 ? Math.min(target, LPrev * Rt / RtPrev + grow) : (P.lamp === 'linear' && k === 0 ? target : Lmin);   // keep angular extent when the wings move in/out
+        if (L < target - 3 * grow) info.limited = true;
+        kind = 'wings';
+      } else { kind = d > 0.05 ? 'spoke' : 'none'; L = 0; if (dPrev + grow < dFull && d < dFull && wv > 0.002) { /* still rising */ } }
+    }
+    dPrev = inZone ? d : 0; LPrev = kind === 'wings' ? L : 0; RtPrev = (rm + ri) / 2; riPrev = kind === 'wings' ? ri : 0;
+    let cur = thS;
+    for (let i = 0; i < N && kind !== 'none'; i++) {
+      const al = phi0 + i * TAU / N;
+      cur = kind === 'wings' ? featWings(rv, Ro, rm, ri, al, L, dn, step, cur) : featSpoke(rv, Ro, al, d, dn, step, cur);
+    }
+    rv.arc(Ro, cur, thS + TAU);
+    // the profile is followed continuously along the spiral (not one radius per layer), so a changing
+    // shape doesn't leave a step where each layer ends. The wing rings only move with it where they follow the wall.
+    const RoLayer = Ro, clampedLayer = Ro !== R(zc);
+    const wallRiL = Ro - BW - P.wallGap - BW - P.pinGap;
+    const followAll = kind === 'none' || (kind === 'wings' && Math.abs(ri - wallRiL) < 1e-6 && !(socket && Math.abs(ri - rGrip) < 1e-6));
+    const rIn = kind === 'wings' ? rm : kind === 'spoke' ? Ro - d : Ro;
+    const adj = clampedLayer ? null : (x, y, z) => {
+      const r = Math.hypot(x, y); if (r < 1e-6) return [x, y];
+      const w = followAll ? 1 : Math.min(1, Math.max(0, (r - rIn) / Math.max(1e-6, RoLayer - rIn)));
+      if (w <= 0) return [x, y];
+      const dr = (R(Math.min(Math.max(z, 0), P.H)) - RoLayer) * w, s = (r + dr) / r;
+      return [x * s, y * s];
+    };
+    info.len += finishRev(rv, k * LH + LH / 2, thS, P.zMode, out, k > 0, adj);
+    info.layers.push({ z: zc, Ro, kind, d, L, rm, ri, riWanted, wallRi: Ro - BW - P.wallGap - BW - P.pinGap, inner: kind === 'wings' ? ri - BW / 2 : Ro - d - BW / 2 });
+  }
+  info.top = nL * LH + LH; info.R = R; info.thS = thS;
+  // floor lamp: thin the last layers locally so the rim (the print's top edge) ends in arches
+  const xyz = new Float32Array(out), hs = new Float32Array(out.length / 3).fill(1);
+  info.arch = null;
+  if (P.lamp === 'floor' && P.archN > 0 && P.archH > 0) {
+    const step = LH - P.minLayer;
+    const nT = step > 0.01 ? Math.ceil(P.archH / step) : 9999;
+    const pT0 = nL - nT;
+    const Rrim = info.layers[info.layers.length - 1].Ro + BW / 2;
+    // wave-shaped opening: softness 1 = one smooth cosine wave, 0 = flat top with short rounded sides
+    const w = (P.archW / 2) / Rrim, soft = P.archSoft == null ? 1 : P.archSoft;
+    const pw = w * (1 - soft) * 0.85;
+    const c0 = P.archAng * Math.PI / 180;
+    const f = th => {
+      let best = 0;
+      for (let a = 0; a < P.archN; a++) {
+        let d = th - (c0 + a * TAU / P.archN); d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+        const t = d <= pw ? 1 : Math.min(1, Math.max(0, (w - d) / Math.max(1e-6, w - pw)));
+        best = Math.max(best, 0.5 - 0.5 * Math.cos(Math.PI * t));
+      }
+      return best;
+    };
+    for (let i = 0; i < hs.length; i++) {
+      const z = xyz[i * 3 + 2], p = (z - LH / 2) / LH, t = Math.min(1, Math.max(0, (p - pT0) / nT));
+      if (t <= 0) continue;
+      const fa = f(Math.atan2(xyz[i * 3 + 1], xyz[i * 3]));
+      if (fa <= 0) continue;
+      xyz[i * 3 + 2] = z - P.archH * fa * t;
+      if (t < 1) hs[i] = 1 - P.archH * fa / (nT * LH);
+    }
+    info.arch = { nT, zT0: pT0 * LH, minLayer: LH - P.archH / nT, Rrim };
+  }
+  return { xyz, info, hs };
+}
+
+// vase-mode screw part: outer ring (into shade), inner ring (onto socket), spokes, optional spiral floor
+function genCoupler(C) {
+  setLH(C.LH || 2.5);
+  const step = C.res === 'fine' ? 1.2 : 2.0, S = C.S;
+  const phi0 = Math.PI / 2, thS = phi0 - Math.PI / S, dn = BW / 2;
+  const out = []; let len = 0;
+  const Ro = C.Rco, ri = C.rci;
+  let base0 = LH / 2;
+  if (C.floor) {
+    const turns = Math.max(1, (Ro - ri) / BW), a0 = thS - turns * TAU;
+    const n = Math.ceil(turns * TAU * (Ro + ri) / 2 / step);
+    let px = 0, py = 0;
+    for (let j = 0; j <= n; j++) {
+      const a = a0 + (thS - a0) * j / n, r = Ro - BW * (thS - a) / TAU;
+      const z = a > thS - TAU ? LH / 2 + LH * (a - (thS - TAU)) / TAU : LH / 2;
+      const x = r * Math.cos(a), y = r * Math.sin(a);
+      if (j) len += Math.hypot(x - px, y - py);
+      out.push(x, y, z); px = x; py = y;
+    }
+    base0 = LH * 1.5;
+  }
+  for (let k = 0; k < C.nLayers; k++) {
+    const rv = Rev(step);
+    let cur = thS;
+    for (let i = 0; i < S; i++) {
+      const al = phi0 + i * TAU / S;
+      if (S === 1) cur = featRing(rv, Ro, ri, al, dn, step, cur);
+      else {
+        const rm = ri + BW, Rt = (rm + ri) / 2;
+        const L = Math.PI * Rt / S - BW / 2 - BW / 2 + 0.01;
+        cur = featWings(rv, Ro, rm, ri, al, L, dn, step, cur);
+      }
+    }
+    rv.arc(Ro, cur, thS + TAU);
+    len += finishRev(rv, base0 + k * LH, thS, C.zMode, out, k > 0 || C.floor);
+  }
+  const height = base0 + C.nLayers * LH + LH / 2;
+  return { xyz: new Float32Array(out), len, height };
+}
+
+// sweep a rounded 5 x 2.5 bead along a polyline -> {pos, idx}
+function buildTube(xyz, nProf = 8, off = [0, 0, 0], hs = null) {
+  const n = xyz.length / 3;
+  const prof = [];
+  for (let j = 0; j < nProf; j++) {
+    const th = TAU * j / nProf + Math.PI / nProf, c = Math.cos(th), s = Math.sin(th);
+    prof.push([Math.sign(c) * Math.pow(Math.abs(c), 0.6) * BW / 2, Math.sign(s) * Math.pow(Math.abs(s), 0.6) * LH / 2]);
+  }
+  const pos = new Float32Array(n * nProf * 3);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+    let tx = xyz[b * 3] - xyz[a * 3], ty = xyz[b * 3 + 1] - xyz[a * 3 + 1];
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const nx = -ty, ny = tx;
+    for (let j = 0; j < nProf; j++) {
+      const o = (i * nProf + j) * 3;
+      pos[o] = xyz[i * 3] + prof[j][0] * nx + off[0];
+      pos[o + 1] = xyz[i * 3 + 1] + prof[j][0] * ny + off[1];
+      pos[o + 2] = xyz[i * 3 + 2] + prof[j][1] * (hs ? hs[i] : 1) + off[2];
+    }
+  }
+  const idx = new Uint32Array((n - 1) * nProf * 6 + (nProf - 2) * 6);
+  let k = 0;
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < nProf; j++) {
+    const a0 = i * nProf + j, a1 = i * nProf + (j + 1) % nProf, b0 = a0 + nProf, b1 = a1 + nProf;
+    idx[k++] = a0; idx[k++] = a1; idx[k++] = b1; idx[k++] = a0; idx[k++] = b1; idx[k++] = b0;
+  }
+  const L = (n - 1) * nProf;
+  for (let j = 1; j < nProf - 1; j++) { idx[k++] = 0; idx[k++] = j + 1; idx[k++] = j; idx[k++] = L; idx[k++] = L + j; idx[k++] = L + j + 1; }
+  return { pos, idx };
+}
+
+const BULBS = { A60: { D: 60, L: 105 }, G95: { D: 95, L: 135 }, G125: { D: 125, L: 170 }, T30: { D: 32, L: 300, tube: true } };
+function bulbProfile(type, face) {
+  const b = BULBS[type]; if (!b) return null;
+  const Rb = b.D / 2, cap = 25, capR = 13.5;
+  if (b.tube) {   // straight tube with a rounded end
+    const zEndC = face - b.L + Rb, pts = [[0, face], [capR, face], [capR, face - cap], [Rb, face - cap - 4]];
+    for (let j = 0; j <= 12; j++) { const a = Math.PI / 2 + Math.PI / 2 * j / 12; pts.push([Rb * Math.sin(a), zEndC + Rb * Math.cos(a)]); }
+    return { pts, Rb, zc: zEndC, bottom: face - b.L, tube: true };
+  }
+  const zc = face - b.L + Rb;
+  const pts = [[0, face], [capR, face], [capR, face - cap]];
+  const a0 = Math.asin(Math.min(0.95, (capR + 3) / Rb));
+  const zNeck = zc + Rb * Math.cos(a0);
+  if (zNeck < face - cap) pts.push([capR + 1, Math.min(face - cap - 2, zNeck + 2)]);
+  for (let j = 0; j <= 24; j++) { const a = a0 + (Math.PI - a0) * j / 24; pts.push([Rb * Math.sin(a), zc + Rb * Math.cos(a)]); }
+  return { pts, Rb, zc, bottom: zc - Rb };
+}
+
+function stlBinary(parts) {
+  let nt = 0; for (const p of parts) nt += p.idx.length / 3;
+  const buf = new ArrayBuffer(84 + nt * 50), dv = new DataView(buf);
+  dv.setUint32(80, nt, true);
+  let o = 84;
+  for (const { pos, idx } of parts) for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(o, nx / nl, true); dv.setFloat32(o + 4, ny / nl, true); dv.setFloat32(o + 8, nz / nl, true); o += 12;
+    for (const v of [a, b, c]) { dv.setFloat32(o, pos[v], true); dv.setFloat32(o + 4, pos[v + 1], true); dv.setFloat32(o + 8, pos[v + 2], true); o += 12; }
+    o += 2;
+  }
+  return buf;
+}
+
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+let pending = false, lastShade = null, lastCoup = null;
+function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; rebuild(); }); } }
+
+// ---------------- state ----------------
+const evenProfile = (fn, n) => Array.from({ length: n }, (_, i) => ({ u: i / (n - 1), r: fn(i / (n - 1)) }));
+const S = {
+  profD: 30, profClr: 0.5, capD: 50, endLen: 30, wingRot: 0, hangLen: 700, linOrient: 'hang', footD: 260, footH: 15, footMat: 'steel',
+  lamp: 'pendant', archN: 1, archH: 15, archW: 90, archSoft: 1, archAng: 270, minLayer: 1.5,
+  path: [{ u: 0, w: 0 }, { u: 0.5, w: 0.5 }, { u: 1, w: 1 }], pathLen: 80,
+  globeOpen: 45, globeTop: 45, globeBot: 45, shapeKind: '',
+  H: 200, scale: 1, diam: 110, hD: 110, hZ: 0, profile: evenProfile(() => 52.5, 6),
+  wing: [{ u: 0, l: 0 }, { u: 0.25, l: 0.45 }, { u: 0.5, l: 1 }, { u: 1, l: 1 }],
+  N: 2, wingLen: 147.5, maxOver: 45, tipGap: 3, neckGap: 0, wallGap: 0, pinGap: 0,
+  mount: 'socket', socket: 'E27', grip: 25, hide: 35, sockH: 55, topMode: 'crease', crease: 5, mode: 'follow', threadD: 80, zMode: 'angle',
+  cView: 'place', floor: true, Hc: 25, spokes: 1, eShade: 1.0, sockD: 40, eSock: 1.0, sockP: 2.5,
+  bulb: 'A60', section: false, res: 'draft'
+};
+// restore the last design from this browser (if any)
+try { const saved = JSON.parse(localStorage.getItem('tls-settings') || 'null'); if (saved && typeof saved === 'object') { if (saved.globeTop == null && saved.globeOpen != null) { saved.globeTop = saved.globeBot = saved.globeOpen; } Object.assign(S, saved); } } catch (e) { }
+const DEF = {
+  linear: [['profD', 'LED profile Ø', 10, 80, 0.5], ['profClr', 'Clearance to profile', 0, 40, 0.1], ['capD', 'End cap thread Ø', 20, 150, 0.5],
+    ['endLen', 'End cap thread length', 10, 100, 2.5], ['wingRot', 'Wing rotation (°)', 0, 359, 1], ['hangLen', 'Wire length to ceiling', 100, 2500, 10],
+    ['footD', 'Foot Ø', 80, 600, 5], ['footH', 'Foot thickness', 5, 60, 1]],
+  floor: [['archN', 'Openings in the rim', 0, 6, 1], ['archH', 'Opening height', 0, 60, 0.5], ['archW', 'Opening width', 10, 400, 1], ['archSoft', 'Opening softness (0 = flat top, 1 = wave)', 0, 1, 0.05],
+    ['archAng', 'Opening position (°)', 0, 359, 1], ['minLayer', 'Thinnest layer allowed', 0.5, 3, 0.05]],
+  shape: [['H', 'Height / length', 80, 3000, 2.5], ['diam', 'Max diameter (outside)', 40, 600, 1], ['globeTop', 'Globe top opening (% of Ø)', 5, 100, 1], ['globeBot', 'Globe bottom opening (% of Ø)', 5, 100, 1], ['hD', 'Selected handle: diameter (outside)', 30, 600, 0.5], ['hZ', 'Selected handle: height', 0, 400, 0.5]],
+  wings: [['N', 'Entry points', 1, 8, 1], ['wingLen', 'Wing zone (down from top)', 0, 400, 0.5],
+    ['maxOver', 'Max overhang (° from vertical)', 10, 80, 1], ['tipGap', 'Gap at wing tips', 0, 60, 0.5], ['neckGap', 'Entry slot width', 0, 30, 0.5],
+    ['wallGap', 'Air gap wall ↔ wing', 0, 15, 0.5], ['pinGap', 'Air gap between wing lines', 0, 15, 0.5]],
+  path: [['pathLen', 'Path height (below grip)', 5, 400, 2.5]],
+  thread: [['threadD', 'Thread Ø (inner face)', 40, 250, 0.5]],
+  socket: [['sockD', 'Socket barrel Ø', 20, 50, 0.1], ['sockP', 'Thread pitch = layer height', 1.5, 3.5, 0.05], ['eSock', 'Thread engagement onto socket', -1, 2.5, 0.1],
+    ['grip', 'Grip height', 5, 60, 0.5], ['sockH', 'Socket body height', 20, 90, 0.5], ['hide', 'Grip depth below top (hides socket)', 0, 150, 2.5], ['crease', 'Crease depth above grip', 1, 30, 0.5]],
+  coupler: [['Hc', 'Height', 10, 80, 2.5], ['spokes', 'Spokes', 1, 6, 1], ['eShade', 'Thread engagement into shade', -1, 2.5, 0.1]]
+};
+const shapes = {
+  Cylinder: u => 52.5,
+  Taper: u => 78 - 25.5 * u,
+  Bulge: u => 52.5 + 22 * Math.sin(Math.PI * Math.min(1, u / 0.9)) * (u < 0.9 ? 1 : 0),
+  Bell: u => 52.5 + 42 * Math.pow(1 - u, 2.2),
+  Lantern: u => 42 + 26 * Math.sin(Math.PI * u * 0.85) - (u > 0.85 ? 0 : 0),
+  Funnel: u => 52.5 + 58 * Math.pow(Math.max(0, 0.6 - u) / 0.6, 1.6)
+};
+
+// ---------------- controls ----------------
+const inputs = {};
+function makeRows(group, defs) {
+  const el = document.getElementById('g-' + group);
+  for (const [k, label, min, max, step] of defs) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<label>${label}</label><input type="range" min="${min}" max="${max}" step="${step}"><input type="number" min="${min}" max="${max}" step="${step}">`;
+    const [r, n] = row.querySelectorAll('input');
+    r.value = n.value = S[k];
+    r.oninput = () => { n.value = r.value; S[k] = +r.value; onChange(k); };
+    n.onchange = () => { const v = Math.min(+n.max, Math.max(+n.min, +n.value)); n.value = r.value = v; S[k] = v; onChange(k); };
+    inputs[k] = { r, n, row };
+    el.appendChild(row);
+  }
+}
+for (const g in DEF) makeRows(g, DEF[g]);
+function setVal(k, v) { S[k] = v; if (inputs[k]) { inputs[k].r.value = v; inputs[k].n.value = v; } }
+function seg(id, key) {
+  const el = document.getElementById(id);
+  const sync = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S[key]));
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { S[key] = b.dataset.v; sync(); onChange(key); });
+  sync(); segSyncs.push(sync);
+}
+const segSyncs = [];
+function syncAll() {
+  for (const k in inputs) { inputs[k].r.value = S[k]; inputs[k].n.value = S[k]; }
+  segSyncs.forEach(f => f());
+  for (const k of ['floor', 'section']) document.getElementById(k).checked = S[k];
+}
+seg('mode', 'mode'); seg('lamp', 'lamp'); seg('linOrient', 'linOrient'); seg('footMat', 'footMat'); seg('mount', 'mount'); seg('topMode', 'topMode'); seg('socket', 'socket'); seg('bulb', 'bulb'); seg('res', 'res'); seg('zMode', 'zMode'); seg('cView', 'cView');
+for (const k of ['floor', 'section']) {
+  const el = document.getElementById(k); el.checked = S[k];
+  el.onchange = () => { S[k] = el.checked; onChange(k); };
+}
+const presetsEl = document.getElementById('presets');
+for (const name in shapes) {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { S.shapeKind = ''; S.profile = evenProfile(shapes[name], Math.max(4, S.profile.length)); profSel = -1; onChange('profile'); };
+  presetsEl.appendChild(b);
+}
+const cornerPresets = {
+  'Flare': [{ u: 0, r: 92 }, { u: 0.3, r: 52.5, sharp: true }, { u: 0.65, r: 52.5 }, { u: 1, r: 52.5 }],
+  'Soft flare': [{ u: 0, r: 95 }, { u: 0.12, r: 66 }, { u: 0.35, r: 52.5, sharp: true }, { u: 0.7, r: 52.5 }, { u: 1, r: 52.5 }],
+  'Step': [{ u: 0, r: 80 }, { u: 0.4, r: 80, sharp: true }, { u: 0.55, r: 52.5, sharp: true }, { u: 1, r: 52.5 }],
+  'Cone': [{ u: 0, r: 100, sharp: true }, { u: 1, r: 52.5 }]
+};
+for (const name in cornerPresets) {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { S.shapeKind = ''; S.profile = cornerPresets[name].map(p => ({ ...p })); profSel = -1; onChange('profile'); };
+  presetsEl.appendChild(b);
+}
+let profSel = -1;
+const pathShapes = {
+  Straight: [{ u: 0, w: 0 }, { u: 0.5, w: 0.5 }, { u: 1, w: 1 }],
+  Round: Array.from({ length: 7 }, (_, i) => { const u = i / 6; return { u, w: Math.sin(u * Math.PI / 2) }; }),
+  Bowl: Array.from({ length: 7 }, (_, i) => { const u = i / 6; return { u, w: 1 - Math.cos(u * Math.PI / 2) }; }),
+  'S-curve': Array.from({ length: 7 }, (_, i) => { const u = i / 6; return { u, w: 0.5 - 0.5 * Math.cos(u * Math.PI) }; })
+};
+for (const name in pathShapes) {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { S.path = pathShapes[name].map(p => ({ ...p })); schedule(); };
+  document.getElementById('pathPresets').appendChild(b);
+}
+// true sphere through the current max diameter; the openings (as % of the diameter) set where it is cut, which also sets the height
+function applyGlobe() {
+  // openings as seen in use: in floor mode the lamp stands on what is printed last, so top/bottom swap in print terms
+  const R = S.diam / 2 - 2.5, cl = v => Math.min(1, Math.max(0.05, v / 100)) * R;
+  const useBot = cl(S.globeBot), useTop = cl(S.globeTop), floorUp = S.lamp === 'floor';
+  const rPrintBot = floorUp ? useTop : useBot, rPrintTop = floorUp ? useBot : useTop;
+  const th0 = Math.asin(Math.min(1, rPrintBot / R)); let th1 = Math.PI - Math.asin(Math.min(1, rPrintTop / R));
+  if (th1 - th0 < 0.3) th1 = th0 + 0.3;   // both at 100%: keep at least a band
+  const zOf = th => R * (1 - Math.cos(th)), z0 = zOf(th0), H = zOf(th1) - z0;
+  setVal('H', Math.max(80, Math.round(H / 2.5) * 2.5));
+  S.profile = Array.from({ length: 15 }, (_, i) => { const th = th0 + (th1 - th0) * i / 14; return { u: (zOf(th) - z0) / H, r: R * Math.sin(th) }; });
+  S.shapeKind = 'globe'; profSel = -1; onChange('profile');
+}
+{
+  const b = document.createElement('button'); b.textContent = 'Globe';
+  b.onclick = () => { applyGlobe(); };
+  presetsEl.insertBefore(b, presetsEl.firstChild);
+}
+const curR = () => makeRadiusFn(S.profile, 1, 1);
+document.getElementById('hCorner').onclick = () => {
+  const p = S.profile[profSel]; if (!p) return;
+  p.sharp = !p.sharp; schedule();
+};
+document.getElementById('hAdd').onclick = () => {
+  const p = [...S.profile].sort((a, b) => a.u - b.u); let gi = 0, gw = 0;
+  for (let i = 0; i < p.length - 1; i++) if (p[i + 1].u - p[i].u > gw) { gw = p[i + 1].u - p[i].u; gi = i; }
+  const u = (p[gi].u + p[gi + 1].u) / 2; S.profile.push({ u, r: curR()(u) }); schedule();
+};
+document.getElementById('hDel').onclick = () => {
+  if (S.profile.length <= 2) return;
+  const p = [...S.profile].sort((a, b) => a.u - b.u); p.splice(Math.floor(p.length / 2), 1); S.profile = p; schedule();
+};
+document.getElementById('hEven').onclick = () => {
+  // keep corner handles where they are; space the smooth ones evenly between them
+  const f = curR(), p = [...S.profile].sort((a, b) => a.u - b.u), out = [];
+  let i = 0;
+  while (i < p.length - 1) {
+    let j = i + 1; while (j < p.length - 1 && !p[j].sharp) j++;
+    const n = j - i;
+    for (let k = 0; k < n; k++) { const uu = p[i].u + (p[j].u - p[i].u) * k / n; out.push(k === 0 ? { ...p[i] } : { u: uu, r: f(uu) }); }
+    i = j;
+  }
+  out.push({ ...p[p.length - 1] }); S.profile = out; profSel = -1; schedule();
+};
+
+function onChange(k) {
+  if (k === 'H' && S.lamp === 'linear') { inputs.wingLen.r.max = inputs.wingLen.n.max = S.H; setVal('wingLen', S.H); }
+  if (k === 'H' && window.__cam) window.__cam(S.lamp === 'linear' ? 450 : S.H / 2, S.lamp === 'linear' ? Math.max(1300, S.H * 2.1) : null);
+  if (k === 'H') { inputs.wingLen.r.max = inputs.wingLen.n.max = S.H; if (S.wingLen > S.H) setVal('wingLen', S.H); }
+  if (k === 'lamp') {
+    if (S.lamp === 'floor') {
+      if (S.profile.length === 3 && S.profile.every(p => p.r === 37.5)) S.profile = evenProfile(() => 80, 6);
+      S.mount = 'socket'; document.querySelectorAll('#mount button').forEach(b => b.classList.toggle('on', b.dataset.v === 'socket'));
+      setVal('H', 500); inputs.wingLen.r.max = inputs.wingLen.n.max = 500; setVal('wingLen', 420); setVal('hide', 60);
+      S.bulb = 'T30';
+    } else if (S.lamp === 'linear') {
+      S.mount = 'linear'; setVal('H', 1200); inputs.wingLen.r.max = inputs.wingLen.n.max = 1200; setVal('wingLen', 1200);
+      S.profile = [{ u: 0, r: 37.5 }, { u: 0.5, r: 37.5 }, { u: 1, r: 37.5 }]; S.wing = [{ u: 0, l: 1 }, { u: 1, l: 1 }];
+      S.bulb = 'none';
+    } else { S.mount = 'socket'; S.profile = evenProfile(() => 52.5, 6); setVal('H', 200); setVal('wingLen', 147.5); setVal('hide', 35); S.bulb = 'A60'; S.wing = [{ u: 0, l: 0 }, { u: 0.25, l: 0.45 }, { u: 0.5, l: 1 }, { u: 1, l: 1 }]; }
+    inputs.wingLen.r.max = inputs.wingLen.n.max = S.H;
+    document.querySelectorAll('#bulb button').forEach(b => b.classList.toggle('on', b.dataset.v === S.bulb));
+    if (window.__cam) window.__cam(S.lamp === 'linear' ? 450 : S.H / 2, S.lamp === 'linear' ? Math.max(1300, S.H * 2.1) : null);
+  }
+  if ((k === 'globeTop' || k === 'globeBot') && S.shapeKind === 'globe') { applyGlobe(); return; }
+  if (k === 'diam' && S.shapeKind === 'globe') { applyGlobe(); return; }
+  if (k === 'diam') {
+    const f = makeRadiusFn(S.profile, 1, 1); let mx = 0; for (let i = 0; i <= 200; i++) mx = Math.max(mx, f(i / 200));
+    const k2 = (S.diam / 2 - 2.5) / Math.max(1, mx);
+    for (const p of S.profile) p.r = Math.min(300, Math.max(15, p.r * k2));
+  }
+  if ((k === 'hD' || k === 'hZ') && S.profile[profSel]) {
+    const p = S.profile[profSel];
+    if (k === 'hD') p.r = Math.min(300, Math.max(15, S.hD / 2 - 2.5));
+    if (k === 'hZ' && p.u !== 0 && p.u !== 1) {
+      const others = S.profile.filter(q => q !== p).map(q => q.u);
+      const lo = Math.max(0, ...others.filter(x => x < p.u)), hi = Math.min(1, ...others.filter(x => x > p.u));
+      p.u = Math.min(hi - 0.01, Math.max(lo + 0.01, S.hZ / S.H));
+    }
+  }
+  if (k === 'socket') { if (S.socket === 'E27') { setVal('sockD', 40); setVal('sockP', 2.5); setVal('sockH', 55); } else { setVal('sockD', 28); setVal('sockP', 2.0); setVal('sockH', 45); } }
+  S.LH = S.sockP;
+  inputs.threadD.row.style.display = S.mode === 'fixed' ? '' : 'none';
+  const sock = S.mount === 'socket';
+  const floor = S.lamp === 'floor';
+  document.getElementById('floorBox').style.display = floor ? '' : 'none';
+  const linear = S.lamp === 'linear';
+  document.getElementById('linearBox').style.display = linear ? '' : 'none';
+  for (const id of ['socket', 'g-socket', 'topMode', 'bulb']) document.getElementById(id).style.display = linear ? 'none' : '';
+  inputs.wingLen.row.style.display = linear ? 'none' : '';
+  document.getElementById('pathBox').style.display = (S.mount === 'socket' && !linear) ? '' : 'none';
+  const stand = linear && S.linOrient === 'stand';
+  inputs.hangLen.row.style.display = linear && !stand ? '' : 'none';
+  for (const k2 of ['footD', 'footH']) inputs[k2].row.style.display = stand ? '' : 'none';
+  document.getElementById('footMat').style.display = stand ? '' : 'none';
+  if (k === 'linOrient' && window.__cam) window.__cam(stand ? S.H / 2 + S.footH : 450, stand ? Math.max(1300, S.H * 2.4) : Math.max(1300, S.H * 2.1));
+  document.getElementById('mountSeg').style.display = (floor || S.lamp === 'linear') ? 'none' : '';
+  inputs.hide.row.querySelector('label').textContent = floor ? 'Grip height above floor (hides socket)' : 'Grip depth below top (hides socket)';
+  document.getElementById('threadModeBox').style.display = (sock || S.lamp === 'linear') ? 'none' : '';
+  document.getElementById('couplerBox').style.display = (sock || S.lamp === 'linear') ? 'none' : '';
+  for (const k2 of ['grip', 'sockH', 'hide']) inputs[k2].row.style.display = sock ? '' : 'none';
+  inputs.crease.row.style.display = sock && S.topMode === 'crease' ? '' : 'none';
+  document.getElementById('topMode').style.display = sock ? '' : 'none';
+  document.getElementById('mounthint').textContent = S.lamp === 'linear' ? 'Only the thread shape setting applies to the linear pendant: the end caps thread into true-helix wing rings at both ends.' : floor
+    ? `The wings grip the socket barrel at the set height above the floor. The plain wall below it hides the socket, and the cord runs down and out through the rim opening. Above the grip the wings follow the wall up around the tube. Layer height = thread pitch (${S.sockP} mm).`
+    : sock
+    ? `The wings grip the socket barrel a set depth below the top, so the socket is hidden. Below the grip they lean out to the wall at no more than the max overhang, and touch it where the shape allows. Above the grip, “crease only” drops the wing rings and keeps a shallow fold at each entry point, so the lines on the outside still run to the top. “Full wings” leans the rings back out and carries them to the top. Spokes bridge the gap where they're separated. Layer height = thread pitch (${S.sockP} mm). Check the barrel Ø on a real socket${S.socket === 'E14' ? ', since the E14 default is a placeholder' : ''}.`
+    : `A separate vase-mode ring screws into the wings and threads onto the socket. Layer height = thread pitch (${S.sockP} mm).`;
+  document.getElementById('modehint').textContent = S.mode === 'fixed'
+    ? 'Wings sit on a fixed cylinder, so one screw part fits every shape. The outer wall is free, and spokes link it to the wings.'
+    : 'Wings run parallel to the outer wall. The thread Ø changes with the shape, so check that the screw part fits.';
+  schedule();
+}
+onChange('mode');
+
+// ---------------- curve editors ----------------
+function CurveEditor(cv, cfg) {
+  const cx = cv.getContext('2d'); let drag = -1;
+  const size = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; cx.setTransform(d, 0, 0, d, 0, 0); return r; };
+  const view = () => { const r = cv.getBoundingClientRect(); return cfg.view(r.width, r.height); };
+  const hit = e => {
+    const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, v = view();
+    let best = -1, bd = 12;
+    cfg.get().forEach((p, i) => { const [qx, qy] = v.toPx(p); const d = Math.hypot(qx - x, qy - y); if (d < bd) { bd = d; best = i; } });
+    return { best, val: v.toVal(x, y) };
+  };
+  cv.addEventListener('pointerdown', e => {
+    const h = hit(e);
+    if (cfg.select) cfg.select(h.best, e.shiftKey);
+    if (h.best >= 0) { drag = h.best; cv.setPointerCapture(e.pointerId); }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (drag < 0) return;
+    const pts = cfg.get(), p = pts[drag], { val } = hit(e);
+    cfg.setX(p, val);
+    if (p.u !== 0 && p.u !== 1) {
+      const others = pts.filter(q => q !== p).map(q => q.u);
+      const lo = Math.max(0, ...others.filter(u => u < p.u)), hi = Math.min(1, ...others.filter(u => u > p.u));
+      p.u = Math.min(hi - 0.01, Math.max(lo + 0.01, val.u));
+    }
+    schedule();
+  });
+  cv.addEventListener('pointerup', () => drag = -1);
+  cv.addEventListener('dblclick', e => {
+    const h = hit(e), pts = cfg.get();
+    if (h.best >= 0) { const p = pts[h.best]; if (p.u !== 0 && p.u !== 1 && pts.length > 2) pts.splice(h.best, 1); }
+    else if (h.val.u > 0.01 && h.val.u < 0.99) { const p = { u: h.val.u }; cfg.setX(p, h.val); pts.push(p); }
+    schedule();
+  });
+  return { draw() { const r = size(); cx.clearRect(0, 0, r.width, r.height); cfg.draw(cx, view(), r); } };
+}
+const dot = (cx, x, y) => { cx.beginPath(); cx.arc(x, y, 5, 0, 7); cx.fillStyle = '#fff'; cx.fill(); cx.strokeStyle = '#1d1c1a'; cx.lineWidth = 1.5; cx.stroke(); };
+let lastInfo = null;
+const profEd = CurveEditor(document.getElementById('prof'), {
+  get: () => S.profile,
+  select: (i, shift) => {
+    profSel = i;
+    if (shift && i >= 0) S.profile[i].sharp = !S.profile[i].sharp;
+    document.getElementById('hCorner').disabled = i < 0;
+    schedule();
+  },
+  setX: (p, v) => { S.shapeKind = ''; p.r = Math.min(300, Math.max(15, v.r / S.scale)); },
+  view: (w, h) => {
+    const rmax = Math.max(80, ...S.profile.map(p => p.r * S.scale)) * 1.12, pad = 14;
+    const s = Math.min((w / 2 - pad) / rmax, (h - 2 * pad) / S.H), cx0 = w / 2, oy = h - pad, fl = S.lamp === 'floor';
+    const Y = z => oy - (fl ? S.H - z : z) * s;
+    return { s, cx0, oy, toPx: p => [cx0 + p.r * S.scale * s, Y(p.u * S.H)], toVal: (x, y) => { const zz = (oy - y) / s; return { r: (x - cx0) / s, u: (fl ? S.H - zz : zz) / S.H }; }, Y, X: r => cx0 + r * s };
+  },
+  draw: (cx, v, r) => {
+    const band = (z0, z1, col) => { cx.fillStyle = col; cx.fillRect(0, v.Y(z1), r.width, v.Y(z0) - v.Y(z1)); };
+    if (lastInfo) band(lastInfo.zStart, lastInfo.zEnd, 'rgba(29,28,26,0.05)');
+    if (lastInfo && (S.mount === 'socket' || S.cView !== 'off')) { const zt = S.mount === 'socket' ? lastInfo.zGT : lastInfo.zEnd; band(zt - (S.mount === 'socket' ? S.grip : S.Hc), zt, 'rgba(29,28,26,0.10)'); }
+    cx.strokeStyle = '#ece9e2'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(v.cx0, 0); cx.lineTo(v.cx0, r.height); cx.stroke();
+    if (lastInfo) {
+      const L = lastInfo.layers;
+      for (const side of [-1, 1]) {
+        cx.strokeStyle = side > 0 ? '#1d1c1a' : '#c9c5bc'; cx.lineWidth = side > 0 ? 2 : 1.5; cx.beginPath();
+        L.forEach((l, i) => { const x = v.cx0 + side * (l.Ro + 2.5) * v.s, y = v.Y(l.z); i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); cx.stroke();
+        cx.strokeStyle = '#9b968b'; cx.lineWidth = 1; cx.beginPath(); let on = false;
+        for (const l of L) { if (l.kind !== 'wings') { on = false; continue; } const x = v.cx0 + side * l.inner * v.s, y = v.Y(l.z); on ? cx.lineTo(x, y) : cx.moveTo(x, y); on = true; }
+        cx.stroke();
+      }
+      cx.fillStyle = '#a9a59c'; cx.font = '10px Inter';
+      cx.fillText(`Ø ${(Math.max(...L.map(l => l.Ro)) * 2 + 5).toFixed(0)} max`, 6, 14); cx.fillText(`${lastInfo.top.toFixed(0)} mm`, 6, 28);
+    }
+    const pts = [...S.profile].sort((a, b) => a.u - b.u);
+    cx.setLineDash([3, 3]); cx.strokeStyle = '#c3bfb5'; cx.lineWidth = 1; cx.beginPath();
+    pts.forEach((p, i) => { const [x, y] = v.toPx(p); i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); cx.stroke(); cx.setLineDash([]);
+    S.profile.forEach((p, i) => {
+      const [x, y] = v.toPx(p);
+      if (i === profSel) { cx.beginPath(); cx.arc(x, y, 9, 0, 7); cx.strokeStyle = '#1d1c1a'; cx.lineWidth = 1; cx.stroke(); }
+      if (p.sharp) { cx.fillStyle = '#1d1c1a'; cx.fillRect(x - 5, y - 5, 10, 10); }
+      else dot(cx, x, y);
+    });
+  }
+});
+const wingEd = CurveEditor(document.getElementById('wingEd'), {
+  get: () => S.wing,
+  setX: (p, v) => { p.l = Math.min(1, Math.max(0, v.l)); },
+  view: (w, h) => {
+    const pad = 14, W = w - 2 * pad, Hh = h - 2 * pad, fl = S.lamp === 'floor';
+    const Yu = u => h - pad - (fl ? 1 - u : u) * Hh;
+    return { toPx: p => [pad + p.l * W, Yu(p.u)], toVal: (x, y) => { const raw = (h - pad - y) / Hh; return { l: (x - pad) / W, u: fl ? 1 - raw : raw }; }, pad, W, Hh, h, Yu };
+  },
+  draw: (cx, v, r) => {
+    cx.strokeStyle = '#ece9e2'; cx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) { const x = v.pad + v.W * i / 4; cx.beginPath(); cx.moveTo(x, v.pad); cx.lineTo(x, v.h - v.pad); cx.stroke(); }
+    cx.fillStyle = '#a9a59c'; cx.font = '10px Inter';
+    if (lastInfo) { const fl = S.lamp === 'floor', a = fl ? 'floor end' : `top · z ${lastInfo.zEnd.toFixed(0)}`, b = fl ? `${S.wingLen} mm up from floor` : `${S.wingLen} mm below · z ${lastInfo.zStart.toFixed(0)}`; cx.fillText(fl ? b : a, v.pad + 2, v.pad + 9); cx.fillText(fl ? a : b, v.pad + 2, v.h - v.pad - 3); } cx.fillText('length →', r.width - 58, v.h - 3);
+    // actual (after overhang limit) as filled area
+    if (lastInfo) {
+      cx.fillStyle = 'rgba(29,28,26,0.10)'; cx.beginPath();
+      const zS = lastInfo.zStart, zE = lastInfo.zEnd, L = lastInfo.layers.filter(l => l.z >= zS && l.z <= zE), span = Math.max(1e-6, zE - zS);
+      const Lm = Math.max(1e-6, ...lastInfo.layers.map(l => l.Lmax || 0));
+      cx.moveTo(v.pad, v.Yu(0));
+      for (const l of L) { const frac = l.kind === 'wings' ? Math.max(0, (l.L - l.Lmin) / Math.max(1e-6, l.Lmax - l.Lmin)) : 0; cx.lineTo(v.pad + frac * v.W, v.Yu((l.z - zS) / span)); }
+      cx.lineTo(v.pad, v.Yu(1)); cx.closePath(); cx.fill();
+    }
+    const f = makeWingFn(S.wing);
+    cx.strokeStyle = '#1d1c1a'; cx.lineWidth = 1.5; cx.beginPath();
+    for (let i = 0; i <= 80; i++) { const u = i / 80, [x, y] = v.toPx({ u, l: f(u) }); i ? cx.lineTo(x, y) : cx.moveTo(x, y); } cx.stroke();
+    for (const p of S.wing) { const [x, y] = v.toPx(p); dot(cx, x, y); }
+  }
+});
+
+const pathEd = CurveEditor(document.getElementById('pathEd'), {
+  get: () => S.path,
+  setX: (p, v) => { p.w = Math.min(1, Math.max(0, v.w)); },
+  view: (w, h) => {
+    // drawn to true scale (same mm per pixel both ways), so a round curve here is round on the lamp
+    const pad = 16, span = Math.max(5, lastInfo && lastInfo.pathR0 ? lastInfo.pathR0 - lastInfo.rGrip : 40);
+    const s = Math.min((w - 2 * pad) / span, (h - 2 * pad) / S.pathLen), W = span * s, Hh = S.pathLen * s;
+    const x0 = (w - W) / 2, y0 = (h - Hh) / 2, fl = S.lamp === 'floor';
+    const Y = u => fl ? y0 + Hh - u * Hh : y0 + u * Hh;
+    return { toPx: p => [x0 + p.w * W, Y(p.u)], toVal: (x, y) => { const raw = (y - y0) / Hh; return { w: (x - x0) / W, u: fl ? 1 - raw : raw }; }, x0, y0, W, Hh, h, Y, span, s };
+  },
+  draw: (cx, v, r) => {
+    const fl = S.lamp === 'floor';
+    cx.strokeStyle = '#ece9e2'; cx.lineWidth = 1; cx.strokeRect(v.x0, v.y0, v.W, v.Hh);
+    cx.fillStyle = '#a9a59c'; cx.font = '10px Inter';
+    cx.fillText('socket', v.x0 + 2, fl ? v.y0 + v.Hh - 3 : v.y0 + 10);
+    cx.fillText('wall', v.x0 + v.W - 22, fl ? v.y0 + 10 : v.y0 + v.Hh - 3);
+    cx.fillText(`${v.span.toFixed(0)} × ${S.pathLen} mm (true scale)`, 6, r.height - 4);
+    // actual printed path (grey, thick)
+    if (lastInfo && lastInfo.zGB != null) {
+      cx.strokeStyle = 'rgba(29,28,26,0.22)'; cx.lineWidth = 6; cx.lineCap = 'round'; cx.beginPath(); let on = false;
+      for (const l of lastInfo.layers) {
+        const t = (lastInfo.zGB - l.z) / S.pathLen; if (t < 0 || t > 1 || l.kind !== 'wings') { on = false; continue; }
+        const [x, y] = v.toPx({ u: t, w: (l.ri - lastInfo.rGrip) / v.span }); on ? cx.lineTo(x, y) : cx.moveTo(x, y); on = true;
+      }
+      cx.stroke();
+    }
+    // your curve: red where it is steeper than the max overhang (it can't print that way there)
+    const f = makePathFn(S.path), tanM = Math.tan(S.maxOver * Math.PI / 180), n = 120;
+    for (let i = 0; i < n; i++) {
+      const u0 = i / n, u1 = (i + 1) / n, dr = Math.abs(f(u1) - f(u0)) * v.span, dz = (u1 - u0) * S.pathLen;
+      const [x0, y0] = v.toPx({ u: u0, w: f(u0) }), [x1, y1] = v.toPx({ u: u1, w: f(u1) });
+      cx.strokeStyle = dr > dz * tanM + 1e-6 ? '#c2410c' : '#1d1c1a'; cx.lineWidth = 1.8; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke();
+    }
+    for (const p of S.path) { const [x, y] = v.toPx(p); dot(cx, x, y); }
+  }
+});
+
+// ---------------- three ----------------
+const canvas = document.getElementById('c3d');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.localClippingEnabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf4f3f0);
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000); camera.up.set(0, 0, 1);
+camera.position.set(-420, -560, 330);
+const controls = new OrbitControls(camera, canvas); controls.target.set(0, 0, 100); controls.enableDamping = true;
+window.__cam = (zt, dist) => { const t = new THREE.Vector3(0, 0, zt), dir = camera.position.clone().sub(controls.target).normalize(); controls.target.copy(t); camera.position.copy(t.clone().add(dir.multiplyScalar(dist || Math.max(735, S.H * 2.3)))); };
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c6, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(-300, -400, 600); scene.add(key);
+const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(400, 300, 200); scene.add(rim);
+const grid = new THREE.GridHelper(800, 32, 0xd9d5cc, 0xe6e2da); grid.rotation.x = Math.PI / 2; scene.add(grid);
+const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const matShade = new THREE.MeshStandardMaterial({ color: 0xf1ede6, roughness: 0.55, metalness: 0, side: THREE.DoubleSide });
+const matCoup = new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.6, side: THREE.DoubleSide });
+const matHolder = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide });
+const matGlass = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffd98a, emissiveIntensity: 0.55, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+const world = new THREE.Group(); scene.add(world);
+const shadeMesh = new THREE.Mesh(new THREE.BufferGeometry(), matShade); shadeMesh.name = 'shade'; world.add(shadeMesh);
+const coupMesh = new THREE.Mesh(new THREE.BufferGeometry(), matCoup); coupMesh.name = 'screw_part'; world.add(coupMesh);
+const bulbGroup = new THREE.Group(); world.add(bulbGroup);
+const hangGroup = new THREE.Group(); scene.add(hangGroup);
+const matLed = new THREE.MeshStandardMaterial({ color: 0xfff1d0, emissive: 0xffd98a, emissiveIntensity: 0.9 });
+const matCap = new THREE.MeshStandardMaterial({ color: 0xc9cac6, roughness: 0.4, metalness: 0.25, side: THREE.DoubleSide });
+const matWire = new THREE.LineBasicMaterial({ color: 0x555049 });
+const matWireMesh = new THREE.MeshStandardMaterial({ color: 0x555049, roughness: 0.4, metalness: 0.5 });
+function setGeo(mesh, { pos, idx }) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+  mesh.geometry.dispose(); mesh.geometry = g;
+}
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); profEd.draw(); wingEd.draw(); pathEd.draw();
+}
+addEventListener('resize', resize);
+
+// ---------------- rebuild ----------------
+function rebuild() {
+  const { xyz, info, hs } = genShade(S);
+  // per-layer wing range for the wing editor
+  const dn = (S.neckGap + 5) / 2;
+  for (const l of info.layers) if (l.rm) { const Rt = (l.rm + l.ri) / 2, rho2 = (l.rm - l.ri) / 2; l.Lmin = dn + 0.01; l.Lmax = Math.max(l.Lmin, Math.PI * Rt / S.N - (S.tipGap + 5) / 2 - rho2); }
+  lastInfo = info;
+  const prof = S.res === 'fine' ? 10 : 8;
+  lastShade = buildTube(xyz, prof, [0, 0, 0], hs);
+  setGeo(shadeMesh, lastShade);
+  const floor = S.lamp === 'floor';
+  const linear = S.lamp === 'linear';
+  world.rotation.set(0, 0, 0); world.position.set(0, 0, 0);
+  if (floor) { world.rotation.x = Math.PI; world.position.z = info.top; }
+  const stand = linear && S.linOrient === 'stand';
+  if (linear && !stand) { world.rotation.y = Math.PI / 2; world.position.set(-info.top / 2, 0, 300); }
+  if (stand) world.position.set(0, 0, S.footH);
+  hangGroup.clear();
+  const top = info.top, L = info.layers, topL = L[L.length - 1];
+  const warns = [];
+  // ---- screw part ----
+  let cInfo = null, zOff = top - S.Hc;
+  const sock = S.mount === 'socket';
+  const zTopW = sock ? info.zGT : info.zEnd, zone = L.filter(l => l.z <= zTopW && l.z >= zTopW - (sock ? S.grip : S.Hc));
+  const allWings = zone.length && zone.every(l => l.kind === 'wings' && (!sock || Math.abs(l.ri - info.rGrip) < 0.01));
+  if (!linear && !allWings) warns.push(sock ? 'The wings aren\'t fully formed over the whole grip height, so make the wing zone longer or let the wing curve reach full length earlier.' : 'Part of the screw zone has no full wings, so the screw part has nothing to grip there.');
+  const faces = zone.map(l => l.inner), rFace = zone.length ? Math.min(...faces) : topL.inner;
+  const spread = zone.length ? Math.max(...faces) - Math.min(...faces) : 0;
+  if (!sock && spread > 0.5) warns.push(`The thread face Ø changes by ${(spread * 2).toFixed(1)} mm over the screw zone. Use “Fixed thread Ø” or keep the top straight.`);
+  const Rco = rFace + S.eShade - 2.5, rci = S.sockD / 2 - S.eSock + 2.5;
+  const nC = Math.max(2, Math.round(S.Hc / S.LH) - (S.floor ? 2 : 1));
+  if (sock || linear) { coupMesh.visible = false; lastCoup = null; zOff = info.zGB; }
+  else if (Rco - rci < 5) warns.push('The screw part\'s rings overlap. The shade thread is too small for this lampholder.');
+  else {
+    const c = genCoupler({ Rco, rci, S: S.spokes, nLayers: nC, floor: S.floor, res: S.res, zMode: S.zMode, LH: S.LH });
+    setLH(S.LH);
+    // nest the coupler's beads half a pitch into the shade's grooves
+    const P_ = S.LH, thSs = info.thS, thSc = Math.PI / 2 - Math.PI / S.spokes, base0 = S.floor ? 1.5 * P_ : 0.5 * P_;
+    const want = P_ - base0 + P_ * (thSc - thSs) / (2 * Math.PI);
+    zOff = zTopW - c.height; zOff += (((want - zOff) % P_) + P_) % P_; if (zOff > zTopW - c.height + P_ / 2) zOff -= P_;
+    cInfo = { ...c, zOff };
+    if (S.cView !== 'off') {
+      const off = S.cView === 'beside' ? [Math.max(...L.map(l => l.Ro)) + Rco + 60, 0, 0] : [0, 0, zOff];
+      lastCoup = buildTube(c.xyz, prof);
+      setGeo(coupMesh, buildTube(c.xyz, prof, off)); coupMesh.visible = true;
+    } else { coupMesh.visible = false; lastCoup = buildTube(c.xyz, prof); }
+  }
+  if (S.cView === 'off' || sock || linear) coupMesh.visible = false;
+  // ---- bulb ----
+  bulbGroup.clear();
+  let minClr = null;
+  const face = zOff;
+  const bp = bulbProfile(S.bulb, face);
+  if (bp) {
+    const holder = new THREE.Mesh(new THREE.CylinderGeometry(S.sockD / 2 - 1, S.sockD / 2 - 1, S.sockH, 40), matHolder);
+    holder.name = 'socket'; holder.rotation.x = Math.PI / 2; holder.position.z = face + S.sockH / 2; bulbGroup.add(holder);
+    const glass = new THREE.Mesh(new THREE.LatheGeometry(bp.pts.map(([r, z]) => new THREE.Vector2(r, z)), 48), matGlass);
+    glass.name = 'bulb_' + S.bulb; glass.rotation.x = Math.PI / 2; bulbGroup.add(glass);
+    const rAt = z => { let best = 0; for (let i = 0; i < bp.pts.length - 1; i++) { const [r0, z0] = bp.pts[i], [r1, z1] = bp.pts[i + 1]; if ((z - z0) * (z - z1) <= 0 && z0 !== z1) best = Math.max(best, r0 + (r1 - r0) * (z - z0) / (z1 - z0)); } return best; };
+    minClr = Infinity;
+    for (const l of L) { const br = rAt(l.z); if (br > 0) minClr = Math.min(minClr, l.inner - br); }
+    if (minClr < 3) warns.push(`The bulb is ${minClr < 0 ? 'touching the inside of the shade' : 'within 3 mm of the shade'} (clearance ${minClr.toFixed(1)} mm).`);
+    const below = L.filter(l => l.z <= bp.zc);
+    if (!below.every(l => l.inner >= bp.Rb + 1)) warns.push(`The ${S.bulb} won't fit up through the shade from below (narrowest Ø ${(Math.min(...below.map(l => l.inner)) * 2).toFixed(0)} mm).`);
+  }
+  if (sock) { const showTop = face + S.sockH - top; if (showTop > 0.5) warns.push(`The socket sticks out ${showTop.toFixed(0)} mm above the shade. Set “Grip depth below top” to at least ${(S.hide + showTop).toFixed(0)} mm to hide it.`); }
+  if (sock && S.zMode === 'length') warns.push('“Z by path length” is on, so the grip is not a true helix (about ±0.2–0.4 mm off). Switch to “Z by angle” before screwing onto a socket.');
+  if (sock) {
+    const above = L.filter(l => l.z > info.zGT && l.z <= face + S.sockH);
+    const tight = above.length ? Math.min(...above.map(l => l.inner)) - S.sockD / 2 : 99;
+    if (tight < 0.5) warns.push(`The wings going back out above the grip touch the socket body (${tight.toFixed(1)} mm). Raise the max overhang or move the grip.`);
+    const room = (topL.inner - S.sockD / 2);
+    if (room < 15) warns.push(`Only ${room.toFixed(0)} mm between the socket and the top opening, which is tight for fingers holding the socket while screwing.`);
+  }
+  let linRows = [];
+  if (linear) {
+    const topZ = info.top, capR = S.capD / 2 - 0.3, Rend0 = L[0].Ro + 2.5, Rend1 = topL.Ro + 2.5;
+    const mk = (geo, mat, z, name) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.rotation.x = Math.PI / 2; m.position.z = z; bulbGroup.add(m); return m; };
+    mk(new THREE.CylinderGeometry(capR, capR, S.endLen, 48), matCap, S.endLen / 2, 'alu_end_cap_A');
+    if (stand) mk(new THREE.CylinderGeometry(S.footD / 2, S.footD / 2, S.footH, 96), matCap, -S.footH / 2, (S.footMat === 'steel' ? 'steel' : 'alu') + '_foot');
+    else mk(new THREE.CylinderGeometry(Rend0, Rend0, 6, 64), matCap, -3, 'alu_end_cap_A');
+    mk(new THREE.CylinderGeometry(capR, capR, S.endLen, 48), matCap, topZ - S.endLen / 2, 'alu_end_cap_B');
+    mk(new THREE.CylinderGeometry(Rend1, Rend1, 6, 64), matCap, topZ + 3, 'alu_end_cap_B');
+    const ledLen = Math.max(1, topZ - 2 * S.endLen);
+    mk(new THREE.CylinderGeometry(S.profD / 2, S.profD / 2, ledLen, 32), matLed, S.endLen + ledLen / 2, 'led_profile');
+    // wires: straight up from the top of each end cap to its own ceiling cup
+    const yTube = 300, zC = yTube + S.hangLen, capTop = yTube + Math.max(Rend0, Rend1);
+    if (!stand) [-topZ / 2 - 3, topZ / 2 + 3].forEach((x, i) => {
+      const s = i ? 'B' : 'A';
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, zC - capTop, 8), matWireMesh); wire.name = 'steel_wire_' + s;
+      wire.rotation.x = Math.PI / 2; wire.position.set(x, 0, (capTop + zC) / 2); hangGroup.add(wire);
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 14, 16), matCap); grip.name = 'wire_gripper_' + s; grip.rotation.x = Math.PI / 2; grip.position.set(x, 0, capTop + 7); hangGroup.add(grip);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 18, 40), matCap); cup.name = 'ceiling_cup_' + s; cup.rotation.x = Math.PI / 2; cup.position.set(x, 0, zC + 9); hangGroup.add(cup);
+    });
+    const kgL = info.len * BEAD_AREA * 1.27e-6;
+    linRows = [['LED length', `${ledLen.toFixed(0)} mm`]];
+    if (!stand) linRows.push(['Weight per wire', `${(kgL / 2 + 0.2).toFixed(2)} kg (PETG + caps est.)`]);
+    else {
+      const footKg = Math.PI * (S.footD / 2) ** 2 * S.footH * (S.footMat === 'steel' ? 7.85 : 2.7) * 1e-6;
+      const others = 0.5; // top cap, socket-side cap, LED profile (rough)
+      const zcg = (footKg * S.footH / 2 + kgL * (S.footH + topZ / 2) + others * (S.footH + topZ / 2)) / (footKg + kgL + others);
+      const tip = Math.atan2(S.footD / 2, zcg) * 180 / Math.PI;
+      linRows.push(['Foot weight', `${footKg.toFixed(1)} kg ${S.footMat === 'steel' ? 'steel' : 'aluminium'}`], ['Total weight', `${(footKg + kgL + others).toFixed(1)} kg`], ['Tips over at', `${tip.toFixed(0)}° tilt`]);
+      if (tip < 10) warns.push(`It tips over at only ${tip.toFixed(0)}° of tilt. Make the foot wider or heavier (steel), or the lamp shorter.`);
+    }
+    const mid = L.filter(l => l.z > S.endLen + 40 && l.z < topZ - S.endLen - 40);
+    if (S.profClr > 2) warns.push(`With ${S.profClr} mm clearance the wings don't touch the LED profile, so the end caps alone hold and centre it. It won't sag (an aluminium profile is stiff enough), but the caps need a snug seat so it sits centred and doesn't rattle.`);
+    if (mid.some(l => l.kind !== 'wings')) warns.push('Some layers along the LED profile have no wings, so the profile isn\'t held there.');
+    if (S.profD / 2 + S.profClr + 2.5 > L[0].Ro - 10 - S.wallGap - S.pinGap) warns.push('The LED profile is too big for this tube: the wings can\'t reach in far enough.');
+  }
+  let tipDeg = null;
+  if (floor) {
+    if (info.arch && info.arch.zT0 < info.zGT + 1) warns.push('The rim opening starts thinning layers inside the grip zone, which would bend the thread. Lower the opening or raise the grip.');
+    if (info.arch && info.arch.minLayer < S.minLayer - 1e-6) warns.push('The opening needs thinner layers than allowed.');
+    // centre of mass (use orientation: floor = print top) incl. ~0.15 kg socket + tube
+    let m = 0, mz = 0;
+    for (let i = 3; i < xyz.length; i += 3) { const d = Math.hypot(xyz[i] - xyz[i - 3], xyz[i + 1] - xyz[i - 2], xyz[i + 2] - xyz[i - 1]); m += d; mz += d * (top - xyz[i + 2]); }
+    const kg = m * BEAD_AREA * 1.27e-6, extra = 0.15, zcg = (mz * BEAD_AREA * 1.27e-6 + extra * (top - face)) / (kg + extra);
+    tipDeg = Math.atan2(topL.Ro + 2.5, zcg) * 180 / Math.PI;
+    if (tipDeg < 10) warns.push(`It tips over at only ${tipDeg.toFixed(0)}° of tilt. Widen the base or add weight low down.`);
+  }
+  if (sock && !linear && info.pathLimited) warns.push('Your wing path is steeper than the max overhang in places, so the wings follow it as fast as they can (grey line in the path editor). Make the path height longer, the curve gentler, or raise the max overhang.');
+  if (sock && !linear && lastInfo && S.wingLen < S.hide + S.grip + S.pathLen) warns.push(`The wing zone (${S.wingLen} mm) is shorter than grip depth + grip + path height (${S.hide + S.grip + S.pathLen} mm), so the wings start partway along the path.`);
+  if (info.clamped) warns.push('The outer shape is narrower than the fixed thread needs, so the outer wall was pushed out in the wing zone.');
+  if (info.tooMany) warns.push('Too many entry points for this diameter, so the wings can only be stubs.');
+  if (info.limited) warns.push('The wing curve grows faster than the max overhang allows, so it was slowed down (the grey area shows what will actually print).');
+  let maxOver = 0;
+  for (let i = 1; i < L.length; i++) maxOver = Math.max(maxOver, Math.atan2(Math.abs(L[i].Ro - L[i - 1].Ro), L[i].z - L[i - 1].z) * 180 / Math.PI);
+  if (maxOver > S.maxOver) warns.push(`The outer wall leans ${maxOver.toFixed(0)}° from vertical, which is more than the ${S.maxOver}° limit.`);
+  const planes = S.section ? [clip] : [];
+  for (const m of [matShade, matCoup, matHolder, matGlass, matLed, matCap]) { m.clippingPlanes = planes; m.needsUpdate = true; }
+  const maxR = Math.max(...L.map(l => l.Ro)) + 2.5, botR = L[0].Ro - 2.5;
+  const vol = info.len * BEAD_AREA / 1000;
+  const rows = [
+    [linear ? 'Length' : 'Height', `${top.toFixed(0)} mm`], ['Max Ø (outside)', `${(maxR * 2).toFixed(0)} mm`], ['Bottom opening Ø', `${(botR * 2).toFixed(0)} mm`],
+    ['Wings', `${S.N * 2} (${S.N} entries)`], [linear ? 'End cap thread Ø' : sock ? 'Grip Ø (wing inner face)' : 'Thread face Ø', `${(linear ? L[0].inner * 2 : rFace * 2).toFixed(1)} mm`], ['Layer height / pitch', `${S.LH} mm`], ...(sock && !linear ? [['Thread turns in grip', `${Math.floor(S.grip / S.LH)}`]] : []),
+    ['Shade extrusion', `${(info.len / 1000).toFixed(1)} m · ${(vol * 1.24 / 1000).toFixed(2)} kg PLA`], ['Steepest wall', `${maxOver.toFixed(0)}°`]
+  ];
+  if (cInfo && !sock) rows.push(['Screw part', `Ø${((Rco + 2.5) * 2).toFixed(0)} × ${cInfo.height.toFixed(1)} · ${(cInfo.len / 1000).toFixed(1)} m`], ['Inner ring bore', `Ø${((rci - 2.5) * 2).toFixed(1)} mm`]);
+  if (minClr != null && isFinite(minClr)) rows.push(['Bulb clearance', `${minClr.toFixed(1)} mm`]);
+  if (floor && info.arch) rows.push(['Opening', `${S.archH} × ${S.archW} mm · ${info.arch.nT} layers, thinnest ${info.arch.minLayer.toFixed(2)} mm`]);
+  rows.push(...linRows);
+  if (tipDeg != null) rows.push(['Tips over at', `${tipDeg.toFixed(0)}° tilt (PETG est.)`]);
+  document.getElementById('stats').innerHTML = rows.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  document.getElementById('warn').innerHTML = warns.length ? warns.map(t => `<div>${t}</div>`).join('') : '<div class="ok">No conflicts found</div>';
+  syncShapeNumbers();
+  profEd.draw(); wingEd.draw(); pathEd.draw();
+  try { localStorage.setItem('tls-settings', JSON.stringify(S)); } catch (e) { }
+}
+function syncShapeNumbers() {
+  const set = (k, v) => { S[k] = v; inputs[k].r.value = v; if (document.activeElement !== inputs[k].n) inputs[k].n.value = v; };
+  const f = makeRadiusFn(S.profile, 1, 1); let mx = 0; for (let i = 0; i <= 200; i++) mx = Math.max(mx, f(i / 200));
+  set('diam', Math.round((mx + 2.5) * 2));
+  inputs.globeTop.row.style.display = inputs.globeBot.row.style.display = S.shapeKind === 'globe' ? '' : 'none';
+  const p = S.profile[profSel], show = !!p;
+  inputs.hD.row.style.display = inputs.hZ.row.style.display = show ? '' : 'none';
+  if (p) {
+    set('hD', +((p.r + 2.5) * 2).toFixed(1)); set('hZ', +(p.u * S.H).toFixed(1));
+    inputs.hZ.r.max = inputs.hZ.n.max = S.H;
+    inputs.hZ.r.disabled = inputs.hZ.n.disabled = (p.u === 0 || p.u === 1);
+  }
+}
+
+// ---------------- export ----------------
+// minimal ZIP writer (stored, no compression): fast and dependency-free
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) { // files: [{name, data: Uint8Array|ArrayBuffer|string}]
+  const enc = new TextEncoder(), chunks = [], central = []; let off = 0;
+  for (const f of files) {
+    const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
+    const name = enc.encode(f.name), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    chunks.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const cSize = central.reduce((s, a) => s + a.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cSize, true); e.setUint32(16, off, true);
+  return new Blob([...chunks, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' });
+}
+
+const expBtn = document.getElementById('export'), msg = document.getElementById('msg');
+let downloads = null;
+expBtn.disabled = true; msg.textContent = 'Checking whether downloads are available…';
+(async () => {
+  try { downloads = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { downloads = null; }
+  if (!downloads) downloads = { save: async ({ filename, data }) => {   // outside claude.ai: an ordinary browser download
+    const blob = data instanceof Blob ? data : new Blob([data]);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return { status: 'saved' };
+  } };
+  if (downloads) { expBtn.disabled = false; msg.textContent = 'Exports the print files plus the full assembly (bulb, socket, caps, wires…) as one OBJ and separate STLs.'; }
+  else msg.textContent = 'Downloads aren’t available in this view. Open the artifact on claude.ai to export.';
+})();
+expBtn.onclick = async () => {
+  if (!downloads || !lastShade) return;
+  expBtn.disabled = true; msg.textContent = 'Building files…';
+  try {
+    const files = [], zip = { file: (name, data) => files.push({ name, data }) };
+    zip.file('print/shade.stl', stlBinary([lastShade]));
+    if (lastCoup && coupMesh.visible) zip.file('print/screw-part.stl', stlBinary([lastCoup]));
+    // assembled scene: every visible mesh, in its real position, grouped by part name
+    scene.updateMatrixWorld(true);
+    const parts = new Map(), v = new THREE.Vector3();
+    scene.traverse(o => {
+      if (!o.isMesh || !o.visible || !o.name || !o.geometry.attributes.position) return;
+      let p = o; while (p) { if (!p.visible) return; p = p.parent; }
+      const g = o.geometry, pa = g.attributes.position, n = pa.count;
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
+      let idx = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i);
+      if (o.matrixWorld.determinant() < 0) { idx = Uint32Array.from(idx); for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } }
+      if (!parts.has(o.name)) parts.set(o.name, []);
+      parts.get(o.name).push({ pos, idx });
+    });
+    let obj = '# Thread Lampshade Sketcher assembly, mm, Z up\n', base = 1;
+    for (const [name, list] of parts) {
+      if (name !== 'shade') zip.file(`assembly/${name}.stl`, stlBinary(list));   // the shade is in print/ and in the OBJ
+      obj += `o ${name}\n`;
+      for (const { pos, idx } of list) {
+        for (let i = 0; i < pos.length; i += 3) obj += `v ${pos[i].toFixed(3)} ${pos[i + 1].toFixed(3)} ${pos[i + 2].toFixed(3)}\n`;
+        for (let i = 0; i < idx.length; i += 3) obj += `f ${idx[i] + base} ${idx[i + 1] + base} ${idx[i + 2] + base}\n`;
+        base += pos.length / 3;
+      }
+    }
+    zip.file('assembly/assembly.obj', obj);
+    zip.file('README.txt', [
+      'Thread Lampshade Sketcher export (mm).',
+      'print/      Parts to print, in print orientation (standing on the build plate).',
+      'assembly/   Everything as the lamp is used: shade, socket, bulb, end caps, LED profile, wires, ceiling cups (what is visible in the view).',
+      '            assembly.obj holds all parts as named objects (Z up). Each part except the shade is also a separate STL.',
+      'Socket, bulb, caps, LED profile, wires and cups are simplified stand-ins for visualisation, not production geometry.',
+      'settings.json  All slider values, to recreate this design.'].join('\r\n'));
+    zip.file('settings.json', JSON.stringify(S, null, 2));
+    await new Promise(r => setTimeout(r, 0));
+    const blob = makeZip(files);
+    await downloads.save({ filename: 'lampshade-sketch.zip', data: blob });
+    msg.textContent = 'Saved.';
+  } catch (e) {
+    msg.textContent = e && e.code === 'declined' ? 'Download cancelled.' : 'Export failed: ' + (e && (e.message || e.code) || e);
+  } finally { expBtn.disabled = false; }
+};
+
+// ---- saved designs (in this browser) + settings file ----
+const msg2 = document.getElementById('msg2');
+const loadDesigns = () => { try { return JSON.parse(localStorage.getItem('tls-designs') || '{}'); } catch (e) { return {}; } };
+const storeDesigns = d => { try { localStorage.setItem('tls-designs', JSON.stringify(d)); return true; } catch (e) { return false; } };
+const applySettings = obj => { Object.assign(S, JSON.parse(JSON.stringify(obj))); profSel = -1; syncAll(); onChange('mode'); };
+function renderDesigns() {
+  const d = loadDesigns(), el = document.getElementById('designList'); el.innerHTML = '';
+  const names = Object.keys(d).sort((a, b) => (d[b].t || 0) - (d[a].t || 0));
+  if (!names.length) { el.innerHTML = '<div class="hint" style="margin:0">No saved designs yet.</div>'; return; }
+  for (const n of names) {
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-top:4px';
+    const when = d[n].t ? new Date(d[n].t).toLocaleString() : '';
+    row.innerHTML = `<div style="flex:1;min-width:0"><div style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div><div class="hint" style="margin:0">${when}</div></div>`;
+    row.firstChild.firstChild.textContent = n;
+    const open = document.createElement('button'); open.className = 'btn'; open.textContent = 'Open';
+    open.onclick = () => { applySettings(d[n].s); document.getElementById('designName').value = n; msg2.textContent = `Opened “${n}”.`; };
+    const del = document.createElement('button'); del.className = 'btn'; del.textContent = '✕'; del.title = 'Delete';
+    let armed = false;
+    del.onclick = () => { if (!armed) { armed = true; del.textContent = 'Delete?'; setTimeout(() => { armed = false; del.textContent = '✕'; }, 2500); return; } const dd = loadDesigns(); delete dd[n]; storeDesigns(dd); renderDesigns(); msg2.textContent = `Deleted “${n}”.`; };
+    row.append(open, del); el.appendChild(row);
+  }
+}
+document.getElementById('saveDesign').onclick = () => {
+  const name = document.getElementById('designName').value.trim() || `Design ${new Date().toLocaleString()}`;
+  const d = loadDesigns(); d[name] = { t: Date.now(), s: JSON.parse(JSON.stringify(S)) };
+  msg2.textContent = storeDesigns(d) ? `Saved “${name}”${d[name] ? '' : ''}.` : 'This browser won\'t store designs here. Use “Save settings file” instead.';
+  renderDesigns();
+};
+document.getElementById('saveFile').onclick = async () => {
+  if (!downloads) { msg2.textContent = 'File saving isn\'t available in this view. Use “Copy settings” and paste it into a text file.'; return; }
+  const name = (document.getElementById('designName').value.trim() || 'lamp-settings').replace(/[^\w\- ]+/g, '').trim() || 'lamp-settings';
+  try { await downloads.save({ filename: name + '.json', data: JSON.stringify(S, null, 2) }); msg2.textContent = 'Settings file saved.'; }
+  catch (e) { msg2.textContent = e && e.code === 'declined' ? 'Cancelled.' : 'Could not save the file.'; }
+};
+document.getElementById('copySettings').onclick = async () => {
+  try { await navigator.clipboard.writeText(JSON.stringify(S)); msg2.textContent = 'Settings copied. Paste them into a note or a .json file to keep them.'; }
+  catch (e) { msg2.textContent = 'Copying isn\'t allowed here. Use “Save settings file”.'; }
+};
+renderDesigns();
+document.getElementById('importSettings').onchange = async e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  try { applySettings(JSON.parse(await f.text())); msg2.textContent = 'Opened ' + f.name + '.'; }
+  catch (err) { msg2.textContent = 'Could not read that file as settings.'; }
+  e.target.value = '';
+};
+
+resize(); rebuild();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

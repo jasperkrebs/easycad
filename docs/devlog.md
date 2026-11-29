@@ -9,6 +9,17 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-29: the Thread Lampshade Sketcher in the repo (Brunos-branch)
+
+The sketcher (the Claude artifact the Thread pendant reads settings from) is now part of the repo
+as one self-contained page, `web/sketcher/index.html` ([sketcher.md](sketcher.md)): pendant, floor
+lamp and linear pendant, wings threading onto the socket, true-helix Z, globe and wing-path
+editors, full assembly export. Changed from the artifact: three.js from `web/vendor/three/` (was a
+CDN), no Google Fonts, ordinary browser downloads outside claude.ai. Checked in headless Chrome
+against the vendored three.js 0.186: all three lamp types build, settings and export download
+(zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
+worker; no automated test of its own.
+
 ## 2026-11-28: the Pedestal table template; `skip` (recipe-developer)
 
 A wooden top on one wooden post, joined by two printed parts, all shown assembled
