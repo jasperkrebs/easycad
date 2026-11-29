@@ -4,7 +4,7 @@
 //! socket, so its settings files make the same shade here; with what printing needs on top:
 //! a first layer that sits on the bed, overhang compensation by layer height (on the outer wall,
 //! never on the thread: the bridge in between climbs from one to the other) and a line width of
-//! your own. See docs/thread-pendant.md.
+//! your own. See docs/petal.md.
 //!
 //! Each layer is one turn: the outer wall (the profile, followed continuously as the layer
 //! rises), with `entries` places where the line turns in. At first that's a crease (a radial

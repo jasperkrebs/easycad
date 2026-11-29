@@ -1,11 +1,11 @@
-//! The Thread pendant template (web/templates/thread-pendant.easycad): the Thread Lampshade
+//! The Petal template (web/templates/petal.easycad): the Thread Lampshade
 //! Sketcher's pendant, made printable. The step itself is tested in `pendant.rs`.
 
 use crate::eval::{Evaluation, Quality, Severity, evaluate};
 use crate::geom::P3;
 use easycad_lang::{Literal, set_values};
 
-const TEMPLATE: &str = include_str!("../../../web/templates/thread-pendant.easycad");
+const TEMPLATE: &str = include_str!("../../../web/templates/petal.easycad");
 
 fn num(v: f64) -> Literal {
     Literal::Number(v)
@@ -90,7 +90,7 @@ fn angled() -> Vec<(&'static str, Literal)> {
 fn the_template_prints_as_it_ships() {
     let e = pendant(&[]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
-    assert_eq!(e.project.as_deref(), Some("Thread pendant"));
+    assert_eq!(e.project.as_deref(), Some("Petal"));
     let p = &e.prints[0];
     // 79 layers (200 mm at 2.5 mm; the leaf's wings lean in only 14°, hardly thinner), rising
     // a layer a turn (no seam): the first starts on the bed and climbs a layer as it goes
@@ -107,8 +107,7 @@ fn the_template_prints_as_it_ships() {
     let top = p.path.points.iter().map(|q| q[2]).fold(0.0, f64::max);
     assert!((top - 197.5).abs() < 2.5 + 1e-6, "{top}");
     // G-code the printers take.
-    let g =
-        crate::gcode::write(&p.path, &crate::gcode::Profile::default(), "Thread pendant").unwrap();
+    let g = crate::gcode::write(&p.path, &crate::gcode::Profile::default(), "Petal").unwrap();
     assert!(g.text.lines().filter(|l| l.starts_with("G1 X")).count() > 10_000);
 }
 

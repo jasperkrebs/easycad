@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { isSketcherSettings, sketcherToValues, valuesToSketcher } from '../web/js/sketcher.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/sketcher/${name}.json`, import.meta.url), 'utf8'));
-const template = readFileSync(new URL('../web/templates/thread-pendant.easycad', import.meta.url), 'utf8');
+const template = readFileSync(new URL('../web/templates/petal.easycad', import.meta.url), 'utf8');
 const params = [...template.matchAll(/^param\s+(\w+)\s*=/gm)].map((m) => m[1]);
 
 test("the sketcher's files are told from EasyCAD's own settings", () => {
@@ -16,7 +16,7 @@ test("the sketcher's files are told from EasyCAD's own settings", () => {
   assert.ok(!isSketcherSettings(null));
 });
 
-test('every value is a setting of the Thread pendant', () => {
+test('every value is a setting of the Petal', () => {
   for (const name of ['straight', 'sphere', 'angled', 'halfsphere']) {
     const { values } = sketcherToValues(fixture(name));
     for (const k of Object.keys(values)) assert.ok(params.includes(k), `${name}: ${k}`);

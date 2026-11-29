@@ -56,9 +56,11 @@ export function layoutKey(params) {
  * @param {any[]} params the engine's ParamInfo list
  * @param {Record<string, any>} values current values by name
  * @param {(name: string, value: any, quality: 'preview' | 'final') => void} onChange
- * @param {{ broken?: boolean, ports?: any[], components?: any[], onAddPart?: () => void, onRemovePart?: (name: string) => void }} [opts]
+ * @param {{ broken?: boolean, ports?: any[], components?: any[], onAddPart?: () => void, onRemovePart?: (name: string) => void,
+ *   custom?: Record<string, (p: any, value: any, onChange: (name: string, value: any, quality: 'preview' | 'final') => void) => HTMLElement> }} [opts]
  *   broken: the recipe has errors (they're explained elsewhere); ports, components: the
- *   engine's, for parts (each part its own fold-out, an input a list of ports)
+ *   engine's, for parts (each part its own fold-out, an input a list of ports); custom: a project's own
+ *   editor for some settings, by name, in place of their usual row (the Petal's, petal.js)
  */
 export function renderSettings(host, params, values, onChange, opts = {}) {
   host.replaceChildren();
@@ -116,7 +118,8 @@ export function renderSettings(host, params, values, onChange, opts = {}) {
       host.append(groups.get(name));
     }
     const g = groups.get(name);
-    const row = settingRow(p, values[p.name] ?? p.value, change);
+    const own = opts.custom?.[p.name];
+    const row = own ? own(p, values[p.name] ?? p.value, change) : settingRow(p, values[p.name] ?? p.value, change);
     rows.set(p.name, row);
     (g.querySelector('.group-body') || g).append(row);
   }

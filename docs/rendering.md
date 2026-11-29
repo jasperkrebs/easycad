@@ -7,7 +7,7 @@ to place on top of an environment afterwards.
 
 ## The fittings: socket, bulb, cable
 
-Every recipe with a `socket` setting (Lampshade, Lamp, Thread pendant) shows a standard
+Every recipe with a `socket` setting (Lampshade, Lamp, Petal) shows a standard
 lampholder where the shade screws on, a frosted bulb in it and a cable going straight up, in
 the 3D view, the Plan and the render (`web/js/fixture.js`, its meshes `fixture-mesh.js`).
 In the Plan, the bulb button under the zoom buttons hides and shows them (remembered on the
@@ -20,7 +20,7 @@ device).
 | custom | the recipe's thread (`thread_d` or `socket_d`) × `socket_h` (else 55) | `thread_pitch` or `socket_pitch` | A60, P45 under 34 mm | | |
 
 The holder sizes are the ones the recipes already use (the shade's thread on the body, the
-Thread pendant's body heights); the bulbs are the IEC 60064 shapes, sizes as manufacturers
+Petal's body heights); the bulbs are the IEC 60064 shapes, sizes as manufacturers
 list them (worth checking against a datasheet before designing to the millimetre). The cable
 is 6 mm across.
 

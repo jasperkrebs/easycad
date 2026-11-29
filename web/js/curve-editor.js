@@ -45,7 +45,7 @@ export function tidy(v, range) {
 
 /**
  * A smooth curve through points sorted by x that never overshoots them (a monotone cubic, as
- * the Thread pendant reads its curves), sampled for drawing; a corner (third value 1) splits it.
+ * the Petal reads its curves), sampled for drawing; a corner (third value 1) splits it.
  * @param {number[][]} rows
  * @returns {number[][][]} pieces of [x, y] samples
  */

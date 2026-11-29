@@ -34,11 +34,12 @@ import {
 } from './batch.js';
 import { beadExtremes, renderBeads } from './beads.js';
 import { SKETCHER_TEMPLATE, isSketcherSettings, sketcherToValues, valuesToSketcher } from './sketcher.js';
+import { isPetalProject, petalEditors, petalRedraw } from './petal.js';
 
 const TEMPLATES = [
   { id: 'lampshade', name: 'Lampshade' },
   { id: 'lamp', name: 'Lamp' },
-  { id: 'thread-pendant', name: 'Thread pendant' },
+  { id: 'petal', name: 'Petal' },
   { id: 'vessel', name: 'Vessel' },
   { id: 'salt-shaker', name: 'Salt & pepper shaker' },
   { id: 'nutcracker', name: 'Nutcracker' },
@@ -160,7 +161,7 @@ async function run(quality, how = {}) {
   const errors = result.diagnostics.filter((d) => d.severity === 'error').length;
   // The ports there are (with room) change what a part can be mounted on.
   const ports = (result.ports || []).map((p) => `${p.name}:${p.value[3] > 0}`).join();
-  const layout = layoutKey(result.params) + ports;
+  const layout = layoutKey(result.params) + ports + (isPetalProject(result) ? '|petal' : '');
   if (how.fresh || layout !== state.layout) {
     state.layout = layout;
     renderSettings($('settings'), result.params, state.values, onSettingChange, {
@@ -169,9 +170,12 @@ async function run(quality, how = {}) {
       components: result.components,
       onAddPart: () => showPlan(),
       onRemovePart: (name) => removePart(name),
+      // The Petal draws its shape, wings and wing path with the sketcher's editors (petal.js).
+      custom: isPetalProject(result) ? petalEditors(result.params, state.values) : undefined,
     });
   }
-  $('saveSketcher').hidden = result.project !== 'Thread pendant';
+  if (isPetalProject(result)) petalRedraw();
+  $('saveSketcher').hidden = !isPetalProject(result);
   viewport.show(result, { refit: refitNext });
   viewport.setFixture(fixtureFor(result));
   markRenderStale();
@@ -790,6 +794,7 @@ async function openSource(text, how = 'opened') {
 }
 
 async function openTemplate(id) {
+  if (id === 'thread-pendant') id = 'petal'; // its name until 29 Nov 2026
   const response = await fetch(`templates/${id}.easycad`);
   if (!response.ok) throw new Error(`template ${id}: ${response.status}`);
   // A new project: the printer's settings the template comes with (a `#~ printer` line, as a
@@ -1376,7 +1381,7 @@ async function readPicked(input) {
 }
 
 /**
- * Opens a Thread Lampshade Sketcher settings file: a new Thread pendant with its values.
+ * Opens a Thread Lampshade Sketcher settings file: a new Petal with its values.
  * @param {any} data the parsed file
  * @param {string} name the file's name
  */
@@ -1389,7 +1394,7 @@ async function openSketcher(data, name) {
   await run('final');
   setSaveName(name.replace(/\.json$/i, ''));
   autosave();
-  note(['Opened the sketcher\'s settings as a Thread pendant.', ...notes].join(' '));
+  note(['Opened the sketcher\'s settings as a Petal.', ...notes].join(' '));
 }
 
 // ---- The Render view: the lamp path traced (render.js, loaded when first opened). Prepare
@@ -2695,7 +2700,7 @@ function wire() {
       const text = await readPicked(e.target);
       const sketch = text !== null && /^\s*\{/.test(text) ? JSON.parse(text) : null;
       if (sketch && isSketcherSettings(sketch)) {
-        await openSketcher(sketch, picked?.name || 'thread-pendant');
+        await openSketcher(sketch, picked?.name || SKETCHER_TEMPLATE);
       } else if (text !== null) {
         const { text: withBatch, colors } = withoutColors(withoutFileNote(text));
         const { text: withPrinter, plan } = withoutBatch(withBatch);
@@ -2762,7 +2767,7 @@ function wire() {
       if (text === null) return;
       const data = JSON.parse(text);
       if (isSketcherSettings(data)) {
-        await openSketcher(data, 'thread-pendant');
+        await openSketcher(data, SKETCHER_TEMPLATE);
         return;
       }
       if (!data || typeof data.values !== 'object') throw new Error('this file has no EasyCAD settings in it.');
