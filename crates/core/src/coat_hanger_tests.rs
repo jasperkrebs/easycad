@@ -220,3 +220,54 @@ fn what_doesnt_fit_says_so() {
             .all(|&i| p.points[i][1].abs() > 15.9 || p.points[i][0].abs() > 233.9)
     );
 }
+
+#[test]
+fn hooks_end_where_they_left_and_corners_go_slower() {
+    // Hooks closed (as it ships): each way back ends exactly where its way out left the wall.
+    let e = hanger(&[]);
+    let p = path(&e);
+    let t = tips(p, -16.0, 27.0);
+    for k in t.chunks(2) {
+        let (out, back) = (k[0] - 1, k[1] + 1);
+        let (a, b) = (p.points[out], p.points[back]);
+        assert!(
+            (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9 && (a[2] - b[2]).abs() < 1e-9
+        );
+    }
+    // Open: the way back comes in a hook's width further on.
+    let open = hanger(&[("hook_close", Literal::Bool(false))]);
+    let q = path(&open);
+    let t = tips(q, -16.0, 27.0);
+    let (a, b) = (q.points[t[0] - 1], q.points[t[1] + 1]);
+    assert!(((a[0] - b[0]).abs() - 6.0).abs() < 1e-3, "{a:?} {b:?}");
+
+    // Corners at 60 mm³/s: the moves on the four arcs, nothing on the straight sides.
+    let e = hanger(&[("corner_flow", n(60.0)), ("hangers", Literal::Bool(false))]);
+    let p = path(&e);
+    let flow = |i: usize| p.settings(i).flow.unwrap_or(0.0) * p.speed_factor(i);
+    let moves = wall(p, 6.0);
+    let mid = |i: usize| {
+        let (a, b) = (p.points[i - 1], p.points[i]);
+        [
+            (a[0] + b[0]) / 2.0,
+            (a[1] + b[1]) / 2.0,
+            (a[2] + b[2]) / 2.0,
+        ]
+    };
+    let arc: Vec<usize> = moves
+        .iter()
+        .copied()
+        .filter(|&i| mid(i)[0].abs() > 234.01 && mid(i)[2] > 10.0)
+        .collect();
+    assert!(arc.len() > 100);
+    assert!(arc.iter().all(|&i| (flow(i) - 60.0).abs() < 1e-9));
+    let straight = moves
+        .iter()
+        .copied()
+        .filter(|&i| mid(i)[0].abs() < 233.0 && mid(i)[1].abs() > 15.9 && mid(i)[2] > 10.0);
+    assert!(
+        straight
+            .into_iter()
+            .all(|i| (flow(i) - 188.5).abs() < 1e-9 || flow(i) < 30.0)
+    );
+}

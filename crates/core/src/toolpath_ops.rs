@@ -544,6 +544,9 @@ pub struct Spike {
     /// layer height): 0 is the path's own. The moves stay where they are.
     pub bead_width: f64,
     pub bead_layer: f64,
+    /// The way back ends where the spike left the wall (not `width` further on), so its end
+    /// is pressed onto its own start; the wall then carries on from there.
+    pub close: bool,
 }
 
 /// Spikes pulled out of a toolpath at the places nearest each point (EasyGCode's staples):
@@ -709,7 +712,14 @@ pub fn spikes(
                     kind: EventKind::Dwell(s.dwell),
                 });
             }
-            push(&mut out, ia, b, false, 1.0, base_speed * s.in_speed);
+            push(
+                &mut out,
+                ia,
+                if s.close { a } else { b },
+                false,
+                1.0,
+                base_speed * s.in_speed,
+            );
             // The spike's own bead, where it has one.
             let last = out.points.len();
             for j in last - 3..last {
@@ -1461,6 +1471,7 @@ mod tests {
             dwell: 1.0,
             bead_width: 0.0,
             bead_layer: 0.0,
+            close: false,
         };
         let (out, made) = spikes(
             &p,
@@ -1508,6 +1519,24 @@ mod tests {
         assert_eq!(own.height[i + 1..=i + 3], [1.5; 3]);
         assert_eq!(own.width[i], 0.0);
         assert!((own.area(i + 2) - crate::bead::bead_area(3.0, 1.5)).abs() < 1e-12);
+
+        // Closed: back in to where it left (19, 0), then the wall on from there at its own
+        // speed, over the 2 mm it had skipped.
+        let (closed, _) = spikes(
+            &p,
+            &[[20.0, -3.0, 0.0]],
+            Spike { close: true, ..s },
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        assert!(near(closed.points[i + 2], [21.0, -5.0, 0.5]));
+        assert!(near(closed.points[i + 3], [19.0, 0.0, 0.5]));
+        assert_eq!(closed.speed[i + 3], 0.5);
+        assert_eq!(closed.speed[i + 4], 1.0);
+        assert!(!closed.travel[i + 4]);
+        let back_in = (5.0f64 * 5.0 + 2.0 * 2.0).sqrt();
+        let expect = 160.0 + 5.0 + 2.0 + back_in;
+        assert!((closed.stats().path_length_mm - expect).abs() < 1e-9);
     }
 
     /// A cross into a helix: four spokes from where it reaches the height, a quarter turn apart,
