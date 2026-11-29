@@ -175,9 +175,9 @@ fn hooks_with_their_own_bead_and_flows() {
         ("hook_layer", n(4.0)),
         ("accel", n(6.0)),
         // EasyGCode only speeds up; it never eases down into a slower move.
-        ("decel", Literal::Bool(false)),
+        ("decel", n(0.0)),
         // And its hook comes back in a hook's width further on.
-        ("hook_close", Literal::Bool(false)),
+        ("hook_back", n(0.0)),
     ]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
     let p = path(&e);
@@ -239,11 +239,17 @@ fn hooks_end_where_they_left_and_corners_go_slower() {
         );
     }
     // Open: the way back comes in a hook's width further on.
-    let open = hanger(&[("hook_close", Literal::Bool(false))]);
+    let open = hanger(&[("hook_back", n(0.0))]);
     let q = path(&open);
     let t = tips(q, -16.0, 27.0);
     let (a, b) = (q.points[t[0] - 1], q.points[t[1] + 1]);
     assert!(((a[0] - b[0]).abs() - 6.0).abs() < 1e-3, "{a:?} {b:?}");
+    // Half way: half a hook's width (3 mm) on from where it left.
+    let half = hanger(&[("hook_back", n(50.0))]);
+    let q = path(&half);
+    let t = tips(q, -16.0, 27.0);
+    let (a, b) = (q.points[t[0] - 1], q.points[t[1] + 1]);
+    assert!(((a[0] - b[0]).abs() - 3.0).abs() < 1e-3, "{a:?} {b:?}");
 
     // Corners at 60 mm³/s: the moves on the four arcs, nothing on the straight sides.
     let e = hanger(&[("corner_flow", n(60.0)), ("hangers", Literal::Bool(false))]);
@@ -284,6 +290,7 @@ fn it_eases_into_and_out_of_the_corners() {
     let e = hanger(&[
         ("corner_flow", n(60.0)),
         ("accel", n(6.0)),
+        ("decel", n(6.0)),
         ("hangers", Literal::Bool(false)),
         ("hooks", Literal::Bool(false)),
     ]);
@@ -315,7 +322,7 @@ fn it_eases_into_and_out_of_the_corners() {
     let e = hanger(&[
         ("corner_flow", n(60.0)),
         ("accel", n(6.0)),
-        ("decel", Literal::Bool(false)),
+        ("decel", n(0.0)),
         ("hangers", Literal::Bool(false)),
         ("hooks", Literal::Bool(false)),
     ]);

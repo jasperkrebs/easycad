@@ -232,8 +232,9 @@ pub fn accelerate(
     Ok(out)
 }
 
-/// Speed that rises and falls no faster than `acceleration` (mm/s²): before a slower move the
-/// line eases down to it, after one it eases back up, and where two slow moves are too close
+/// Speed that rises no faster than `acceleration` and falls no faster than `deceleration`
+/// (mm/s²; 0: at once): before a slower move the line eases down to it, after one it eases back
+/// up, and where two slow moves are too close
 /// for the full speed it only gets as fast as it can and eases down again. Within each unbroken
 /// run of printing moves, the speed allowed at a place is the lowest of its move's own, what
 /// it can reach from every slower place before it, and what it can still slow down from to
@@ -243,15 +244,26 @@ pub fn accelerate(
 pub fn accelerate_both(
     path: &Toolpath,
     acceleration: f64,
+    deceleration: f64,
     max_points: usize,
 ) -> Result<Toolpath, String> {
-    if !(acceleration.is_finite() && acceleration > 0.0) {
-        return Err(format!(
-            "`acceleration` must be more than 0 mm/s², got {acceleration}"
-        ));
+    for (name, v) in [("acceleration", acceleration), ("decelerate", deceleration)] {
+        if !(v.is_finite() && v >= 0.0) {
+            return Err(format!(
+                "`{name}` must be 0 (at once) or more mm/s², got {v}"
+            ));
+        }
     }
     const STEPS: f64 = 8.0;
-    let a = acceleration;
+    // The fastest it can be `d` mm on from `v0` at `a` mm/s² (0: at once, any speed).
+    let reach_from = |v0: f64, a: f64, d: f64| {
+        if a <= 0.0 {
+            f64::INFINITY
+        } else {
+            (v0 * v0 + 2.0 * a * d).sqrt()
+        }
+    };
+    let (up, down) = (acceleration, deceleration);
     let n = path.points.len();
     let len: Vec<f64> = (0..n)
         .map(|i| {
@@ -280,7 +292,7 @@ pub fn accelerate_both(
             continue;
         }
         let into = if printing(i - 1) { vf[i - 1] } else { v[i] };
-        let reach = (into * into + 2.0 * a * len[i]).sqrt();
+        let reach = reach_from(into, up, len[i]);
         let junction = if printing(i + 1) {
             v[i].min(v[i + 1])
         } else {
@@ -293,7 +305,7 @@ pub fn accelerate_both(
             continue;
         }
         vb[i] = if printing(i + 1) {
-            let back = (vb[i + 1] * vb[i + 1] + 2.0 * a * len[i + 1]).sqrt();
+            let back = reach_from(vb[i + 1], down, len[i + 1]);
             back.min(v[i].min(v[i + 1]))
         } else {
             v[i]
@@ -329,8 +341,8 @@ pub fn accelerate_both(
         let start_v = if printing(i - 1) { vf[i - 1] } else { vi };
         let end_v = vb[i];
         let allowed = |x: f64| {
-            vi.min((start_v * start_v + 2.0 * a * x).sqrt())
-                .min((end_v * end_v + 2.0 * a * (l - x).max(0.0)).sqrt())
+            vi.min(reach_from(start_v, up, x))
+                .min(reach_from(end_v, down, (l - x).max(0.0)))
         };
         // Along a move what's allowed is lowest at one of its ends: the steps run from there
         // to the move's own speed.
@@ -704,9 +716,10 @@ pub struct Spike {
     /// layer height): 0 is the path's own. The moves stay where they are.
     pub bead_width: f64,
     pub bead_layer: f64,
-    /// The way back ends where the spike left the wall (not `width` further on), so its end
-    /// is pressed onto its own start; the wall then carries on from there.
-    pub close: bool,
+    /// Where the way back ends, from `width` further on (0, EasyGCode's staple) to where the
+    /// spike left the wall (1: its end pressed onto its own start), in between for a part of
+    /// it; the wall then carries on from there.
+    pub close: f64,
 }
 
 /// Spikes pulled out of a toolpath at the places nearest each point (EasyGCode's staples):
@@ -734,6 +747,12 @@ pub fn spikes(
         if !(v.is_finite() && v > 0.0) {
             return Err(format!("`{name}` must be more than 0, got {v}"));
         }
+    }
+    if !(s.close.is_finite() && (0.0..=1.0).contains(&s.close)) {
+        return Err(format!(
+            "`close` must be from 0 (back in a width on) to 1 (back where it left), got {}",
+            s.close
+        ));
     }
     for (name, v) in [("bead_width", s.bead_width), ("bead_layer", s.bead_layer)] {
         if !(v.is_finite() && v >= 0.0) {
@@ -872,14 +891,8 @@ pub fn spikes(
                     kind: EventKind::Dwell(s.dwell),
                 });
             }
-            push(
-                &mut out,
-                ia,
-                if s.close { a } else { b },
-                false,
-                1.0,
-                base_speed * s.in_speed,
-            );
+            let (back, _) = point_at(c + half - s.close * s.width);
+            push(&mut out, ia, back, false, 1.0, base_speed * s.in_speed);
             // The spike's own bead, where it has one.
             let last = out.points.len();
             for j in last - 3..last {
@@ -1446,7 +1459,7 @@ mod tests {
             20.0,
         );
         p.speed[2] = 0.25;
-        let r = accelerate_both(&p, 10.0, 10_000).unwrap();
+        let r = accelerate_both(&p, 10.0, 10.0, 10_000).unwrap();
         // Each piece's speed (mm/s) and the stretch it covers.
         let pieces: Vec<(f64, f64, f64)> = (1..r.points.len())
             .map(|i| (r.points[i - 1][0], r.points[i][0], 20.0 * r.speed_factor(i)))
@@ -1506,6 +1519,20 @@ mod tests {
                 assert!(w[1].2 >= w[0].2 - 1e-9);
             }
         }
+        // Its own rates: speeding up at once (0), slowing down at 40 mm/s² (a quarter of the
+        // way: 4.7 mm for 20 → 5 mm/s).
+        let r = accelerate_both(&p, 0.0, 40.0, 10_000).unwrap();
+        let after: Vec<f64> = (1..r.points.len())
+            .filter(|&i| r.points[i - 1][0] >= 50.0 - 1e-9)
+            .map(|i| 20.0 * r.speed_factor(i))
+            .collect();
+        assert_eq!(after, [20.0]);
+        let first_slow = (1..r.points.len())
+            .find(|&i| 20.0 * r.speed_factor(i) < 20.0)
+            .unwrap();
+        let begins = 40.0 - (18.125f64.powi(2) - 25.0) / 80.0;
+        assert!((r.points[first_slow - 1][0] - begins).abs() < 1e-4);
+        assert!(accelerate_both(&p, 10.0, -1.0, 10_000).is_err());
         // Two slow stretches 10 mm apart: the line between them never gets past what it can
         // reach in 5 mm and still slow down in the next 5 (√(25 + 2·10·5) ≈ 11.2 mm/s).
         let mut p = line_path(
@@ -1519,7 +1546,7 @@ mod tests {
         );
         p.speed[1] = 0.25;
         p.speed[3] = 0.25;
-        let r = accelerate_both(&p, 10.0, 10_000).unwrap();
+        let r = accelerate_both(&p, 10.0, 10.0, 10_000).unwrap();
         let top = (1..r.points.len())
             .map(|i| 20.0 * r.speed_factor(i))
             .fold(0.0, f64::max);
@@ -1724,7 +1751,7 @@ mod tests {
             dwell: 1.0,
             bead_width: 0.0,
             bead_layer: 0.0,
-            close: false,
+            close: 0.0,
         };
         let (out, made) = spikes(
             &p,
@@ -1778,7 +1805,7 @@ mod tests {
         let (closed, _) = spikes(
             &p,
             &[[20.0, -3.0, 0.0]],
-            Spike { close: true, ..s },
+            Spike { close: 1.0, ..s },
             MAX_PATH_POINTS,
         )
         .unwrap();
@@ -1790,6 +1817,24 @@ mod tests {
         let back_in = (5.0f64 * 5.0 + 2.0 * 2.0).sqrt();
         let expect = 160.0 + 5.0 + 2.0 + back_in;
         assert!((closed.stats().path_length_mm - expect).abs() < 1e-9);
+        // A quarter of the way: back in at 20.5, half a millimetre after it left.
+        let (part, _) = spikes(
+            &p,
+            &[[20.0, -3.0, 0.0]],
+            Spike { close: 0.25, ..s },
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        assert!(near(part.points[i + 3], [20.5, 0.0, 0.5]));
+        assert!(
+            spikes(
+                &p,
+                &[[20.0, -3.0, 0.0]],
+                Spike { close: 1.5, ..s },
+                MAX_PATH_POINTS
+            )
+            .is_err()
+        );
     }
 
     /// A cross into a helix: four spokes from where it reaches the height, a quarter turn apart,
