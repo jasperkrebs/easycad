@@ -1,14 +1,41 @@
-# Thread pendant
+# Petal
 
-*16 Nov 2026. A friend of the owner's built the **Thread Lampshade Sketcher**, a Claude
-artifact that designs lampshades in the spirit of the Wings, with more settings. It draws and
-exports STLs; it doesn't print. The owner asked for its pendant here, printable, reading its
-settings files natively, threading onto an E27 socket (E14 later).*
+*Until 29 Nov 2026 the **Thread pendant**. 16 Nov 2026: the owner's **Thread Lampshade
+Sketcher**, a Claude artifact that designs lampshades in the spirit of the Wings, draws and
+exports STLs but doesn't print. The owner asked for its pendant here, printable, reading its
+settings files natively, threading onto an E27 socket (E14 later). Since 29 Nov the Petal's
+settings window draws the shade with the sketcher's own editors ("Editors" below), and the
+sketcher itself is in the repo too ([sketcher.md](sketcher.md)).*
 
-The **Thread pendant** template is that pendant: the same shade, point for point, printed as one
-line, with what printing needs on top. Open a sketcher settings file (`.json`) with **Open** or
-**Load settings** and it becomes a Thread pendant with its values; **Save for the sketcher**
-(in Settings, on a Thread pendant) writes one back that the sketcher opens.
+The **Petal** template is that pendant: the same shade, point for point, printed as one line,
+with what printing needs on top. Open a sketcher settings file (`.json`) with **Open** or
+**Load settings** and it becomes a Petal with its values; **Save for the sketcher** (in
+Settings, on a Petal) writes one back that the sketcher opens. Project files from before the
+rename (`project "Thread pendant"`) open as Petals, editors and all.
+
+## Editors
+
+In a Petal's settings window three settings are drawn as the sketcher draws them, not as tables
+(`web/js/petal.js`, given to the settings window as its `custom` editors). They edit exactly the
+recipe's own settings, so the recipe text stays the source of truth; every other setting (the
+socket, the wings' numbers, Print, Robot, Overhangs) is the usual row.
+
+- **Shape** (`profile`, and `height` for the globe): the shade's outside on both sides, the wing
+  zone and the grip as bands, handles at the points. Drag a handle (the ends keep their height),
+  double-click to add or remove one, click to select it, shift-click or **Corner ⟷ smooth** for
+  a corner. **+ handle**, **− handle**, **Even out** (corners stay). Presets keep the widest
+  diameter: Globe (a true sphere; its top and bottom openings as % of the diameter, which set the
+  height), Cylinder, Taper, Bulge, Bell, Lantern, Funnel, Flare, Soft flare, Step, Cone. **Widest
+  Ø (outside)** scales the shape; a selected handle has its own Ø and height.
+- **Wing curve** (`wing_curve`): the wings' width along the wing zone, its start at the bottom
+  and the top at the top.
+- **Wing path** (`path`, sketcher wings only): the way in from the wall to the socket, drawn to
+  true scale (from the grip out to the wall where the path starts, over the path height), red
+  where it's steeper than the max overhang; presets Straight, Round, Bowl, S-curve.
+
+While a handle moves the engine runs at preview quality; letting go is one change at full
+quality. The sketcher's floor lamp, linear pendant and screw part aren't Petals: only the pendant
+prints here.
 
 ## The shade
 
@@ -60,7 +87,7 @@ sketcher's points are within half a millimetre of these (tested), not the same.
 ## How it's built
 
 One engine step, `thread_shade` (`crates/core/src/pendant.rs`), a port of the sketcher's
-generator; the template (`web/templates/thread-pendant.easycad`) gives it the settings, prints it
+generator; the template (`web/templates/petal.easycad`) gives it the settings, prints it
 with `toolpath` and `bead`, and says what's wrong from the numbers it returns (`output: "info"`).
 A step for one product goes against "general steps, not per-project code" on purpose (the
 owner's call): it keeps the sketcher's files and this template the same shade, which a recipe
@@ -70,7 +97,7 @@ drew for two of its files (within half a millimetre: the slots' ends, above).
 The translator (`web/js/sketcher.js`, tested with the sketcher's own files in
 `fixtures/sketcher/`):
 
-| Sketcher | Thread pendant |
+| Sketcher | Petal |
 |---|---|
 | `profile` (u, r, sharp) × `scale` | Shape: [height, radius, 1 for a corner] |
 | `H` | Height |

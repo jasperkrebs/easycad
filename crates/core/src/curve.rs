@@ -22,7 +22,7 @@ pub struct Curve {
     pub winding: Option<Winding>,
     /// Set when every point carries its own bead: the line width and layer height to extrude
     /// the move that ends at it for (mm; 0 keeps the toolpath's). `toolpath` prints it so, a bead
-    /// that changes along the line (the Thread pendant's thin wall and thick thread).
+    /// that changes along the line (the Petal's thin wall and thick thread).
     pub bead: Option<Vec<[f64; 2]>>,
 }
 

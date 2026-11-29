@@ -1,10 +1,10 @@
 // The Thread Lampshade Sketcher's settings files (a friend of the owner's design tool, 16 Nov
-// 2026), read and written: its pendant, wings threading onto the socket, is the Thread pendant
+// 2026), read and written: its pendant, wings threading onto the socket, is the Petal
 // template, setting for setting. Plain functions, so the chat, the file picker and the tests
-// share them. See docs/thread-pendant.md.
+// share them. See docs/petal.md.
 
 /** The template the sketcher's files open as. */
-export const SKETCHER_TEMPLATE = 'thread-pendant';
+export const SKETCHER_TEMPLATE = 'petal';
 
 /** The sketcher's socket presets: barrel Ø, thread pitch, body height. */
 const SOCKETS = { E27: [40, 2.5, 55], E14: [28, 2, 45] };
@@ -36,7 +36,7 @@ const r6 = (x) => Math.round(Number(x) * 1e6) / 1e6;
 const num = (x, fallback) => (Number.isFinite(Number(x)) ? Number(x) : fallback);
 
 /**
- * The Thread pendant's setting values for a sketcher settings file, and what it couldn't take.
+ * The Petal's setting values for a sketcher settings file, and what it couldn't take.
  * @param {any} file
  * @returns {{ values: Record<string, any>, notes: string[] }}
  */
@@ -86,7 +86,7 @@ export function sketcherToValues(file) {
 }
 
 /**
- * A sketcher settings file for the Thread pendant's values (the sketcher's own keys; what the
+ * A sketcher settings file for the Petal's values (the sketcher's own keys; what the
  * pendant doesn't have, its defaults), to open the design in the sketcher again.
  * @param {Record<string, any>} v
  */

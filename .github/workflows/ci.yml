@@ -139,7 +139,7 @@ jobs:
         with:
           node-version: 22
       # The node tests, and the owner's approved prints on the engine just built (fixtures/prints).
-      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/fixture.test.mjs scripts/prints.test.mjs
+      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/fixture.test.mjs scripts/prints.test.mjs
       # The smoke test, for pull requests that change the app (or the test itself). A change only
       # to templates (recipes) doesn't run it: the Rust tests open and print every template.
       - name: Does this pull request change the app?

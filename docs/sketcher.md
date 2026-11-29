@@ -3,7 +3,7 @@
 The sketcher is a stand-alone design page for the thread lampshades: `web/sketcher/index.html`,
 served with the app at `…/sketcher/`. It was built as a Claude artifact (Nov 2026) and moved into
 the repo as one self-contained HTML file. It draws and exports; it doesn't make G-code. The app's
-**Thread pendant** template opens its settings files ([thread-pendant.md](thread-pendant.md)).
+**Petal** template opens its settings files ([petal.md](petal.md)).
 
 ## What it does
 

@@ -9,6 +9,19 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-29: the Thread pendant is the Petal, drawn with the sketcher's editors (Brunos-branch)
+
+Renamed everywhere: `web/templates/petal.easycad` (`project "Petal"`, exports `petal.step`), the
+app's template list, `docs/petal.md`, tests and docs; old project files (`project "Thread
+pendant"`) still open as Petals (`isPetalProject`). In a Petal's settings window the shape, the
+wing curve and the wing path are now the sketcher's editors (`web/js/petal.js`, through a new
+`custom` option of `renderSettings`): silhouette with handles, corners, presets and the globe,
+widest Ø and the selected handle in mm, the wing path to true scale with its steep parts red. The
+print settings and printing are as before. Tests: `scripts/petal.test.mjs` (curves, globe,
+presets, old names); the editors checked in headless Chrome on a stand-in settings window, not in
+the full app (no wasm toolchain in that session): the smoke test runs on the pull request.
+Open: the sketcher's floor lamp, linear pendant and screw part don't print yet (engine steps).
+
 ## 2026-11-29: a preview site for Brunos-branch (Brunos-branch)
 
 `.github/workflows/preview.yml`: every push to `Brunos-branch` builds the web app (as `ci.yml`

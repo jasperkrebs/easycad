@@ -916,6 +916,58 @@ code {
   justify-self: start;
 }
 
+/* The Petal's editors (petal.js): the sketcher's silhouette, wing curve and wing path. */
+.petal-editor {
+  display: grid;
+  gap: 8px;
+}
+
+.petal-canvas {
+  display: block;
+  width: 100%;
+  background: var(--card2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.petal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.petal-buttons .btn {
+  padding: 4px 10px;
+  font-size: 13px;
+  min-height: 0;
+}
+
+.petal-fields {
+  display: grid;
+  gap: 6px;
+}
+
+.petal-field {
+  display: grid;
+  grid-template-columns: 1fr 90px auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.petal-field[hidden] {
+  display: none;
+}
+
+.petal-num {
+  width: 100%;
+  min-width: 0;
+}
+
 .curve-editor {
   background: var(--card2);
   border: 1px solid var(--border);
