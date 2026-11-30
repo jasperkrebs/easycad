@@ -81,6 +81,12 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-11-30: coat hanger: pockets only as deep as needed (recipe-developer)
+
+"How far in from the back" (mm, 0: all the way, as before): the pocket's far side sits that far
+in from the back wall, capped against the front wall (a warning past it), so a shallow slot is
+enough for the wall hook. Test: `pockets_go_in_only_as_far_as_set`.
+
 ## 2026-11-30: pedestal table: height curves, hollow arms (recipe-developer)
 
 The arms' height along their length follows a drawn curve (one per part, or the foot's for both),

@@ -376,3 +376,30 @@ fn every_bend_goes_slower_not_just_the_corners() {
             .all(|&i| (flow(i) - 188.5).abs() < 1e-9)
     );
 }
+
+#[test]
+fn pockets_go_in_only_as_far_as_set() {
+    let deepest = |e: &Evaluation| {
+        let p = path(e);
+        wall(p, 6.0)
+            .iter()
+            .filter(|&&i| {
+                let q = p.points[i];
+                q[2] > 28.0 && q[2] < 32.0 && (q[0].abs() - 165.85).abs() < 42.5 && q[1] > -13.0
+            })
+            .map(|&i| p.points[i][1])
+            .fold(f64::INFINITY, f64::min)
+    };
+    // 5 mm in from the back wall's line (y 16): a shallow slot, the front untouched.
+    let e = hanger(&[("pocket_in", n(5.0))]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    assert!((deepest(&e) - 11.0).abs() < 1e-6, "{}", deepest(&e));
+    // Further than the front wall: it stops against it (a line in from it), and says so.
+    let e = hanger(&[("pocket_in", n(100.0))]);
+    assert!((deepest(&e) + 10.0).abs() < 1e-6);
+    assert!(
+        e.diagnostics
+            .iter()
+            .any(|d| d.message.contains("as far as the front wall"))
+    );
+}
