@@ -455,10 +455,21 @@ export function createRenderer(canvas, hooks = {}) {
   }
 
   /** The light and the picture's look from the settings. */
+  /**
+   * Turned over (the setting): upside down about the axis towards the Front view (the recipe's
+   * y), so the front stays the front, as a piece printed upside down hangs (a coat hanger on its
+   * wall). Both turns together: about x (a lamp hung the other way), then this.
+   */
+  function turnOver() {
+    hung.rotation.y = settings.turn ? Math.PI : 0;
+    root.updateMatrixWorld(true);
+  }
+
   function applyLight() {
     const [r, g, b] = kelvinColor(settings.kelvin);
     const warm = new THREE.Color(r, g, b);
-    const on = settings.light;
+    // No bulb (a project without a socket): lit by the room round it, as with the light off.
+    const on = settings.light && Boolean(fixture);
     const intensity = (UNIT_INTENSITY * settings.lumens) / 806;
     bulbLight.color.copy(warm);
     bulbLight.intensity = intensity;
@@ -837,8 +848,19 @@ export function createRenderer(canvas, hooks = {}) {
       return;
     }
     stop();
+    const turned = before.turn !== settings.turn;
+    if (snap && turned) {
+      // The piece turned over: the room round it and the camera's framing follow.
+      turnOver();
+      buildRoom();
+    }
     const roomChanged = ['wall', 'floor', 'ceiling'].some((k) => JSON.stringify(before[k]) !== JSON.stringify(settings[k]));
-    if (snap && roomChanged) buildRoom();
+    if (snap && roomChanged && !turned) buildRoom();
+    if (snap && turned) {
+      // Where the camera was left framed the piece the other way up: framed again from the view.
+      fit(settings.camera.view);
+      saveCamera();
+    }
     if (before.camera.lens !== settings.camera.lens && snap) {
       // A new lens keeps what's framed: the camera moves to keep the same width in view.
       const old = Math.tan(THREE.MathUtils.degToRad(lensFov(before.camera.lens) / 2));
@@ -900,6 +922,7 @@ export function createRenderer(canvas, hooks = {}) {
       root.scale.setScalar(MM);
       hung = new THREE.Group();
       if (next.fixture?.flipped) hung.rotation.x = Math.PI;
+      turnOver();
       root.add(hung);
       scene.add(root);
       const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));

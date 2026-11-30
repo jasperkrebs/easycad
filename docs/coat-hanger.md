@@ -98,3 +98,9 @@ bed, the fan only on the bumps, the filleted bottom, a flat top, the material's 
 (the Print tab shows the weight).
 
 Tests: `crates/core/src/coat_hanger_tests.rs`.
+
+## Rendering
+
+The Render view shows it as it hangs: turned over (180°, the hooks still to the front), in front
+of a wall touching its back, lit by the room (it has no bulb). These are the project's own render
+defaults (`docs/rendering.md`, "A project's own defaults"); any can be changed in the Render tab.

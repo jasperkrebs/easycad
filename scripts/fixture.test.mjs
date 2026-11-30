@@ -418,3 +418,14 @@ test("the Render's batch pictures as one zip: files in a folder per batch, reada
   const listed = execFileSync('python3', ['-I', '-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print("|".join(f"{i.filename}:{i.file_size}" for i in z.infolist()))', file], { encoding: 'utf8' }).trim();
   assert.equal(listed, 'batch-2026-11-28-2205/bulb on.png:1000|batch-2026-11-28-2205/bulb on-denoised.png:10');
 });
+
+test("a project's own render defaults: the coat hanger turned over against its wall; the owner's changes kept over them", async () => {
+  const { renderFor } = await import('../web/js/fixture.js');
+  const coat = renderFor('Coat hanger', undefined);
+  assert.equal(coat.turn, true);
+  assert.equal(coat.light, false);
+  assert.deepEqual(coat.wall, { on: true, distance: 0, from: 'back' });
+  assert.equal(renderFor('Coat hanger', { turn: false }).turn, false, 'turned back by hand: kept');
+  assert.equal(renderFor('Lamp', undefined).turn, false, "others aren't turned");
+  assert.equal(renderFor('Lamp', { turn: 'yes' }).turn, false);
+});
