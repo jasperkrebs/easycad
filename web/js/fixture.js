@@ -380,11 +380,36 @@ export const RENDER_DEFAULTS = {
    * lamp's back, `from: 'back'`: 0 touches it), a floor or table under it (mm below its lowest point), a ceiling above it (mm above
    * the socket's top; the cable ends there). One colour for all.
    */
+  /**
+   * Turned over: upside down (180° about the axis towards the Front view, so the front stays
+   * the front), as a piece printed upside down is used (a coat hanger on its wall).
+   */
+  turn: false,
   wall: { on: false, distance: 300, from: 'axis' },
   floor: { on: false, distance: 500 },
   ceiling: { on: false, distance: 600 },
   surface: '#e9e5df',
 };
+
+/**
+ * A project's own render defaults, where they differ from everyone's: what its settings start
+ * from (the owner's changes are kept over them). The coat hanger is printed upside down and hangs
+ * on a wall: turned over, the wall at its back, no bulb (the room's light).
+ * @type {Record<string, Record<string, unknown>>}
+ */
+export const PROJECT_RENDER = {
+  'Coat hanger': { turn: true, light: false, wall: { on: true, distance: 0, from: 'back' }, camera: { view: 'front', lens: 50, position: null, target: null } },
+};
+
+/**
+ * A project's render settings from what's stored (anything): its own defaults under them.
+ * @param {string} project
+ * @param {any} stored
+ */
+export function renderFor(project, stored) {
+  const own = Object.hasOwn(PROJECT_RENDER, project) ? PROJECT_RENDER[project] : {};
+  return cleanRender({ ...own, ...(stored && typeof stored === 'object' ? stored : {}) });
+}
 
 /** Camera views (directions it looks from, y up, the front towards +z). */
 export const CAMERA_VIEWS = {
@@ -437,6 +462,7 @@ export function cleanRender(raw) {
       position: position && target ? position : null,
       target: position && target ? target : null,
     },
+    turn: typeof r.turn === 'boolean' ? r.turn : D.turn,
     // The wall can cut through the lamp: 0 through its axis, less in front of it.
     wall: { ...surface(r.wall, D.wall, -1000), from: obj(r.wall).from === 'back' ? 'back' : 'axis' },
     floor: surface(r.floor, D.floor),

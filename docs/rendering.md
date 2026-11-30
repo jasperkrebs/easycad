@@ -130,6 +130,10 @@ the camera is left is kept with the project (in its file too), so a render can b
 
 The **Room** group puts surfaces round the lamp, lit by it and in the picture (and the PNG):
 
+- **Turned over** (180°): the piece upside down, turned about the axis towards the Front view,
+  so its front stays the front: a piece printed upside down, as it's used. No new Prepare: the
+  room and the camera's framing follow it.
+
 - **Wall:** behind the lamp (on the far side from the Front view), its distance from the lamp's
   axis. 0 cuts straight through the lamp (a section: the half behind the wall is hidden, the
   wall shows how the light leaves the shade); less than 0 puts it in front of the axis. When the
@@ -193,6 +197,14 @@ finished picture.
   picture (a layer a pixel high) fine detail goes soft.
 - Where the browser has no WebGPU, the path tracer's own edge-aware smoothing is used instead
   (the status line says so): lighter, and it softens more.
+
+## A project's own defaults
+
+A project can start from render settings of its own (`PROJECT_RENDER` in `web/js/fixture.js`);
+what's changed in the Render tab is kept over them. The **coat hanger** (`docs/coat-hanger.md`)
+is printed upside down and hangs on a wall: it starts turned over, the wall on and touching its
+back (measured from the back, 0 mm), the light off. It has no socket, so it's lit by the room
+round it whatever "Light on" says (a project without a bulb never goes dark).
 
 ## The light
 

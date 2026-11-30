@@ -14,7 +14,7 @@ import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, load
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
 import { assemblyMotion, assemblySteps, capturePlan, fitPlan, markKey, markToggles, newPartName, renderPlan, sections, shadeDefaults, shapeSwitch } from './parts.js';
-import { CAMERA_VIEWS, cleanRender, fixtureOf, fixtureTakenOut, partsExtent } from './fixture.js';
+import { CAMERA_VIEWS, cleanRender, fixtureOf, fixtureTakenOut, partsExtent, renderFor } from './fixture.js';
 import { PLASTICS, cleanMaterial, materialValues } from './materials.js';
 import {
   addBatchSetup,
@@ -446,7 +446,7 @@ const PART_COLORS = ['#4f9dff', '#2bd9a0', '#ffb454', '#b58cff', '#3fd0d4', '#ff
 function customColors() {
   const all = loadJSON(CUSTOM_KEY, {});
   const mine = (all && typeof all === 'object' && all[projectName()]) || {};
-  return { parts: mine.parts || {}, light: mine.light ?? 0.5, shadow: mine.shadow ?? 0.5, hang: mine.hang === 'up' ? 'up' : 'down', render: cleanRender(mine.render) };
+  return { parts: mine.parts || {}, light: mine.light ?? 0.5, shadow: mine.shadow ?? 0.5, hang: mine.hang === 'up' ? 'up' : 'down', render: renderFor(projectName(), mine.render) };
 }
 
 /**
@@ -476,7 +476,7 @@ function restoreColors(colors) {
     }
   }
   const unit = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.5);
-  saveCustomColors({ parts: clean, light: unit(colors.light), shadow: unit(colors.shadow), hang: colors.hang === 'up' ? 'up' : 'down', render: cleanRender(colors.render) });
+  saveCustomColors({ parts: clean, light: unit(colors.light), shadow: unit(colors.shadow), hang: colors.hang === 'up' ? 'up' : 'down', render: renderFor(projectName(), colors.render) });
   customLayout = '';
   if (colors.custom) {
     const select = /** @type {HTMLSelectElement} */ ($('viewColor'));
@@ -1909,6 +1909,7 @@ function renderPanel() {
       renderRow('Frame the lamp', Object.assign(el('button', { type: 'button', text: 'Fit', title: 'Frame the lamp from the view' }), { onclick: async () => !batch.running && (await newRenderView()) && renderView.api?.fit() })),
     ]],
     ['Room', 'render:room', [
+      [renderParam('turn', 'Turned over (180°, the front still the front)', 'toggle'), r.turn],
       [renderParam('wall', 'Wall behind', 'toggle'), r.wall.on],
       [renderParam('wallFrom', 'Wall measured from', 'choice', { choices: WALL_FROM.map(([, label]) => label) }), WALL_FROM.find(([k]) => k === r.wall.from)?.[1]],
       [renderParam('wallD', 'Wall distance (0: through the axis, or touching the back)', 'number', { unit: 'mm', min: -500, max: 5000, step: 5 }), r.wall.distance],
@@ -2396,6 +2397,8 @@ function onRenderSetting(setting, value) {
     }
     case 'lens':
       return changeRender({ camera: { ...r.camera, lens: value } });
+    case 'turn':
+      return changeRender({ turn: value });
     case 'wall':
     case 'floor':
     case 'ceiling':

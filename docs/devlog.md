@@ -174,6 +174,15 @@ acceleration, the blend slowed above 1°) all work.
   `relaxed_points_are_easygcodes`.
 - Open: print it; then an approved print.
 
+## 2026-11-30: the coat hanger rendered as it hangs (claude/lampshade-light-render-wcvx6x)
+
+- Render tab → Room → **Turned over** (180°, the front still the front): a general setting, no
+  new Prepare. Projects can have render defaults of their own (`PROJECT_RENDER`, `renderFor`):
+  the coat hanger starts turned over, the wall touching its back, the light off.
+- A project without a socket (no bulb) is lit by the room round it even with "Light on".
+- Tests: `scripts/fixture.test.mjs` (the defaults), `scripts/render-test.cjs` (scene
+  `coat-hanger`).
+
 ## 2026-11-28: the batch's pictures don't depend on the browser's downloads (claude/lampshade-light-render-wcvx6x)
 
 - An agent's overnight batch saved only its first picture: Chrome lets a page download one file

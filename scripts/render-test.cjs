@@ -256,6 +256,8 @@ async function centreSpread(page, url) {
       { name: 'wall-through', template: 'lampshade', project: 'Lampshade', part: 'path', look: { color: '#f4f1ea', opacity: 1, material: { plastic: 'pla' } }, render: { light: true, room: 0.02, camera: { view: 'three-quarter', lens: 35, position: null, target: null }, wall: { on: true, distance: 0 } }, wallLit: true },
       // Just behind the lamp (20 mm from its back): the shade's light falls across the wall.
       { name: 'wall-behind', template: 'lampshade', project: 'Lampshade', part: 'path', look: { color: '#f4f1ea', opacity: 0.5, material: { plastic: 'petg-frosted' } }, render: { light: true, room: 0.02, camera: { view: 'three-quarter', lens: 35, position: null, target: null }, wall: { on: true, distance: 20, from: 'back' } }, wallLit: true },
+      // The coat hanger: its own defaults (turned over, the wall at its back, no bulb: the room's light).
+      { name: 'coat-hanger', template: 'coat-hanger', project: 'Coat hanger', part: 'path', look: { color: '#d8d2c4', opacity: 1, material: { plastic: 'pla-matte' } }, render: {}, room: true, ownDefaults: true },
       { name: 'pendant-matte-white', template: 'petal', project: 'Petal', part: 'path_out', look: { color: '#fbfaf7', opacity: 0.6, material: { plastic: 'pla-matte' } }, render: { light: true, ceiling: { on: true, distance: 300 }, wall: { on: true, distance: 350 } } },
     ];
     const only = process.env.RENDER_SCENES ? process.env.RENDER_SCENES.split(',') : null;
@@ -391,13 +393,23 @@ async function centreSpread(page, url) {
         console.log(`  the wall and lamp: ${lit.toFixed(1)} (0..255)`);
         if (!(lit > 25)) failures.push(`${sc.name}: the wall through the lamp is dark (${lit.toFixed(1)})`);
       }
+      if (sc.ownDefaults) {
+        // The project's own render defaults in force: turned over, the wall at its back.
+        const own = await page.evaluate(() => ({
+          turn: /** @type {HTMLInputElement} */ (document.getElementById('set-render-turn'))?.checked,
+          wall: /** @type {HTMLInputElement} */ (document.getElementById('set-render-wall'))?.checked,
+          from: /** @type {HTMLSelectElement} */ (document.getElementById('set-render-wallFrom'))?.value,
+        }));
+        console.log(`  own defaults: ${JSON.stringify(own)}`);
+        if (!own.turn || !own.wall || !/back/.test(own.from || '')) failures.push(`${sc.name}: its own render defaults: ${JSON.stringify(own)}`);
+      }
       if (sc.lampShows) {
         // The lamp in the middle of the picture: not one flat colour (a surface in front of it).
         const spread = await centreSpread(page, denoisedUrl);
         if (!(spread > 8)) failures.push(`${sc.name}: the middle of the picture is flat (${spread.toFixed(1)}): the lamp is hidden`);
       }
       // Without a room, the background is transparent round an opaque lamp.
-      if (!sc.render.wall && !sc.render.floor && !sc.render.ceiling) {
+      if (!sc.room && !sc.render.wall && !sc.render.floor && !sc.render.ceiling) {
         const [lo, hi] = await alphaRange(page, `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`);
         if (!(lo === 0 && hi === 255)) failures.push(`${sc.name}: PNG alpha ${lo}..${hi}, expected a transparent background round the lamp`);
       }
