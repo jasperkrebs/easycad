@@ -60,10 +60,13 @@ each arm move apart, each to its own side:
   and the screws always go through the wall (opening the chamfer's corners along the face put
   the side faces' screws, half way up, in the opening).
 
-The foot is a surface (25 sections up its height) sliced along its wall,
-`contour(…, across: true, flat_top: true)`: closer layers where the wall leans (`Closer layers
-on overhangs` 86 %, `Steep curve` 0.85, `Steep curve pivot` 73°, the other templates' defaults),
-every line the same number of layers, ending on the non-planar top.
+Each layer sits at the same share of the way up on every line of the wall, so the layers run
+smoothly along the arms. They come closer at the heights where the tube leans most (its widest
+part, fully open, on the lowest arm): layer × (1 − pace × (lean / pivot)^steep × (1 − cos lean)),
+the other templates' rule and defaults (`Closer layers on overhangs` 86 %, `Steep curve` 0.85,
+`Steep curve pivot` 73°). The first version sliced the foot with `contour(…, across: true)`, which
+paces every line on its own; where the tube closed, neighbouring lines got different spacings and
+the layers zigzagged (the owner's screenshots, 30 Nov).
 
 ## The top mount's arms
 

@@ -184,20 +184,26 @@ m_layers = tween(mount_loop, mount_loop |> move(z: m_height), range(0, 1, count:
 # as far as the tube curve says at that height (touching on the bed and at the top), fully along
 # the arm until `tube_end`, then closing smoothly into the tip ring. It opens from where the
 # chamfer leaves the leg: the leg's faces stay covered, so the screws always go through the wall.
-# Sliced along the wall with closer layers where it leans
-# (overhangs), every line of the wall the same number of layers.
 open_max = max(0, tube_width / 2 - line)
 f_run    = max(1, foot_arm - f_ring)
 closing  = 1 - smoothstep(clamp((clamp((max(abs(x) - la, abs(y) - lb)) / f_run, 0, 1) - tube_end) / max(0.001, 1 - tube_end), 0, 1))
 arm_fb   = greater(abs(y), lb + 0.01) * less(abs(x), la - 0.01)
 arm_lr   = greater(abs(x), la + 0.01) * less(abs(y), lb - 0.01)
-f_t      = range(0, 1, count: 25)
-f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, smooth: true, level: false)
-f_secs   = foot_loop |> move(x: f_open * sign(x) * arm_fb * closing, y: f_open * sign(y) * arm_lr * closing, z: f_t * f_height)
-f_wall   = loft(f_secs)
-f_n      = max(1, round(foot_h / layer))
-f_flat   = tween(foot_loop, foot_loop |> move(z: f_height), range(0, 1, count: f_n + 1))
-f_layers = pick(tube, contour(f_wall, layer, pace: pace, steep: steep, pivot: pivot, across: true, flat_top: true), f_flat)
+# Where each layer sits: the same share of the way up on every line of the wall (so the layers
+# run smoothly along the arms, never stepping between neighbouring lines), closer where the tube
+# leans most at that height: its widest part, where it's fully open, on the lowest arm (the
+# other templates' pace: layer × (1 − pace × (lean / pivot)^steep × (1 − cos lean))).
+tg       = range(0, 1, count: 401)
+tp       = graph(sample(x, tube_curve), sample(y, tube_curve), tg, smooth: true, level: false)
+lean_t   = atan(open_max * abs(shift(tp, 1) - tp) * 400 * less(tg, 0.999) / max(1, min(foot_h, foot_tip_h)))
+step_t   = max(0.05, 1 - pace * (min(lean_t, 89) / pivot) ^ steep * (1 - cos(lean_t)))
+f_hc     = max(foot_h, foot_tip_h)
+cells    = f_hc / layer / 400 / item(step_t, series(0, 1, 400))
+f_count  = flatten([[0], accumulate(cells)])
+f_n      = max(1, round(pick(tube, item(f_count, -1), foot_h / layer)))
+f_t      = pick(tube, graph(f_count, tg, series(0, 1, f_n + 1) * item(f_count, -1) / f_n), series(0, 1, f_n + 1) / f_n)
+f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, smooth: true, level: false) * pick(tube, 1, 0)
+f_layers = foot_loop |> move(x: f_open * sign(x) * arm_fb * closing, y: f_open * sign(y) * arm_lr * closing, z: f_t * f_height)
 
 # ---- Screw holes through the walls into the leg: on the faces with four, the corners of the
 # face set in by `screw_in`; on the others two, half way up, as far in from the sides.
