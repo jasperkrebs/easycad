@@ -124,7 +124,11 @@ fn a_table_as_it_ships() {
 #[test]
 fn the_top_mounts_tips_make_a_square() {
     // Also under a leg that isn't square: the arms lean off 45°.
-    let e = table(&[("leg_width", n(160.0)), ("leg_depth", n(60.0))]);
+    let e = table(&[
+        ("leg_width", n(160.0)),
+        ("leg_depth", n(60.0)),
+        ("tube", Literal::Bool(false)),
+    ]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
     let mount = print(&e, "mount");
     let (la, lb) = (83.5, 33.5);
@@ -142,7 +146,11 @@ fn the_top_mounts_tips_make_a_square() {
 
 #[test]
 fn screws_go_through_clean_gaps() {
-    let e = table(&[]);
+    // Four on the front and back, the arms flat (the tube opens the faces: its own test).
+    let e = table(&[
+        ("four_on", Literal::Text("front and back".into())),
+        ("tube", Literal::Bool(false)),
+    ]);
     let foot = print(&e, "foot");
     let (la, lb, r) = (58.5, 51.0, 2.5);
     // Front and back: the face's corners, 20 mm in (x ±38.5, z 20 and 130); left and right:
@@ -195,7 +203,10 @@ fn screws_go_through_clean_gaps() {
         }
     }
     // Without screws, the line never leaves the plastic.
-    let e = table(&[("screws", Literal::Bool(false))]);
+    let e = table(&[
+        ("screws", Literal::Bool(false)),
+        ("tube", Literal::Bool(false)),
+    ]);
     let foot = print(&e, "foot");
     assert!((1..foot.points.len()).all(|i| !foot.travel[i]));
 }
@@ -315,7 +326,7 @@ fn the_foots_arms_open_into_a_tube() {
 fn overhangs_get_closer_layers() {
     // A wide tube leans far: the foot takes more layers than the 50 its leg needs at 3 mm, and
     // the lines that lean most get the thinnest layers.
-    let wide = table(&[("tube_width", n(150.0))]);
+    let wide = table(&[("tube_width", n(150.0)), ("screws", Literal::Bool(false))]);
     assert!(wide.diagnostics.is_empty(), "{:?}", wide.diagnostics);
     let foot = print(&wide, "foot");
     let plain = table(&[("tube", Literal::Bool(false))]);
@@ -409,4 +420,54 @@ fn the_layers_run_smoothly_along_the_arms() {
         }
         assert!(worst < 0.01, "{end} %: {worst}");
     }
+}
+
+#[test]
+fn the_line_leaves_the_leg_straight_into_the_tube() {
+    // No chamfer (as it ships): along the front face the line stops where the tube starts at
+    // that height (half way up, 27 mm from the arm's axis: half a line plus 24 open), then
+    // turns straight out; on the bed, where the tube is shut, half a line.
+    let e = table(&[]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let foot = print(&e, "foot");
+    let nearest_on_face = |lo: f64, hi: f64| {
+        foot.points
+            .iter()
+            .filter(|q| (q[1] + 51.0).abs() < 0.05 && q[2] >= lo && q[2] < hi && q[0].abs() < 58.0)
+            .map(|q| q[0].abs())
+            .fold(f64::INFINITY, f64::min)
+    };
+    assert!(
+        (nearest_on_face(74.0, 76.0) - 27.0).abs() < 0.3,
+        "{}",
+        nearest_on_face(74.0, 76.0)
+    );
+    assert!(nearest_on_face(0.5, 3.0) < 4.5);
+    // A 15 mm chamfer runs along the edge where the face meets the tube, the same size all the
+    // way up: on the bed it starts 15 mm out (plus half a line), half way up 15 mm past the
+    // tube (3 + 24 + 15).
+    let e = table(&[("foot_chamfer", n(15.0))]);
+    let foot = print(&e, "foot");
+    let nearest_on_face = |lo: f64, hi: f64| {
+        foot.points
+            .iter()
+            .filter(|q| (q[1] + 51.0).abs() < 0.05 && q[2] >= lo && q[2] < hi && q[0].abs() < 58.0)
+            .map(|q| q[0].abs())
+            .fold(f64::INFINITY, f64::min)
+    };
+    // (Already a little open 3 mm up.)
+    let bed = nearest_on_face(0.5, 3.0);
+    assert!((18.0 - 0.3..18.0 + 1.5).contains(&bed), "{bed}");
+    assert!(
+        (nearest_on_face(74.0, 76.0) - 42.0).abs() < 0.3,
+        "{}",
+        nearest_on_face(74.0, 76.0)
+    );
+    // The screws: a tube that opens over one says so.
+    let e = table(&[("four_on", Literal::Text("front and back".into()))]);
+    assert!(
+        e.diagnostics
+            .iter()
+            .any(|d| d.message.contains("over a screw hole"))
+    );
 }

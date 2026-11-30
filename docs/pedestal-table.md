@@ -56,9 +56,12 @@ each arm move apart, each to its own side:
   and at the top).
 - **Along the arm:** fully open up to `Full tube along the arm until` (50 %), then closing
   smoothly (an S-curve) into the tip ring.
-- **At the leg:** it opens from where the chamfer leaves the leg, so the leg's faces stay covered
-  and the screws always go through the wall (opening the chamfer's corners along the face put
-  the side faces' screws, half way up, in the opening).
+- **At the leg:** the line runs along the leg's face out to the tube, then turns straight out
+  along it, as if the face and the tube were joined: their edge curves up the height with the
+  tube. A chamfer (0 as it ships: square) runs along that edge, the same size all the way up,
+  from that far before it on the face to as far out along the tube. Where the tube (and its
+  chamfer) opens a face over a screw hole, a warning says so; as it ships the faces with two
+  screws (half way up, where the tube is widest) are the front and back, further from the arm.
 
 Each layer sits at the same share of the way up on every line of the wall, so the layers run
 smoothly along the arms. They come closer at the heights where the tube leans most (its widest

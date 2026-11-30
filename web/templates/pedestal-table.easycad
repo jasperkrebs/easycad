@@ -22,7 +22,7 @@ param foot_h      = 150 mm in 10..600   "Height at the leg"
 param foot_tip_h  = 112 mm in 5..600    "Height at the arms' tips"
 param foot_arm    = 280 mm in 20..800   "Arm length (leg's side to the tip's middle)"
 param foot_insert = 10 mm  in 1..60     "Tip hole (heat-set insert)"
-param foot_chamfer = 15 mm in 0..100    "Chamfer where the arms leave the leg (0: square)"
+param foot_chamfer = 0 mm in 0..100     "Chamfer where the arms leave the leg (0: square)"
 param foot_curve  = [[0, 0], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
 
 group "Foot: hollow arms"
@@ -47,7 +47,7 @@ group "Screws into the leg"
 param screws    = true                  "Screw holes"
 param screw_d   = 5 mm  in 1..20        "Hole diameter"  when screws
 param screw_in  = 20 mm in 3..200       "In from the face's edges"  when screws
-param four_on   = "front and back" of ["front and back", "left and right"] "Four holes on"  when screws
+param four_on   = "left and right" of ["front and back", "left and right"] "Four holes on"  when screws
 
 group "Print"
 param layer = 3 mm   in 0.5..8          "Layer height at the leg (snaps to the height)"
@@ -182,8 +182,8 @@ m_layers = tween(mount_loop, mount_loop |> move(z: m_height), range(0, 1, count:
 
 # The foot's arms open into a tube: the two lines of each arm move apart, each to its own side,
 # as far as the tube curve says at that height (touching on the bed and at the top), fully along
-# the arm until `tube_end`, then closing smoothly into the tip ring. It opens from where the
-# chamfer leaves the leg: the leg's faces stay covered, so the screws always go through the wall.
+# the arm until `tube_end`, then closing smoothly into the tip ring. It opens right at the leg:
+# the line along the leg's face stops where the tube starts (a warning when that reaches a screw).
 open_max = max(0, tube_width / 2 - line)
 f_run    = max(1, foot_arm - f_ring)
 closing  = 1 - smoothstep(clamp((clamp((max(abs(x) - la, abs(y) - lb)) / f_run, 0, 1) - tube_end) / max(0.001, 1 - tube_end), 0, 1))
@@ -203,7 +203,13 @@ f_count  = flatten([[0], accumulate(cells)])
 f_n      = max(1, round(pick(tube, item(f_count, -1), foot_h / layer)))
 f_t      = pick(tube, graph(f_count, tg, series(0, 1, f_n + 1) * item(f_count, -1) / f_n), series(0, 1, f_n + 1) / f_n)
 f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, smooth: true, level: false) * pick(tube, 1, 0)
-f_layers = foot_loop |> move(x: f_open * sign(x) * arm_fb * closing, y: f_open * sign(y) * arm_lr * closing, z: f_t * f_height)
+# Where the arm leaves the leg the line runs along the face out to the tube, then turns out
+# along it: the leg's face and the tube joined, their edge curving up the height with the tube.
+# A chamfer runs along that edge, the same size all the way up: from `foot_chamfer` before it on
+# the face to as far out along the tube.
+face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - 0.01)
+face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - 0.01)
+f_layers = foot_loop |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb), y: sign(y) * f_open * (arm_lr * closing + face_lr), z: f_t * f_height)
 
 # ---- Screw holes through the walls into the leg: on the faces with four, the corners of the
 # face set in by `screw_in`; on the others two, half way up, as far in from the sides.
@@ -223,6 +229,17 @@ tip_ok   = require(1, greater(foot_tip_h, layer) * greater(mount_tip_h, layer), 
 leg_ok   = require(1, greater(height - top_thick, foot_h + mount_h), "The foot and the top mount don't fit on the leg: lower them or raise the table", warn: true)
 edge_ok  = require(1, less(m_T + table_hole, min(top_width, top_length) / 2), "The tabletop's holes are off its edge: shorten the top mount's arms or widen the tabletop", warn: true)
 scr_ok   = require(1, pick(screws, less(sr, screw_in) * less(screw_in + sr, min(min(la, lb) - h - line, min(foot_h, mount_h) / 2)), 1), "The screw holes don't fit on the faces: move them in less or make them smaller", warn: true)
+# The tube (and its chamfer) opens the leg's faces as wide as it is at that height: keep it clear
+# of the screws (the faces with four at the screws' heights near the bottom and top, the others
+# half way up).
+tube_lo  = graph(sample(x, tube_curve), sample(y, tube_curve), screw_in / foot_h, smooth: true, level: false)
+tube_hi  = graph(sample(x, tube_curve), sample(y, tube_curve), 1 - screw_in / foot_h, smooth: true, level: false)
+tube_mid = graph(sample(x, tube_curve), sample(y, tube_curve), 0.5, smooth: true, level: false)
+open_4   = open_max * max(tube_lo, tube_hi) * pick(tube, 1, 0)
+open_2   = open_max * tube_mid * pick(tube, 1, 0)
+gap_fb   = line + pick(four_x, open_4, open_2) + foot_chamfer
+gap_lr   = line + pick(four_x, open_2, open_4) + foot_chamfer
+tube_ok  = require(1, pick(screws, less(gap_fb, fb_in - sr) * less(gap_lr, lr_in - sr), 1), "The foot's tube opens the leg's face over a screw hole: make the tube narrower, move the screws further out (less far in) or switch the faces with four", warn: true)
 
 # ---- The two prints, each on the bed's centre, flat on the bed.
 foot  = spiralize(f_layers, width: line, flow: flow) |> skip(foot_holes) |> place(z: 0)

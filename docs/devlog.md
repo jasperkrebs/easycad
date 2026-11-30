@@ -101,6 +101,12 @@ Then the owner saw kinks where the tube closes: `contour(across)` paced each lin
 so neighbouring lines' layers stepped apart. Now every layer is the same share of the way up
 every line, paced by height from the tube's steepest lean (the same rule), the slope along an arm
 even from move to move (test: `the_layers_run_smoothly_along_the_arms`).
+Then the owner asked for the line to leave the leg straight into the tube (no detour to the
+arm's middle and out), the chamfer 0 by default and, when set, running along the curved edge
+where face and tube meet (the same size all the way up). The face opens with the tube again, so
+a warning catches a screw hole in the opening, and the faces with four screws are now left and
+right (the two half way up, where the tube is widest, sit further from the arm on the front
+and back). Test: `the_line_leaves_the_leg_straight_into_the_tube`.
 Open: the tube's defaults (60 mm, half way) are guesses until a print.
 
 ## 2026-11-29: coat hanger: hooks closed onto the wall, slower corners (recipe-developer)
