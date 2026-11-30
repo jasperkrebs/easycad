@@ -107,6 +107,8 @@ where face and tube meet (the same size all the way up). The face opens with the
 a warning catches a screw hole in the opening, and the faces with four screws are now left and
 right (the two half way up, where the tube is widest, sit further from the arm on the front
 and back). Test: `the_line_leaves_the_leg_straight_into_the_tube`.
+A fillet where the lines meet the tip ring (each part; redrawn every layer for that layer's ring,
+so it stays smooth as the hole closes; test: `the_lines_can_meet_the_tip_ring_with_a_fillet`).
 A fillet as well as a chamfer where the arms leave the leg (`Corner shape`, each part; test:
 `the_arms_corner_can_be_a_fillet`). And tip holes only as deep as drilled: from the flat side up to a set depth (each part its own,
 30 mm), then closing smoothly to a solid round end at the top, or all the way through (test:

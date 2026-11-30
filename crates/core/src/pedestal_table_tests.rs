@@ -558,3 +558,55 @@ fn the_arms_corner_can_be_a_fillet() {
     assert!((chamfer - 10.0 / 2f64.sqrt()).abs() < 0.3, "{chamfer}");
     assert!((fillet - 2.5 * 2f64.sqrt()).abs() < 0.3, "{fillet}");
 }
+
+/// The sharpest turn (degrees, in plan) between neighbouring moves within 26 mm of `c`, at
+/// heights `lo` to `hi`.
+fn sharpest_turn(p: &Toolpath, c: [f64; 2], lo: f64, hi: f64) -> f64 {
+    let q = &p.points;
+    let mut worst: f64 = 0.0;
+    for i in 1..q.len() - 1 {
+        let (a, b, d) = (q[i - 1], q[i], q[i + 1]);
+        if (b[0] - c[0]).hypot(b[1] - c[1]) > 26.0 || b[2] < lo || b[2] > hi {
+            continue;
+        }
+        let (v1, v2) = ([b[0] - a[0], b[1] - a[1]], [d[0] - b[0], d[1] - b[1]]);
+        let (n1, n2) = (v1[0].hypot(v1[1]), v2[0].hypot(v2[1]));
+        if n1 < 0.05 || n2 < 0.05 {
+            continue;
+        }
+        let cos = ((v1[0] * v2[0] + v1[1] * v2[1]) / n1 / n2).clamp(-1.0, 1.0);
+        worst = worst.max(cos.acos().to_degrees());
+    }
+    worst
+}
+
+#[test]
+fn the_lines_can_meet_the_tip_ring_with_a_fillet() {
+    let t = (58.5 + 51.0) / 2.0 + 250.0 / 2f64.sqrt();
+    let (f_tip, m_tip) = ([0.0, -(51.0 + 280.0)], [t, -t]);
+    // Sharp (as it ships): the lines meet the ring at a corner (about 62°).
+    let e = table(&[]);
+    assert!(sharpest_turn(print(&e, "foot"), f_tip, 5.0, 25.0) > 55.0);
+    // A 4 mm fillet: smooth all the way up, also where the hole closes into a round end (the
+    // fillet's 12 pieces turn at most about 13° each).
+    let e = table(&[("foot_tip_fillet", n(4.0)), ("mount_tip_fillet", n(4.0))]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let (foot, mount) = (print(&e, "foot"), print(&e, "mount"));
+    for (lo, hi) in [(5.0, 25.0), (40.0, 60.0), (80.0, 110.0)] {
+        let turn = sharpest_turn(foot, f_tip, lo, hi);
+        assert!(turn < 15.0, "foot {lo}–{hi}: {turn}");
+    }
+    for (lo, hi) in [(5.0, 25.0), (35.0, 45.0), (50.0, 60.0)] {
+        let turn = sharpest_turn(mount, m_tip, lo, hi);
+        assert!(turn < 15.0, "mount {lo}–{hi}: {turn}");
+    }
+    // The hole keeps its size: the ring's far side 8 mm out past its middle below the depth.
+    let far = printed(foot)
+        .iter()
+        .map(|m| foot.points[m.0])
+        .filter(|q| q[2] > 3.0 && q[2] < 29.0 && q[0].abs() < 12.0)
+        .map(|q| -q[1] - 331.0)
+        .fold(f64::MIN, f64::max);
+    // (Within the ring's chord tolerance, 0.05 mm: its points needn't land on the far tip.)
+    assert!((far - 8.0).abs() < 0.06, "{far}");
+}

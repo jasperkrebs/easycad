@@ -49,6 +49,12 @@ the way through` keeps it open to the top (to drill the tabletop from below too)
 Each layer's ring is redrawn round the same middle at its own size, its ends always half a line
 either side of the arm's axis, where the lines out and back meet it.
 
+`Fillet where the lines meet the tip ring` (0 as it ships: a sharp corner, about 62°) rounds that
+corner: its corner point K sits on the line where the tangent from it to the ring is the fillet's
+size long, and the fillet runs from that far before K on the line to where the tangent touches the
+ring (a quadratic Bézier through K, 12 pieces, tangent to both). Redrawn each layer for that
+layer's ring; as the hole closes into a round end the corner flattens and so does the fillet.
+
 ## Height curves
 
 The top along each arm follows a curve drawn in the settings (a list setting shown as a graph):
