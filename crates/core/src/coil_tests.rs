@@ -1,13 +1,12 @@
 //! The Coil template (web/templates/coil.easycad): the coil lamp printed as one vase spiral with a
-//! band of weakly bonded layers ([coil.md](../../../docs/coil.md)), and the adhesion test print
-//! (web/templates/coil-adhesion-test.easycad) that finds the settings for that band.
+//! band of weakly bonded layers ([coil.md](../../../docs/coil.md)), and the adhesion tests it prints
+//! instead (`piece`) to find the settings for that band.
 
 use crate::eval::{Evaluation, Quality, evaluate};
 use crate::toolpath::Toolpath;
 use easycad_lang::{Literal, set_values};
 
 const COIL: &str = include_str!("../../../web/templates/coil.easycad");
-const TEST: &str = include_str!("../../../web/templates/coil-adhesion-test.easycad");
 
 fn run(src: &str, values: &[(&str, Literal)]) -> Evaluation {
     let v: Vec<(String, Literal)> = values
@@ -117,10 +116,17 @@ fn a_wider_side_leans_the_turns_toward_it() {
 
 #[test]
 fn the_adhesion_ladder_steps_lift_and_extrusion_band_by_band() {
-    let e = run(TEST, &[]);
+    let e = run(COIL, &[("piece", Literal::Text("ladder test".into()))]);
     assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
     let p = path(&e);
-    let flat = run(TEST, &[("lift_first", n(0.0)), ("lift_step", n(0.0))]);
+    let flat = run(
+        COIL,
+        &[
+            ("piece", Literal::Text("ladder test".into())),
+            ("lift_first", n(0.0)),
+            ("lift_step", n(0.0)),
+        ],
+    );
     let q = path(&flat);
     assert_eq!(p.points.len(), q.points.len());
     // The defaults: a 20 mm fused base, then 6 test bands of 15 mm with 10 mm fused between,
@@ -155,11 +161,41 @@ fn the_adhesion_ladder_steps_lift_and_extrusion_band_by_band() {
 
 #[test]
 fn every_adhesion_test_prints() {
-    for mode in ["ladder", "switch", "tall"] {
-        let e = run(TEST, &[("test", Literal::Text(mode.into()))]);
+    for mode in ["ladder test", "switch test", "tall test"] {
+        let e = run(COIL, &[("piece", Literal::Text(mode.into()))]);
         assert!(e.errors().next().is_none(), "{mode}: {:?}", e.diagnostics);
-        assert!(!path(&e).points.is_empty(), "{mode} prints nothing");
+        let p = path(&e);
+        assert!(!p.points.is_empty(), "{mode} prints nothing");
+        // A straight cylinder as wide as the lamp's stem (27.8 mm to the bead's middle).
+        let r = printing(p)
+            .into_iter()
+            .map(|i| p.points[i][0].hypot(p.points[i][1]))
+            .fold((f64::MAX, f64::MIN), |(lo, hi), r| (lo.min(r), hi.max(r)));
+        assert!(
+            (r.0 - 27.8).abs() < 0.3 && (r.1 - 27.8).abs() < 0.3,
+            "{mode}: radius {r:?}"
+        );
     }
+}
+
+#[test]
+fn the_switch_test_uses_the_lamps_band_settings() {
+    let e = run(
+        COIL,
+        &[
+            ("piece", Literal::Text("switch test".into())),
+            ("release_lift", n(0.5)),
+        ],
+    );
+    let p = path(&e);
+    // In the switching section (20..80 mm), the +Y half of each turn rides 0.5 mm higher than the
+    // -Y half next to it.
+    let highest_rise = printing(p)
+        .windows(2)
+        .filter(|w| p.points[w[0]][2] > 30.0 && p.points[w[0]][2] < 70.0)
+        .map(|w| p.points[w[1]][2] - p.points[w[0]][2])
+        .fold(0.0, f64::max);
+    assert!((highest_rise - 0.5).abs() < 0.05, "rises {highest_rise} mm");
 }
 
 #[test]

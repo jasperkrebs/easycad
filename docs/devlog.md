@@ -9,6 +9,20 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-30: the Coil project is the sketcher, the adhesion tests are part of it (coil-editors)
+
+The Coil's settings window now draws and simulates like the Coil Sketcher ([coil.md](coil.md),
+"Editors"): the two sides of the bend on one canvas with handles (linked or separate, stem Ø,
+handle in mm), the released band dragged over it, and under **Mount** the coil settling once
+released (standing and tipping, or hanging from cords or rigid fittings) with its readouts. The
+physics moved out of the sketcher into `web/js/coil-physics.js`, shared by both, and reads the
+shape through the engine's smooth curve. New physics settings in the template (preview only, never
+the G-code); the sketcher's **Save for EasyCAD** fills them. The separate Coil adhesion test
+template is gone: `piece` prints the lamp or the ladder, switch or tall test, on a cylinder as wide
+as the lamp's stem (switch and tall with the lamp's own band settings). Tests: `coil_tests.rs`
+(the tests through `piece`), `scripts/coil.test.mjs` (in CI). Open: a soft pendant takes a while to
+settle in the page.
+
 ## 2026-11-30: the coil lamp: sketcher, template and adhesion test (coil-lamp)
 
 The owner's coil lamps ([coil.md](coil.md)): a vase printed as one spiral with a band of weakly
