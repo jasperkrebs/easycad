@@ -1940,6 +1940,22 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::adjust),
     },
     Node {
+        name: "lift",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            opt(
+                "z",
+                NUM,
+                0.0,
+                "mm up (0 to 10); a field is read at each point",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Every point raised by `z` (a field is read at each point, where it was), each move's extrusion left as it was: the same bead laid from higher up, squeezed less onto the layer below, so it bonds more weakly. A band of weak adhesion: `lift(path, z: 0.6 * greater(z, 200) * less(z, 400))` (the coil lamp's released layers).",
+        run: Run::Op(printing::lift),
+    },
+    Node {
         name: "accelerate",
         group: "Toolpaths",
         inputs: &[

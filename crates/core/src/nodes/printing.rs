@@ -124,6 +124,14 @@ pub(super) fn adjust(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     Ok(Value::Toolpath(Rc::new(out)))
 }
 
+pub(super) fn lift(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    ctx.spend(path.points.len())?;
+    let z = a.field(1)?;
+    let out = toolpath_ops::lift(path, &z)?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
 pub(super) fn tilt(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
     ctx.spend(path.points.len().saturating_mul(4))?;

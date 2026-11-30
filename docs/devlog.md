@@ -9,6 +9,19 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-30: `lift`, a Z gap by zone (coil-lift-step)
+
+A new general toolpath step, `lift(path, z)`: every point raised by `z` mm (0 to 10; a field is
+read at each point where it was), each move's extrusion left as it was. The same bead laid from
+higher up is squeezed less onto the layer below and bonds more weakly: the coil lamp's released
+layers (`docs/coil.md`, in its own pull request) print through a band of it. `move` with
+fields stays blocked on toolpaths (layers stay level); `lift` is the one way to raise part of a
+turn. Tests: points and extrusion (`lift_raises_points_and_keeps_extrusion`) and the G-code
+(`a_lifted_band_prints_higher_with_the_same_extrusion_per_mm`: every Z 0.4 higher, every E the
+same). No wasm toolchain in this session: the web build and the approved prints run on the pull
+request. Open: a lead for pellet lag (switch a zone a little early along the path) is still done
+by hand in the field.
+
 ## 2026-11-29: the Thread pendant is the Petal, drawn with the sketcher's editors (Brunos-branch)
 
 Renamed everywhere: `web/templates/petal.easycad` (`project "Petal"`, exports `petal.step`), the
