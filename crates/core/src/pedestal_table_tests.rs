@@ -111,7 +111,7 @@ fn a_table_as_it_ships() {
     assert!(
         printed(flat)
             .iter()
-            .filter(|m| tip(m.1) && m.1[2] > 10.0 && m.1[2] < 100.0)
+            .filter(|m| m.1[1] < -(lb + 274.0) && m.1[2] > 10.0 && m.1[2] < 100.0)
             .all(|m| (flat.bead_of(m.0).1 - 3.0 * 112.0 / 150.0).abs() < 1e-6)
     );
     // The top mount: shown turned over under the tabletop, printed flat on the bed.
@@ -124,7 +124,11 @@ fn a_table_as_it_ships() {
 #[test]
 fn the_top_mounts_tips_make_a_square() {
     // Also under a leg that isn't square: the arms lean off 45°.
-    let e = table(&[("leg_width", n(160.0)), ("leg_depth", n(60.0))]);
+    let e = table(&[
+        ("leg_width", n(160.0)),
+        ("leg_depth", n(60.0)),
+        ("tube", Literal::Bool(false)),
+    ]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
     let mount = print(&e, "mount");
     let (la, lb) = (83.5, 33.5);
@@ -142,7 +146,11 @@ fn the_top_mounts_tips_make_a_square() {
 
 #[test]
 fn screws_go_through_clean_gaps() {
-    let e = table(&[]);
+    // Four on the front and back, the arms flat (the tube opens the faces: its own test).
+    let e = table(&[
+        ("four_on", Literal::Text("front and back".into())),
+        ("tube", Literal::Bool(false)),
+    ]);
     let foot = print(&e, "foot");
     let (la, lb, r) = (58.5, 51.0, 2.5);
     // Front and back: the face's corners, 20 mm in (x ±38.5, z 20 and 130); left and right:
@@ -195,7 +203,10 @@ fn screws_go_through_clean_gaps() {
         }
     }
     // Without screws, the line never leaves the plastic.
-    let e = table(&[("screws", Literal::Bool(false))]);
+    let e = table(&[
+        ("screws", Literal::Bool(false)),
+        ("tube", Literal::Bool(false)),
+    ]);
     let foot = print(&e, "foot");
     assert!((1..foot.points.len()).all(|i| !foot.travel[i]));
 }
@@ -315,7 +326,7 @@ fn the_foots_arms_open_into_a_tube() {
 fn overhangs_get_closer_layers() {
     // A wide tube leans far: the foot takes more layers than the 50 its leg needs at 3 mm, and
     // the lines that lean most get the thinnest layers.
-    let wide = table(&[("tube_width", n(150.0))]);
+    let wide = table(&[("tube_width", n(150.0)), ("screws", Literal::Bool(false))]);
     assert!(wide.diagnostics.is_empty(), "{:?}", wide.diagnostics);
     let foot = print(&wide, "foot");
     let plain = table(&[("tube", Literal::Bool(false))]);
@@ -409,4 +420,99 @@ fn the_layers_run_smoothly_along_the_arms() {
         }
         assert!(worst < 0.01, "{end} %: {worst}");
     }
+}
+
+#[test]
+fn the_line_leaves_the_leg_straight_into_the_tube() {
+    // No chamfer (as it ships): along the front face the line stops where the tube starts at
+    // that height (half way up, 27 mm from the arm's axis: half a line plus 24 open), then
+    // turns straight out; on the bed, where the tube is shut, half a line.
+    let e = table(&[]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let foot = print(&e, "foot");
+    let nearest_on_face = |lo: f64, hi: f64| {
+        foot.points
+            .iter()
+            .filter(|q| (q[1] + 51.0).abs() < 0.05 && q[2] >= lo && q[2] < hi && q[0].abs() < 58.0)
+            .map(|q| q[0].abs())
+            .fold(f64::INFINITY, f64::min)
+    };
+    assert!(
+        (nearest_on_face(74.0, 76.0) - 27.0).abs() < 0.3,
+        "{}",
+        nearest_on_face(74.0, 76.0)
+    );
+    assert!(nearest_on_face(0.5, 3.0) < 4.5);
+    // A 15 mm chamfer runs along the edge where the face meets the tube, the same size all the
+    // way up: on the bed it starts 15 mm out (plus half a line), half way up 15 mm past the
+    // tube (3 + 24 + 15).
+    let e = table(&[("foot_chamfer", n(15.0))]);
+    let foot = print(&e, "foot");
+    let nearest_on_face = |lo: f64, hi: f64| {
+        foot.points
+            .iter()
+            .filter(|q| (q[1] + 51.0).abs() < 0.05 && q[2] >= lo && q[2] < hi && q[0].abs() < 58.0)
+            .map(|q| q[0].abs())
+            .fold(f64::INFINITY, f64::min)
+    };
+    // (Already a little open 3 mm up.)
+    let bed = nearest_on_face(0.5, 3.0);
+    assert!((18.0 - 0.3..18.0 + 1.5).contains(&bed), "{bed}");
+    assert!(
+        (nearest_on_face(74.0, 76.0) - 42.0).abs() < 0.3,
+        "{}",
+        nearest_on_face(74.0, 76.0)
+    );
+    // The screws: a tube that opens over one says so.
+    let e = table(&[("four_on", Literal::Text("front and back".into()))]);
+    assert!(
+        e.diagnostics
+            .iter()
+            .any(|d| d.message.contains("over a screw hole"))
+    );
+}
+
+/// How far a tip ring's line reaches from its middle `c`, at heights `lo` to `hi`.
+fn ring_reach(p: &Toolpath, c: [f64; 2], lo: f64, hi: f64) -> f64 {
+    printed(p)
+        .iter()
+        .map(|m| p.points[m.0])
+        .filter(|q| q[2] >= lo && q[2] < hi && (q[0] - c[0]).hypot(q[1] - c[1]) < 12.0)
+        .map(|q| (q[0] - c[0]).hypot(q[1] - c[1]))
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn tip_holes_go_as_deep_as_set_then_close() {
+    // As it ships: the 10 mm holes full size 30 mm up from the flat side (the ring's line 8 mm
+    // from its middle: 5 + half a line), then closing smoothly to a solid round end at the top
+    // of the tip (half a line).
+    let e = table(&[]);
+    let (foot, mount) = (print(&e, "foot"), print(&e, "mount"));
+    let f_tip = [0.0, -(51.0 + 280.0)];
+    assert!((ring_reach(foot, f_tip, 3.0, 29.0) - 8.0).abs() < 0.01);
+    let mid = ring_reach(foot, f_tip, 70.0, 72.0);
+    assert!(mid > 3.5 && mid < 7.5, "{mid}");
+    assert!((ring_reach(foot, f_tip, 110.0, 113.0) - 3.0).abs() < 0.1);
+    // Closing: never wider further up.
+    let mut prev = f64::INFINITY;
+    for z in (30..110).step_by(5) {
+        let r = ring_reach(foot, f_tip, z as f64, z as f64 + 3.0);
+        assert!(r <= prev + 0.05, "{z}: {r} after {prev}");
+        prev = r;
+    }
+    let t = (58.5 + 51.0) / 2.0 + 250.0 / 2f64.sqrt();
+    let m_tip = [t, -t];
+    assert!((ring_reach(mount, m_tip, 3.0, 29.0) - 8.0).abs() < 0.01);
+    assert!((ring_reach(mount, m_tip, 58.0, 61.0) - 3.0).abs() < 0.2);
+    // Its own depth, and all the way through.
+    let e = table(&[
+        ("foot_hole_depth", n(60.0)),
+        ("mount_hole_through", Literal::Bool(true)),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let (foot, mount) = (print(&e, "foot"), print(&e, "mount"));
+    assert!((ring_reach(foot, f_tip, 3.0, 59.0) - 8.0).abs() < 0.01);
+    assert!(ring_reach(foot, f_tip, 100.0, 103.0) < 6.0);
+    assert!((ring_reach(mount, m_tip, 3.0, 61.0) - 8.0).abs() < 0.01);
 }
