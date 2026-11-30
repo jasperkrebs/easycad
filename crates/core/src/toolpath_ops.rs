@@ -67,6 +67,28 @@ pub fn adjust(path: &Toolpath, speed: &Field, extrude: &Field) -> Result<Toolpat
     Ok(out)
 }
 
+/// Every point raised by the field's value there, in mm, with each move's extrusion left as it
+/// was: the bead is laid as before, only from higher up, so it is squeezed less onto the layer
+/// below and bonds more weakly. A coil lamp prints its released layers this way (weak adhesion
+/// where it opens, `docs/coil.md`). The field is read at each point where it was before lifting,
+/// so a band of `z` lifts exactly the points in it. Lifts are 0 to 10 mm: a nozzle sent lower
+/// would dig into the layer below.
+pub fn lift(path: &Toolpath, z: &Field) -> Result<Toolpath, String> {
+    let mut out = path.clone();
+    for (i, p) in out.points.iter_mut().enumerate() {
+        let at = path.points.get(i).copied().unwrap_or(*p);
+        let d = value(z, at, "z")?;
+        if !(0.0..=10.0).contains(&d) {
+            return Err(format!(
+                "`z` must be 0 to 10 mm everywhere, but it's {d} at ({:.2}, {:.2}, {:.2})",
+                at[0], at[1], at[2]
+            ));
+        }
+        p[2] += d;
+    }
+    Ok(out)
+}
+
 /// The same moves extruded for another bead: `width` × `layer` (0 keeps each). Nothing moves;
 /// only how much plastic each move gets, and at a set flow its speed, change. The layer is a
 /// height for extrusion only: stacking and hops still go by the toolpath's own layer height.
@@ -1670,6 +1692,68 @@ mod tests {
         assert_eq!(a.flow, vec![0.0, 1.0, 1.5]);
         assert!(adjust(&p, &Field::constant(0.0), &Field::constant(1.0)).is_err());
         assert!(adjust(&p, &Field::constant(1.0), &Field::constant(-1.0)).is_err());
+    }
+
+    #[test]
+    fn lift_raises_points_and_keeps_extrusion() {
+        let p = line_path(
+            vec![[0.0, 0.0, 0.5], [10.0, 0.0, 0.5], [20.0, 0.0, 0.5]],
+            20.0,
+        );
+        // 0.3 mm up where x > 15: only the last point (the field is read where it was).
+        let z = Field::map(
+            |v| Ok(if v[0] > 15.0 { 0.3 } else { 0.0 }),
+            vec![Rc::new(Field::coordinate(0))],
+        )
+        .unwrap();
+        let l = lift(&p, &z).unwrap();
+        assert_eq!(l.points[1][2], p.points[1][2]);
+        assert!((l.points[2][2] - p.points[2][2] - 0.3).abs() < 1e-12);
+        assert_eq!(l.flow, p.flow);
+        assert!(lift(&p, &Field::constant(-0.1)).is_err());
+        assert!(lift(&p, &Field::constant(10.5)).is_err());
+    }
+
+    #[test]
+    fn a_lifted_band_prints_higher_with_the_same_extrusion_per_mm() {
+        // A ring printed at 0.5 mm, then lifted 0.4 mm everywhere: the G-code's Z is 0.9 and
+        // every extruding move gives the same E as before (the bead isn't changed, only its height).
+        let ring: Vec<P3> = (0..=36)
+            .map(|k| {
+                let a = k as f64 / 36.0 * std::f64::consts::TAU;
+                [20.0 * a.cos(), 20.0 * a.sin(), 0.5]
+            })
+            .collect();
+        let p = line_path(ring, 20.0);
+        let l = lift(&p, &Field::constant(0.4)).unwrap();
+        let profile = crate::gcode::Profile::default();
+        let es = |t: &Toolpath| -> Vec<String> {
+            crate::gcode::write(t, &profile, "Ring")
+                .unwrap()
+                .text
+                .lines()
+                .filter(|l| l.starts_with("G1") && l.contains(" E"))
+                .map(|l| l.split(" E").nth(1).unwrap_or("").to_string())
+                .collect()
+        };
+        assert_eq!(es(&p), es(&l));
+        // Every Z the G-code gives is the unlifted one plus 0.4.
+        let zs = |t: &Toolpath| -> Vec<f64> {
+            crate::gcode::write(t, &profile, "Ring")
+                .unwrap()
+                .text
+                .lines()
+                .filter(|l| l.starts_with("G0") || l.starts_with("G1"))
+                .filter_map(|l| l.split_whitespace().find(|w| w.starts_with('Z')))
+                .filter_map(|w| w[1..].parse::<f64>().ok())
+                .collect()
+        };
+        let (before, after) = (zs(&p), zs(&l));
+        assert!(!before.is_empty() && before.len() == after.len());
+        let lifted: Vec<f64> = before.iter().map(|z| z + 0.4).collect();
+        for (a, b) in after.iter().zip(&lifted) {
+            assert!((a - b).abs() < 0.01, "{a} instead of {b}");
+        }
     }
 
     use std::rc::Rc;
