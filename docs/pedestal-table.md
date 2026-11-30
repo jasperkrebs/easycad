@@ -37,6 +37,18 @@ itself is level.
 Each move is extruded for its own layer height, so a thinner layer gets less plastic and, at
 the set flow, a faster move. The part rises flat from the bed and leans more the higher it goes.
 
+## Tip holes
+
+Each tip's hole (`Tip hole`, for a heat-set insert or a screw) is drilled from the flat side:
+under the foot (feet screwed in from the floor) and against the tabletop for the top mount. So
+it needs to go only so deep: `Tip hole depth from the flat side` (30 mm as it ships, its own for
+each part). From there it closes smoothly (an S-curve) until the top of the tip, where the ring
+has become a solid round end (the lines out and back joined by a half circle). `Tip hole all
+the way through` keeps it open to the top (to drill the tabletop from below too).
+
+Each layer's ring is redrawn round the same middle at its own size, its ends always half a line
+either side of the arm's axis, where the lines out and back meet it.
+
 ## Height curves
 
 The top along each arm follows a curve drawn in the settings (a list setting shown as a graph):

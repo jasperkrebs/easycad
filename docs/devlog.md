@@ -107,6 +107,9 @@ where face and tube meet (the same size all the way up). The face opens with the
 a warning catches a screw hole in the opening, and the faces with four screws are now left and
 right (the two half way up, where the tube is widest, sit further from the arm on the front
 and back). Test: `the_line_leaves_the_leg_straight_into_the_tube`.
+And tip holes only as deep as drilled: from the flat side up to a set depth (each part its own,
+30 mm), then closing smoothly to a solid round end at the top, or all the way through (test:
+`tip_holes_go_as_deep_as_set_then_close`).
 Open: the tube's defaults (60 mm, half way) are guesses until a print.
 
 ## 2026-11-29: coat hanger: hooks closed onto the wall, slower corners (recipe-developer)

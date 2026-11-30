@@ -1,7 +1,7 @@
 easycad 0.1
 project "Pedestal table"
 printer "Ginger G1"
-note "A table on one wooden post: a wooden top and a wooden leg (shown, not printed) joined by two printed parts. The foot wraps the leg's bottom and runs out four arms, one from the middle of each side; the top mount wraps the leg's top and runs out four arms from its corners to a square under the tabletop. Each part is one continuous line in vase mode: round the leg (one line width out from it, plus the fit), out along each arm as two lines side by side, round a ring at the tip (a hole for a heat-set insert) and back."
+note "A table on one wooden post: a wooden top and a wooden leg (shown, not printed) joined by two printed parts. The foot wraps the leg's bottom and runs out four arms, one from the middle of each side; the top mount wraps the leg's top and runs out four arms from its corners to a square under the tabletop. Each part is one continuous line in vase mode: round the leg (one line width out from it, plus the fit), out along each arm as two lines side by side, round a ring at the tip (a hole for a heat-set insert, drilled from the flat side: only as deep as set, then closing smoothly into a solid round end, or all the way through) and back."
 note "The arms are lower at the tip than at the leg: every layer is thinner along the arm, from the leg's layer height down to the tip's, along a curve drawn for each part (or the foot's for both; read exactly as its graph shows it), and each move is extruded for its own layer height, so the part rises flat from the bed and leans down along the arms towards the top. The top mount prints the same way and is turned over onto the tabletop, its flat side up against it."
 note "The foot's arms open into a tube for stiffness against twisting: the two lines of each arm move apart, each to its own side, as far as a drawn curve says at each height (touching on the bed and at the top), fully along the arm up to a set share of it, then closing smoothly into the tip ring. It opens where the chamfer leaves the leg, so the leg's faces stay covered and the screws go through the wall. The foot is sliced along its wall with closer layers where it leans (overhangs), every line the same number of layers."
 note "Screws go through the walls into the leg: four on two opposite faces (the face's corners, set in from its edges), two on the other two (half way up, as far in from the sides), so screws from neighbouring faces never meet. The line doesn't print through them: it travels across each hole and starts again right at its edge (the skip step)."
@@ -22,6 +22,8 @@ param foot_h      = 150 mm in 10..600   "Height at the leg"
 param foot_tip_h  = 112 mm in 5..600    "Height at the arms' tips"
 param foot_arm    = 280 mm in 20..800   "Arm length (leg's side to the tip's middle)"
 param foot_insert = 10 mm  in 1..60     "Tip hole (heat-set insert)"
+param foot_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
+param foot_hole_through = false         "Tip hole all the way through"
 param foot_chamfer = 0 mm in 0..100     "Chamfer where the arms leave the leg (0: square)"
 param foot_curve  = [[0, 0], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
 
@@ -39,6 +41,8 @@ param mount_h      = 80 mm  in 10..600  "Height at the leg"
 param mount_tip_h  = 60 mm  in 5..600   "Height at the arms' tips"
 param mount_arm    = 250 mm in 20..800  "Arm length (leg's corner to the tip's middle)"
 param mount_insert = 10 mm  in 1..60    "Tip hole (heat-set insert)"
+param mount_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
+param mount_hole_through = false        "Tip hole all the way through"
 param mount_chamfer = 15 mm in 0..100   "Chamfer where the arms leave the leg (0: square)"
 param same_curve    = true              "Height along the arm as the foot's"
 param mount_curve   = [[0, 0], [1, 1]]  "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"  when not same_curve
@@ -178,7 +182,45 @@ m_slope  = clamp(out_d / max(1, m_len - m_ring), 0, 1)
 m_map    = graph(sample(x, m_pts), sample(y, m_pts), m_slope, smooth: true, level: false)
 m_height = mount_h + (mount_tip_h - mount_h) * m_map
 m_n      = max(1, round(mount_h / layer))
-m_layers = tween(mount_loop, mount_loop |> move(z: m_height), range(0, 1, count: m_n + 1))
+m_t      = series(0, 1, m_n + 1) / m_n
+
+# ---- The tip holes: full size from the flat side (on the bed: the floor under the foot, the
+# tabletop over the top mount, where they're drilled from) up to the set depth, then closing
+# smoothly (an S-curve) until the top of the tip, where the ring has become a round solid end;
+# or all the way through. Each layer's ring is redrawn round the same middle at its own size,
+# its two ends always half a line either side of the arm's axis, where the lines out and back
+# meet it. A ring point at angle θ from the arm's far end goes to θ × (180° − β') / (180° − β)
+# on the new ring (β: where the lines meet it).
+f_tip_h  = foot_h + (foot_tip_h - foot_h) * graph(sample(x, foot_curve), sample(y, foot_curve), 1, smooth: true, level: false)
+m_tip_h  = mount_h + (mount_tip_h - mount_h) * graph(sample(x, m_pts), sample(y, m_pts), 1, smooth: true, level: false)
+f_shut   = smoothstep(clamp((f_t * f_tip_h - foot_hole_depth) / max(0.001, f_tip_h - foot_hole_depth), 0, 1)) * pick(foot_hole_through, 0, 1)
+m_shut   = smoothstep(clamp((m_t * m_tip_h - mount_hole_depth) / max(0.001, m_tip_h - mount_hole_depth), 0, 1)) * pick(mount_hole_through, 0, 1)
+f_R      = h + foot_insert / 2 * (1 - f_shut)
+m_R      = h + mount_insert / 2 * (1 - m_shut)
+f_turn   = (180 - asin(h / f_R)) / (180 - f_beta)
+m_turn   = (180 - asin(h / m_R)) / (180 - m_beta)
+# The foot's rings, on arms along Y (front and back) and along X (left and right).
+f_Py     = lb + foot_arm
+f_Px     = la + foot_arm
+ring_fy  = less(abs(sqrt(x ^ 2 + (abs(y) - f_Py) ^ 2) - f_ring), 0.01)
+ring_fx  = less(abs(sqrt(y ^ 2 + (abs(x) - f_Px) ^ 2) - f_ring), 0.01)
+th_fy    = atan2(x, abs(y) - f_Py)
+th_fx    = atan2(y, abs(x) - f_Px)
+f_ring_x = ring_fy * (f_R * sin(th_fy * f_turn) - x) + ring_fx * sign(x) * (f_R * cos(th_fx * f_turn) - (abs(x) - f_Px))
+f_ring_y = ring_fy * sign(y) * (f_R * cos(th_fy * f_turn) - (abs(y) - f_Py)) + ring_fx * (f_R * sin(th_fx * f_turn) - y)
+# The top mount's rings, on the diagonals: (u, v) along and across each arm from its ring's
+# middle.
+m_ux     = sign(x) * (m_T - la) / m_len
+m_uy     = sign(y) * (m_T - lb) / m_len
+m_rx     = x - sign(x) * m_T
+m_ry     = y - sign(y) * m_T
+ring_m   = less(abs(sqrt(m_rx ^ 2 + m_ry ^ 2) - m_ring), 0.01)
+m_u      = m_rx * m_ux + m_ry * m_uy
+m_v      = m_ry * m_ux - m_rx * m_uy
+th_m     = atan2(m_v, m_u)
+m_du     = m_R * cos(th_m * m_turn) - m_u
+m_dv     = m_R * sin(th_m * m_turn) - m_v
+m_layers = mount_loop |> move(x: ring_m * (m_du * m_ux - m_dv * m_uy), y: ring_m * (m_du * m_uy + m_dv * m_ux), z: m_t * m_height)
 
 # The foot's arms open into a tube: the two lines of each arm move apart, each to its own side,
 # as far as the tube curve says at that height (touching on the bed and at the top), fully along
@@ -209,7 +251,7 @@ f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, s
 # the face to as far out along the tube.
 face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - 0.01)
 face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - 0.01)
-f_layers = foot_loop |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb), y: sign(y) * f_open * (arm_lr * closing + face_lr), z: f_t * f_height)
+f_layers = foot_loop |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb) + f_ring_x, y: sign(y) * f_open * (arm_lr * closing + face_lr) + f_ring_y, z: f_t * f_height)
 
 # ---- Screw holes through the walls into the leg: on the faces with four, the corners of the
 # face set in by `screw_in`; on the others two, half way up, as far in from the sides.

@@ -111,7 +111,7 @@ fn a_table_as_it_ships() {
     assert!(
         printed(flat)
             .iter()
-            .filter(|m| tip(m.1) && m.1[2] > 10.0 && m.1[2] < 100.0)
+            .filter(|m| m.1[1] < -(lb + 274.0) && m.1[2] > 10.0 && m.1[2] < 100.0)
             .all(|m| (flat.bead_of(m.0).1 - 3.0 * 112.0 / 150.0).abs() < 1e-6)
     );
     // The top mount: shown turned over under the tabletop, printed flat on the bed.
@@ -470,4 +470,49 @@ fn the_line_leaves_the_leg_straight_into_the_tube() {
             .iter()
             .any(|d| d.message.contains("over a screw hole"))
     );
+}
+
+/// How far a tip ring's line reaches from its middle `c`, at heights `lo` to `hi`.
+fn ring_reach(p: &Toolpath, c: [f64; 2], lo: f64, hi: f64) -> f64 {
+    printed(p)
+        .iter()
+        .map(|m| p.points[m.0])
+        .filter(|q| q[2] >= lo && q[2] < hi && (q[0] - c[0]).hypot(q[1] - c[1]) < 12.0)
+        .map(|q| (q[0] - c[0]).hypot(q[1] - c[1]))
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn tip_holes_go_as_deep_as_set_then_close() {
+    // As it ships: the 10 mm holes full size 30 mm up from the flat side (the ring's line 8 mm
+    // from its middle: 5 + half a line), then closing smoothly to a solid round end at the top
+    // of the tip (half a line).
+    let e = table(&[]);
+    let (foot, mount) = (print(&e, "foot"), print(&e, "mount"));
+    let f_tip = [0.0, -(51.0 + 280.0)];
+    assert!((ring_reach(foot, f_tip, 3.0, 29.0) - 8.0).abs() < 0.01);
+    let mid = ring_reach(foot, f_tip, 70.0, 72.0);
+    assert!(mid > 3.5 && mid < 7.5, "{mid}");
+    assert!((ring_reach(foot, f_tip, 110.0, 113.0) - 3.0).abs() < 0.1);
+    // Closing: never wider further up.
+    let mut prev = f64::INFINITY;
+    for z in (30..110).step_by(5) {
+        let r = ring_reach(foot, f_tip, z as f64, z as f64 + 3.0);
+        assert!(r <= prev + 0.05, "{z}: {r} after {prev}");
+        prev = r;
+    }
+    let t = (58.5 + 51.0) / 2.0 + 250.0 / 2f64.sqrt();
+    let m_tip = [t, -t];
+    assert!((ring_reach(mount, m_tip, 3.0, 29.0) - 8.0).abs() < 0.01);
+    assert!((ring_reach(mount, m_tip, 58.0, 61.0) - 3.0).abs() < 0.2);
+    // Its own depth, and all the way through.
+    let e = table(&[
+        ("foot_hole_depth", n(60.0)),
+        ("mount_hole_through", Literal::Bool(true)),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let (foot, mount) = (print(&e, "foot"), print(&e, "mount"));
+    assert!((ring_reach(foot, f_tip, 3.0, 59.0) - 8.0).abs() < 0.01);
+    assert!(ring_reach(foot, f_tip, 100.0, 103.0) < 6.0);
+    assert!((ring_reach(mount, m_tip, 3.0, 61.0) - 8.0).abs() < 0.01);
 }
