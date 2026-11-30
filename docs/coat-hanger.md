@@ -23,6 +23,13 @@ straight back in: a staple sticking out `Length` mm, tilted up or down (`Tilt`).
   the spiral passes its place. The engine's `scatter` matches EasyGCode's `bestCandidate` and
   `relaxSpacing` to 1e-9 mm (a test against its output).
 - **Flows:** out, along the tip and back in, each in mm³/s.
+- **Rounded corners** (the owner's ask, 1 Dec): `Fillet where a hook leaves and rejoins the wall`
+  (3 mm as it ships, printed at the wall's flow) and `Tip rounding` (100 %: each tip corner
+  rounded by half the hook's width, so the tip is a half circle, printed at the tip's flow; 0 %:
+  sharp). The ways out and back keep their own flows between the fillets. Done in the engine
+  (`spikes(base_fillet, tip_fillet)`: arcs, a point every 15°, smaller where a leg is too short):
+  about ten more points a hook, no slower to evaluate (a Grasshopper definition, where each fillet
+  is its own object, bogs down instead).
 - **Back in** (%, 100 as it ships, the owner's ask after a print: the hook's end kept dragging
   out): where the way back ends. 100 % is the very point where the way out left the wall,
   pressing the hook's end onto its start; 0 % is EasyGCode's staple, back in a hook's width

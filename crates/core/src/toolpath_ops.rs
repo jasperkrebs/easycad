@@ -791,6 +791,59 @@ pub struct Spike {
     /// spike left the wall (1: its end pressed onto its own start), in between for a part of
     /// it; the wall then carries on from there.
     pub close: f64,
+    /// Fillet radius where the spike leaves the wall and comes back into it (0: a sharp turn),
+    /// printed at the wall's speed.
+    pub base_fillet: f64,
+    /// Fillet radius at the tip's two corners (0: sharp; half the width: a round tip), printed
+    /// at the tip's speed.
+    pub tip_fillet: f64,
+}
+
+/// A corner at `v` (coming from `prev`, going to `next`) rounded with an arc of radius `r`: the
+/// arc's start on the way in, its points, and its end on the way out, each set back from `v` by
+/// as much as the radius needs, at most `room_in` and `room_out` (a smaller arc where there
+/// isn't room). A sharp corner (r 0, or no turn) is `v` itself.
+fn round_corner(prev: P3, v: P3, next: P3, r: f64, room_in: f64, room_out: f64) -> Vec<P3> {
+    let (Some(u1), Some(u2)) = (unit3(sub3(v, prev)), unit3(sub3(next, v))) else {
+        return vec![v];
+    };
+    let cos = (u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2]).clamp(-1.0, 1.0);
+    let turn = cos.acos();
+    if r <= 0.0 || turn < 1e-6 {
+        return vec![v];
+    }
+    let half = (turn / 2.0).tan();
+    let set = (r * half).min(room_in).min(room_out).max(0.0);
+    if set < 1e-6 {
+        return vec![v];
+    }
+    let r = set / half.max(1e-9);
+    // Towards the arc's middle, across the way in, in the corner's plane.
+    let side = [
+        u2[0] - u1[0] * cos,
+        u2[1] - u1[1] * cos,
+        u2[2] - u1[2] * cos,
+    ];
+    let n = unit3(side).unwrap_or([-u1[1], u1[0], 0.0]);
+    let start = [v[0] - u1[0] * set, v[1] - u1[1] * set, v[2] - u1[2] * set];
+    let center = [
+        start[0] + n[0] * r,
+        start[1] + n[1] * r,
+        start[2] + n[2] * r,
+    ];
+    // A point every 15° of turn, at least 2 pieces.
+    let pieces = ((turn.to_degrees() / 15.0).ceil() as usize).max(2);
+    (0..=pieces)
+        .map(|k| {
+            let a = turn * k as f64 / pieces as f64;
+            let (sa, ca) = a.sin_cos();
+            [
+                center[0] - n[0] * r * ca + u1[0] * r * sa,
+                center[1] - n[1] * r * ca + u1[1] * r * sa,
+                center[2] - n[2] * r * ca + u1[2] * r * sa,
+            ]
+        })
+        .collect()
 }
 
 /// Spikes pulled out of a toolpath at the places nearest each point (EasyGCode's staples):
@@ -825,7 +878,12 @@ pub fn spikes(
             s.close
         ));
     }
-    for (name, v) in [("bead_width", s.bead_width), ("bead_layer", s.bead_layer)] {
+    for (name, v) in [
+        ("bead_width", s.bead_width),
+        ("bead_layer", s.bead_layer),
+        ("base_fillet", s.base_fillet),
+        ("tip_fillet", s.tip_fillet),
+    ] {
         if !(v.is_finite() && v >= 0.0) {
             return Err(format!("`{name}` must be 0 or more, got {v}"));
         }
@@ -953,20 +1011,72 @@ pub fn spikes(
             };
             let base_speed = path.speed_factor(ia);
             let flow = path.flow.get(ia).copied().unwrap_or(1.0);
-            push(&mut out, ia, a, false, flow, base_speed);
-            push(&mut out, ia, tip(a), false, 1.0, base_speed * s.out_speed);
-            push(&mut out, ia, tip(b), false, 1.0, base_speed * s.tip_speed);
+            let (back, _) = point_at(c + half - s.close * s.width);
+            let (ta, tb) = (tip(a), tip(b));
+            // The corners, rounded where asked: leaving the wall and coming back into it at the
+            // wall's speed, the tip's two at the tip's. The way out, along and back share their
+            // lengths between the corners at their ends.
+            let before = out.points.last().copied().unwrap_or(a);
+            let after = (i..n)
+                .find(|&j| along[j] > c + half + 1e-9)
+                .map(|j| path.points[j])
+                .unwrap_or(b);
+            let (leg_out, across, leg_in) = (dist3(a, ta), dist3(ta, tb), dist3(tb, back));
+            let at_a = round_corner(
+                before,
+                a,
+                ta,
+                s.base_fillet,
+                dist3(before, a),
+                leg_out / 2.0,
+            );
+            let at_ta = round_corner(a, ta, tb, s.tip_fillet, leg_out / 2.0, across / 2.0);
+            let at_tb = round_corner(ta, tb, back, s.tip_fillet, across / 2.0, leg_in / 2.0);
+            let at_back = round_corner(
+                tb,
+                back,
+                after,
+                s.base_fillet,
+                leg_in / 2.0,
+                dist3(back, after) / 2.0,
+            );
+            let wall = |out: &mut Toolpath, pts: &[P3], first_flow: f64| {
+                for (k, p) in pts.iter().enumerate() {
+                    let f = if k == 0 { first_flow } else { 1.0 };
+                    push(out, ia, *p, false, f, base_speed);
+                }
+            };
+            // Into the first corner along the wall, round it, out to the tip.
+            wall(&mut out, &at_a, flow);
+            let own_from = out.points.len();
+            for (k, p) in at_ta.iter().enumerate() {
+                let speed = if k == 0 { s.out_speed } else { s.tip_speed };
+                push(&mut out, ia, *p, false, 1.0, base_speed * speed);
+            }
+            for p in &at_tb {
+                push(&mut out, ia, *p, false, 1.0, base_speed * s.tip_speed);
+            }
             if s.dwell > 0.0 {
                 out.events.push(Event {
                     after: out.points.len() - 1,
                     kind: EventKind::Dwell(s.dwell),
                 });
             }
-            let (back, _) = point_at(c + half - s.close * s.width);
-            push(&mut out, ia, back, false, 1.0, base_speed * s.in_speed);
-            // The spike's own bead, where it has one.
-            let last = out.points.len();
-            for j in last - 3..last {
+            // Back in, and round into the wall.
+            push(
+                &mut out,
+                ia,
+                at_back[0],
+                false,
+                1.0,
+                base_speed * s.in_speed,
+            );
+            let own_to = out.points.len();
+            for p in &at_back[1..] {
+                push(&mut out, ia, *p, false, 1.0, base_speed);
+            }
+            // The spike's own bead, where it has one: the way out, the tip and the way back.
+            for j in own_from..own_to {
                 if s.bead_width > 0.0 {
                     out.width[j] = s.bead_width;
                 }
@@ -1912,6 +2022,8 @@ mod tests {
             bead_width: 0.0,
             bead_layer: 0.0,
             close: 0.0,
+            base_fillet: 0.0,
+            tip_fillet: 0.0,
         };
         let (out, made) = spikes(
             &p,
@@ -1995,6 +2107,68 @@ mod tests {
             )
             .is_err()
         );
+
+        // Rounded: 1 mm fillets leaving and rejoining the wall, a round tip (half the width).
+        // The tip is a half circle of radius 1 round (20, −4): every tip point 1 mm from its
+        // middle, its farthest 5 mm out; the wall's corners at the wall's speed, the legs at
+        // theirs, the tip at the tip's.
+        let (round, made) = spikes(
+            &p,
+            &[[20.0, -3.0, 0.0]],
+            Spike {
+                base_fillet: 1.0,
+                tip_fillet: 1.0,
+                dwell: 0.0,
+                ..s
+            },
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        assert_eq!(made, 1);
+        let tip_pts: Vec<P3> = round
+            .points
+            .iter()
+            .copied()
+            .filter(|q| q[1] < -4.0 + 1e-9)
+            .collect();
+        assert!(tip_pts.len() >= 10, "{tip_pts:?}");
+        for q in &tip_pts {
+            assert!(
+                ((q[0] - 20.0).hypot(q[1] + 4.0) - 1.0).abs() < 1e-9,
+                "{q:?}"
+            );
+        }
+        let far = round.points.iter().map(|q| -q[1]).fold(0.0, f64::max);
+        assert!((far - 5.0).abs() < 1e-9);
+        for k in 1..round.points.len() {
+            let (a, b) = (round.points[k - 1], round.points[k]);
+            let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let speed = round.speed_factor(k);
+            if m[1] < -4.0 {
+                assert_eq!(speed, 0.25, "tip {m:?}");
+            } else if m[1] > -1.0 + 1e-9 {
+                assert_eq!(speed, 1.0, "wall {m:?}");
+            } else if (a[1] - b[1]).abs() > 1.0 {
+                assert_eq!(speed, 0.5, "leg {m:?}");
+            }
+        }
+        // Smooth: no two neighbouring moves near the spike turn more than 15°.
+        for k in 1..round.points.len() - 1 {
+            let (a, b, c) = (round.points[k - 1], round.points[k], round.points[k + 1]);
+            if (b[0] - 20.0).abs() > 3.0 || b[1] > 0.0 {
+                continue;
+            }
+            if let (Some(u), Some(v)) = (unit3(sub3(b, a)), unit3(sub3(c, b))) {
+                let turn = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2])
+                    .clamp(-1.0, 1.0)
+                    .acos();
+                assert!(
+                    turn.to_degrees() < 15.0 + 1e-6,
+                    "{b:?}: {}",
+                    turn.to_degrees()
+                );
+            }
+        }
     }
 
     /// A cross into a helix: four spokes from where it reaches the height, a quarter turn apart,

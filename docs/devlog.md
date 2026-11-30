@@ -81,6 +81,15 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-12-01: coat hanger: rounded hooks (recipe-developer)
+
+`spikes` gained `base_fillet` and `tip_fillet` (arcs round the staple's corners, a point every
+15°, smaller where there's no room): the wall's corners at the wall's speed, the tip's at the
+tip's, the legs at theirs. The coat hanger's "Fillet where a hook leaves and rejoins the wall"
+(3 mm) and "Tip rounding" (100 %: a round tip, half the hook's width) use them; no slower to
+evaluate. Tests: `spikes_leave_the_wall_and_come_back` (rounded part), `hooks_are_rounded_as_they_ship`;
+the staple-shape tests set the fillets to 0.
+
 ## 2026-11-30: coat hanger: pockets only as deep as needed (recipe-developer)
 
 "How far in from the back" (mm, 0: all the way, as before): the pocket's far side sits that far

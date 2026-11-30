@@ -11,7 +11,23 @@ use easycad_lang::{Literal, set_values};
 
 const TEMPLATE: &str = include_str!("../../../web/templates/coat-hanger.easycad");
 
+/// The template with these values; the hooks' corners sharp unless asked otherwise (most tests
+/// check the staple's own corners: EasyGCode's shape).
 fn hanger(values: &[(&str, Literal)]) -> Evaluation {
+    let mut v: Vec<(String, Literal)> = values
+        .iter()
+        .map(|(k, x)| (k.to_string(), x.clone()))
+        .collect();
+    for key in ["hook_fillet", "hook_round"] {
+        if !values.iter().any(|(k, _)| *k == key) {
+            v.push((key.to_string(), Literal::Number(0.0)));
+        }
+    }
+    evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+}
+
+/// The template exactly as it ships.
+fn as_shipped(values: &[(&str, Literal)]) -> Evaluation {
     let v: Vec<(String, Literal)> = values
         .iter()
         .map(|(k, x)| (k.to_string(), x.clone()))
@@ -402,4 +418,44 @@ fn pockets_go_in_only_as_far_as_set() {
             .iter()
             .any(|d| d.message.contains("as far as the front wall"))
     );
+}
+
+#[test]
+fn hooks_are_rounded_as_they_ship() {
+    // A 3 mm fillet leaving and rejoining the wall, a round tip (half the 6 mm hook: 3 mm):
+    // the tip's points on a half circle 3 mm round its middle, 27 mm out from the front, at
+    // the tip's flow; the way out and back at theirs; the wall's corners at the wall's.
+    let e = as_shipped(&[]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let flow = |i: usize| p.settings(i).flow.unwrap_or(0.0) * p.speed_factor(i);
+    // The farthest out any hook goes: its round tip's far side.
+    let far = (1..p.points.len())
+        .filter(|&i| !p.travel[i] && p.points[i][2] > 5.0)
+        .map(|i| -p.points[i][1])
+        .fold(0.0, f64::max);
+    assert!((far - (16.0 + 27.0)).abs() < 1e-6, "{far}");
+    // Every point past 40 mm out is on a tip: printed at the tip's 24 mm³/s.
+    let tip: Vec<usize> = (1..p.points.len())
+        .filter(|&i| !p.travel[i] && p.points[i][2] > 5.0 && p.points[i][1] < -40.0)
+        .collect();
+    assert!(!tip.is_empty());
+    assert!(tip.iter().all(|&i| (flow(i) - 24.0).abs() < 1e-9));
+    // Smooth: the hooks' moves never turn more than about 15° from one to the next (the
+    // sharp staple turns 90°), except where a hook's way back meets its way out at the wall.
+    let mut worst: f64 = 0.0;
+    for i in 2..p.points.len() {
+        let (a, b, c) = (p.points[i - 2], p.points[i - 1], p.points[i]);
+        if p.travel[i] || p.travel[i - 1] || b[1] > -18.0 || b[2] < 5.0 {
+            continue;
+        }
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+        let (nu, nv) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
+        if nu < 0.05 || nv < 0.05 {
+            continue;
+        }
+        let cos = ((u[0] * v[0] + u[1] * v[1]) / nu / nv).clamp(-1.0, 1.0);
+        worst = worst.max(cos.acos().to_degrees());
+    }
+    assert!(worst < 16.0, "{worst}");
 }
