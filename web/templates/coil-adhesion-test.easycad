@@ -1,0 +1,53 @@
+easycad 0.1
+project "Coil adhesion test"
+printer "Ginger G1"
+note "Test prints for the coil lamp (docs/coil.md): a vase-mode cylinder, one continuous spiral, with layers printed to bond weakly so they come apart by hand. Ladder: test bands, each lifting the nozzle more and giving less plastic than the one below, with fully bonded bands between them; find the band that prints cleanly, stands, and separates by hand without tearing. Switch: weak on one half of every turn, to see how sharp the change is and how far early to switch for the pellet extruder's lag. Tall: one long weak section, to see whether it stays standing while printing."
+
+group "Test"
+param test        = "ladder" of ["ladder", "switch", "tall"] "Test"
+param radius      = 60 mm   in 15..300 step 1     "Radius to the bead's middle"
+param base        = 20 mm   in 0..200 step 1      "Fully bonded base"
+param bands       = 6       in 1..20 step 1       "Test bands"  when test = "ladder"
+param band        = 15 mm   in 3..100 step 1      "Each band's height"  when test = "ladder"
+param gap         = 10 mm   in 0..100 step 1      "Fully bonded between bands"  when test = "ladder"
+param lift_first  = 0.2 mm  in 0..5 step 0.05     "Nozzle higher (first band)"
+param lift_step   = 0.15 mm in 0..2 step 0.05     "… more each band"  when test = "ladder"
+param extrusion_first = 95 % in 30..100           "Extrusion (first band)"
+param extrusion_step  = 5 %  in 0..30             "… less each band"  when test = "ladder"
+param switch_h    = 60 mm   in 5..500 step 1      "Switching section's height"  when test = "switch"
+param tall_h      = 300 mm  in 20..1500 step 5    "Weak section's height"  when test = "tall"
+
+group "Print"
+param layer = 2.5 mm in 0.3..6 step 0.1           "Layer height"
+param line  = 5.5 mm in 0.6..12 step 0.1          "Line width"
+param flow  = 200    in 1..400                    "Flow (mm³/s)"
+param steady = true                               "Steady start (pellets)"
+
+# ---- Which test: 1 for the chosen one, 0 for the others (masks for the fields below).
+mode     = index_of(["ladder", "switch", "tall"], test)
+is_lad   = less(abs(mode), 0.5)
+is_sw    = less(abs(mode - 1), 0.5)
+is_tall  = less(abs(mode - 2), 0.5)
+period   = band + gap
+height   = base + is_lad * bands * period + is_sw * (switch_h + 20) + is_tall * tall_h
+
+# ---- The cylinder, one continuous spiral up to the top.
+n        = max(2, round(height / layer))
+z_turn   = layer * (series(0, 1, n) + 1)
+turns    = circle(radius) |> resample(144) |> move(z: z_turn)
+wall     = spiralize(turns, width: line, flow: flow, flat_top: false, steady_start: steady)
+
+# ---- Weak where 1, bonded where 0. Ladder: band k (from 0) lifts lift_first + k · lift_step and
+# extrudes extrusion_first − k · extrusion_step. Switch: the half of every turn on the +Y side.
+zz       = z - base
+k        = floor(zz / period)
+in_lad   = greater(zz, 0) * less(mod(zz, period), band) * less(k, bands - 0.5)
+in_sw    = greater(zz, 0) * less(zz, switch_h) * greater(atan2(y, x), 0)
+in_tall  = greater(zz, 0)
+lift_at  = is_lad * in_lad * (lift_first + lift_step * k) + (is_sw * in_sw + is_tall * in_tall) * lift_first
+extr_at  = is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + (is_sw * in_sw + is_tall * in_tall) * (1 - extrusion_first)
+ok_extr  = require(greater(extrusion_first - extrusion_step * (bands - 1), 0.299), greater(extrusion_first - extrusion_step * (bands - 1), 0.299), "The last band would extrude less than 30 %: fewer bands or smaller steps", warn: true)
+
+path     = wall |> adjust(extrude: max(0.3, 1 - extr_at)) |> lift(z: lift_at)
+show path
+print path

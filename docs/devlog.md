@@ -9,6 +9,19 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-11-30: the coil lamp: sketcher, template and adhesion test (coil-lamp)
+
+The owner's coil lamps ([coil.md](coil.md)): a vase printed as one spiral with a band of weakly
+bonded layers that come apart after printing. Three pieces: the **Coil Sketcher**
+(`web/coil-sketcher/`, a Claude artifact moved in as one HTML file, three.js from `web/vendor/`;
+**Save for EasyCAD** fills the Coil template with its design), the **Coil** template (two-sided
+profile, each turn a circle leaning toward the wider side, the band printed through `lift` and
+`adjust`) and the **Coil adhesion test** (ladder, switch, tall). Both templates are in the app's
+list (and the smoke test's). Tests in `coil_tests.rs` (spiral with no seam, the band's lift and
+extrusion, the lean, the ladder's bands, every test mode, the sketcher's settings exist). Needs
+the `lift` step (its own pull request). Open: corners print smooth; the sketcher's physics waits
+for the test prints' numbers.
+
 ## 2026-11-30: `lift`, a Z gap by zone (coil-lift-step)
 
 A new general toolpath step, `lift(path, z)`: every point raised by `z` mm (0 to 10; a field is

@@ -47,6 +47,8 @@ mod blocks_tests;
 #[cfg(test)]
 mod coat_hanger_tests;
 #[cfg(test)]
+mod coil_tests;
+#[cfg(test)]
 mod eval_tests;
 #[cfg(test)]
 mod golden_tests;

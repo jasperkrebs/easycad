@@ -49,6 +49,8 @@ const ASSETS = [
   './templates/pedestal-table.easycad',
   './templates/lamp.easycad',
   './templates/petal.easycad',
+  './templates/coil.easycad',
+  './templates/coil-adhesion-test.easycad',
   './pkg/easycad_wasm.js',
   './pkg/easycad_wasm_bg.wasm',
   './vendor/anthropic/anthropic-sdk.min.mjs',
