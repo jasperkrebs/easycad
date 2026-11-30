@@ -324,9 +324,15 @@ pub static NODES: &[Node] = &[
                 0.0,
                 "false: straight between the points; true: a smooth curve that never overshoots them and is level at both ends",
             ),
+            opt(
+                "level",
+                "Bool",
+                1.0,
+                "with `smooth`: false reads the curve as the app's graph editor draws it (the ends sloping at their neighbours, two points a straight line)",
+            ),
         ],
         output: "Number | Field",
-        doc: "A graph through the points (x, y), read at `x`, and flat beyond its ends: a table that blends between its rows. `graph(heights, angles, z)` is a field of height. With `smooth: true` the curve is smooth through every point, never past them, and level at both ends: a radius profile through a few points that starts and ends with a straight wall. (Grasshopper: Graph Mapper)",
+        doc: "A graph through the points (x, y), read at `x`, and flat beyond its ends: a table that blends between its rows. `graph(heights, angles, z)` is a field of height. With `smooth: true` the curve is smooth through every point, never past them, and level at both ends: a radius profile through a few points that starts and ends with a straight wall. `level: false` (with `smooth`) reads it exactly as a list setting's graph editor draws it, the ends free: two points a straight line, a point near the start a curve that rises fast and flattens. (Grasshopper: Graph Mapper)",
         run: Run::Op(curve_tools::graph),
     },
     Node {

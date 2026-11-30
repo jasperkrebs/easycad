@@ -226,6 +226,47 @@ impl Graph {
         Ok(g)
     }
 
+    /// The same points, joined by the curve the app's graph editor draws (Fritsch–Carlson): each
+    /// inner point's slope the mean of the slopes on either side (zero at a peak or a dip), the
+    /// ends sloping straight at their neighbours, then every pair of slopes trimmed so the curve
+    /// stays between its points. Two points give a straight line; the ends aren't level.
+    pub fn drawn(xs: Vec<f64>, ys: Vec<f64>) -> Result<Graph, String> {
+        let mut g = Graph::new(xs, ys)?;
+        let n = g.xs.len();
+        if n < 2 {
+            return Ok(g);
+        }
+        let d: Vec<f64> = (0..n - 1)
+            .map(|k| (g.ys[k + 1] - g.ys[k]) / (g.xs[k + 1] - g.xs[k]).max(1e-9))
+            .collect();
+        let mut m = vec![0.0; n];
+        m[0] = d[0];
+        m[n - 1] = d[n - 2];
+        for k in 1..n - 1 {
+            m[k] = if d[k - 1] * d[k] <= 0.0 {
+                0.0
+            } else {
+                (d[k - 1] + d[k]) / 2.0
+            };
+        }
+        for k in 0..n - 1 {
+            if d[k] == 0.0 {
+                m[k] = 0.0;
+                m[k + 1] = 0.0;
+                continue;
+            }
+            let (a, b) = (m[k] / d[k], m[k + 1] / d[k]);
+            let s = a * a + b * b;
+            if s > 9.0 {
+                let t = 3.0 / s.sqrt();
+                m[k] = t * a * d[k];
+                m[k + 1] = t * b * d[k];
+            }
+        }
+        g.slopes = Some(m);
+        Ok(g)
+    }
+
     pub fn at(&self, x: f64) -> f64 {
         let n = self.xs.len();
         let (first, last) = (self.xs[0], self.xs[n - 1]);
@@ -570,5 +611,26 @@ mod tests {
             f = rc(Field::negated(f).unwrap());
         }
         assert!(Field::negated(f).is_err());
+    }
+
+    /// As the app's graph editor draws it: two points a straight line; a point near the start
+    /// makes it rise fast and flatten; between its points, never past them.
+    #[test]
+    fn a_drawn_graph_is_the_editors_curve() {
+        let line = Graph::drawn(vec![0.0, 1.0], vec![0.0, 1.0]).unwrap();
+        for x in [0.1, 0.25, 0.5, 0.9] {
+            assert!((line.at(x) - x).abs() < 1e-12);
+        }
+        let fast = Graph::drawn(vec![0.0, 0.2, 1.0], vec![0.0, 0.7, 1.0]).unwrap();
+        assert!(fast.at(0.05) > 0.15 && (fast.at(0.2) - 0.7).abs() < 1e-12);
+        let mut prev = 0.0;
+        for k in 0..=100 {
+            let y = fast.at(k as f64 / 100.0);
+            assert!(y >= prev - 1e-12 && y <= 1.0 + 1e-12);
+            prev = y;
+        }
+        // The level one starts flat instead.
+        let level = Graph::smooth(vec![0.0, 0.2, 1.0], vec![0.0, 0.7, 1.0]).unwrap();
+        assert!(level.at(0.02) < fast.at(0.02));
     }
 }

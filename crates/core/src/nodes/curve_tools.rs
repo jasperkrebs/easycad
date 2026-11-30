@@ -143,7 +143,9 @@ pub(super) fn bounds(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
 pub(super) fn graph(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let (xs, ys) = (numbers(a, 0)?, numbers(a, 1)?);
     ctx.spend(xs.len())?;
-    let g = if a.flag(3)? {
+    let g = if a.flag(3)? && !a.flag(4)? {
+        crate::field::Graph::drawn(xs, ys)?
+    } else if a.flag(3)? {
         crate::field::Graph::smooth(xs, ys)?
     } else {
         crate::field::Graph::new(xs, ys)?
