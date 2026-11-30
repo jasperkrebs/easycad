@@ -81,6 +81,18 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-11-30: pedestal table: height curves, hollow arms (recipe-developer)
+
+The arms' height along their length follows a drawn curve (one per part, or the foot's for both),
+and the foot's arms open into a tube (a drawn opening curve up the height, fully open along the
+arm up to a share of it, then closing into the tip; opening from the chamfer's end, so the
+leg's faces and screws stay covered), sliced along the wall with overhang pacing
+(`contour(across, flat_top)`, the usual 86 % / 0.85 / 73°). Engine: `graph(level: false)` reads a
+curve exactly as the app's graph editor draws it (the smooth graph was level at both ends, so a
+drawn "fast then flat" curve printed differently). Tests: `the_foots_arms_open_into_a_tube`,
+`overhangs_get_closer_layers`, `the_height_curves_shape_the_top`, `a_drawn_graph_is_the_editors_curve`.
+Open: the tube's defaults (60 mm, half way) are guesses until a print.
+
 ## 2026-11-29: coat hanger: hooks closed onto the wall, slower corners (recipe-developer)
 
 After a print: the hooks' ends kept dragging out, and the rounded corners pulled the bead in.

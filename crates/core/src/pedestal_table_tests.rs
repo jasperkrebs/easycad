@@ -235,3 +235,121 @@ fn it_all_exports_in_place() {
         "{lo} {hi}"
     );
 }
+
+/// The front arm's printed moves near the leg (from the chamfer's end out to half the arm), at
+/// heights between `lo` and `hi`: how far its lines stand from the arm's axis.
+fn front_arm_spread(p: &Toolpath, lo: f64, hi: f64) -> f64 {
+    printed(p)
+        .iter()
+        .filter(|m| m.1[1] < -(51.0 + 20.0) && m.1[1] > -(51.0 + 130.0) && m.1[0].abs() < 50.0)
+        .filter(|m| m.1[2] >= lo && m.1[2] < hi)
+        .map(|m| m.1[0].abs())
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn the_foots_arms_open_into_a_tube() {
+    // As it ships: 60 mm across at the widest (the lines' middles 24 mm out past the line's
+    // half), touching on the bed and at the top, open half way up.
+    let e = table(&[]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let foot = print(&e, "foot");
+    let bed = front_arm_spread(foot, 0.0, 3.0);
+    assert!(bed < 6.0, "{bed}");
+    let mid = front_arm_spread(foot, 70.0, 80.0);
+    assert!((mid - 27.0).abs() < 0.6, "{mid}");
+    assert!(front_arm_spread(foot, 20.0, 25.0) < mid - 5.0);
+    assert!(front_arm_spread(foot, 143.0, 150.0) < 6.0);
+    // Past `tube_end` it closes into the tip ring: next to the ring the lines are together.
+    let near_tip = printed(foot)
+        .iter()
+        .filter(|m| m.1[1] < -(51.0 + 262.0) && m.1[1] > -(51.0 + 270.0) && m.1[0].abs() < 50.0)
+        .map(|m| m.1[0].abs())
+        .fold(0.0, f64::max);
+    assert!(near_tip < 4.0, "{near_tip}");
+    // Off: a flat strip all the way up.
+    let flat = table(&[("tube", Literal::Bool(false))]);
+    let foot = print(&flat, "foot");
+    assert!(front_arm_spread(foot, 0.0, 150.0) < 3.0 + 1e-6);
+    // Wider, and closing later (75 %): open further along the arm.
+    let late = table(&[("tube_end", n(90.0)), ("tube_width", n(40.0))]);
+    let foot = print(&late, "foot");
+    assert!((front_arm_spread(foot, 70.0, 80.0) - 17.0).abs() < 0.6);
+    let out_far = printed(foot)
+        .iter()
+        .filter(|m| m.1[1] < -(51.0 + 230.0) && m.1[1] > -(51.0 + 236.0) && m.1[0].abs() < 50.0)
+        .filter(|m| m.1[2] > 50.0 && m.1[2] < 70.0)
+        .map(|m| m.1[0].abs())
+        .fold(0.0, f64::max);
+    assert!(out_far > 15.0, "{out_far}");
+}
+
+#[test]
+fn overhangs_get_closer_layers() {
+    // A wide tube leans far: the foot takes more layers than the 50 its leg needs at 3 mm, and
+    // the lines that lean most get the thinnest layers.
+    let wide = table(&[("tube_width", n(150.0))]);
+    assert!(wide.diagnostics.is_empty(), "{:?}", wide.diagnostics);
+    let foot = print(&wide, "foot");
+    let plain = table(&[("tube", Literal::Bool(false))]);
+    assert!(foot.layers > print(&plain, "foot").layers);
+    let thinnest = |lo: f64, hi: f64| {
+        printed(foot)
+            .iter()
+            .filter(|m| m.1[1] < -80.0 && m.1[1] > -150.0 && m.1[2] > lo && m.1[2] < hi)
+            .map(|m| foot.bead_of(m.0).1)
+            .fold(f64::INFINITY, f64::min)
+    };
+    // Low down it leans out most; half way it stands straight.
+    assert!(thinnest(15.0, 30.0) < thinnest(70.0, 80.0) - 0.2);
+}
+
+#[test]
+fn the_height_curves_shape_the_top() {
+    // Rising fast then flattening: a fifth of the way along, 80 % of the way down to the tip's
+    // height (150 → 112: 119.6), read as the graph draws it.
+    let e = table(&[
+        ("tube", Literal::Bool(false)),
+        (
+            "foot_curve",
+            Literal::List(vec![
+                Literal::List(vec![n(0.0), n(0.0)]),
+                Literal::List(vec![n(0.2), n(0.8)]),
+                Literal::List(vec![n(1.0), n(1.0)]),
+            ]),
+        ),
+    ]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let foot = print(&e, "foot");
+    let along = 0.2 * (280.0 - 8.0);
+    let top = top_z(foot, |q| {
+        (q[1] + 51.0 + along).abs() < 3.0 && q[0].abs() < 5.0
+    });
+    assert!((top - (150.0 - 38.0 * 0.8)).abs() < 1.0, "{top}");
+    // The top mount follows it too, unless it has its own.
+    let mount = print(&e, "mount");
+    let m_len = {
+        let t = (58.5 + 51.0) / 2.0 + 250.0 / 2f64.sqrt();
+        ((t - 58.5f64).powi(2) + (t - 51.0f64).powi(2)).sqrt()
+    };
+    let corner_out = |q: [f64; 3], f: f64| {
+        let d = ((q[0] - 58.5).powi(2) + (q[1] + 51.0).powi(2)).sqrt();
+        q[0] > 58.5 && q[1] < -51.0 && (d - f * (m_len - 8.0)).abs() < 3.0
+    };
+    let m_top = top_z(mount, |q| corner_out(q, 0.2));
+    assert!((m_top - (80.0 - 20.0 * 0.8)).abs() < 1.5, "{m_top}");
+    let own = table(&[
+        ("tube", Literal::Bool(false)),
+        ("same_curve", Literal::Bool(false)),
+        (
+            "foot_curve",
+            Literal::List(vec![
+                Literal::List(vec![n(0.0), n(0.0)]),
+                Literal::List(vec![n(0.2), n(0.8)]),
+                Literal::List(vec![n(1.0), n(1.0)]),
+            ]),
+        ),
+    ]);
+    let m_top = top_z(print(&own, "mount"), |q| corner_out(q, 0.2));
+    assert!((m_top - (80.0 - 20.0 * 0.2)).abs() < 1.5, "{m_top}");
+}

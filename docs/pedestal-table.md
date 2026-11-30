@@ -37,6 +37,34 @@ itself is level.
 Each move is extruded for its own layer height, so a thinner layer gets less plastic and, at
 the set flow, a faster move. The part rises flat from the bed and leans more the higher it goes.
 
+## Height curves
+
+The top along each arm follows a curve drawn in the settings (a list setting shown as a graph):
+from the leg (0) to the tip ring (1) along the arm, from the leg's height (0) to the tip's (1).
+`[[0, 0], [1, 1]]` is a straight slope; a point near the start makes it drop fast and flatten.
+The engine reads it exactly as the graph draws it (`graph(…, smooth: true, level: false)`, the
+editor's curve). The top mount has its own, or uses the foot's (`Height along the arm as the
+foot's`, on as it ships). Each line out and back in carries 47 points along it, so the curve
+(and the tube) can bend it.
+
+## The foot's hollow arms
+
+The foot's arms open into a tube, stiffer against twisting than a flat strip. The two lines of
+each arm move apart, each to its own side:
+- **How far:** up to `Widest across an arm` (outside, 60 mm as it ships), times the tube curve
+  at that height (0 on the bed, 1 half way, 0 at the top as it ships: the lines touch on the bed
+  and at the top).
+- **Along the arm:** fully open up to `Full tube along the arm until` (50 %), then closing
+  smoothly (an S-curve) into the tip ring.
+- **At the leg:** it opens from where the chamfer leaves the leg, so the leg's faces stay covered
+  and the screws always go through the wall (opening the chamfer's corners along the face put
+  the side faces' screws, half way up, in the opening).
+
+The foot is a surface (25 sections up its height) sliced along its wall,
+`contour(…, across: true, flat_top: true)`: closer layers where the wall leans (`Closer layers
+on overhangs` 86 %, `Steep curve` 0.85, `Steep curve pivot` 73°, the other templates' defaults),
+every line the same number of layers, ending on the non-planar top.
+
 ## The top mount's arms
 
 The tips sit on the corners of a square, so the tabletop's holes (their own diameter) line up.
