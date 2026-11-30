@@ -516,3 +516,45 @@ fn tip_holes_go_as_deep_as_set_then_close() {
     assert!(ring_reach(foot, f_tip, 100.0, 103.0) < 6.0);
     assert!((ring_reach(mount, m_tip, 3.0, 61.0) - 8.0).abs() < 0.01);
 }
+
+#[test]
+fn the_arms_corner_can_be_a_fillet() {
+    // A 10 mm corner where the front arm leaves the leg (flat arms): the chamfer cuts straight
+    // across, its middle 7.07 mm from the corner it cuts (10 / √2); the fillet curves round it,
+    // tangent to the face and the arm's line, its middle a quarter of the way in on each
+    // (3.54 mm).
+    let nearest_to_corner = |corner: &str| {
+        let e = table(&[
+            ("tube", Literal::Bool(false)),
+            ("screws", Literal::Bool(false)),
+            ("foot_chamfer", n(10.0)),
+            ("foot_corner", Literal::Text(corner.into())),
+            ("mount_corner", Literal::Text(corner.into())),
+        ]);
+        assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+        let foot = print(&e, "foot");
+        // The corner it cuts: the face (y −51) meets the arm's line (x −3). The nearest any
+        // printed move near it comes, in plan.
+        let c = [-3.0, -51.0];
+        printed(foot)
+            .iter()
+            .filter(|m| m.1[2] > 5.0 && m.1[2] < 8.0)
+            .map(|m| (foot.points[m.0 - 1], foot.points[m.0]))
+            .filter(|(a, b)| {
+                [a, b]
+                    .iter()
+                    .all(|q| (q[0] - c[0]).hypot(q[1] - c[1]) < 16.0 && q[1] < -50.9 && q[0] < -2.9)
+            })
+            .map(|(a, b)| {
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let l2 = (dx * dx + dy * dy).max(1e-12);
+                let t = (((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2).clamp(0.0, 1.0);
+                (a[0] + t * dx - c[0]).hypot(a[1] + t * dy - c[1])
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let chamfer = nearest_to_corner("chamfer");
+    let fillet = nearest_to_corner("fillet");
+    assert!((chamfer - 10.0 / 2f64.sqrt()).abs() < 0.3, "{chamfer}");
+    assert!((fillet - 2.5 * 2f64.sqrt()).abs() < 0.3, "{fillet}");
+}

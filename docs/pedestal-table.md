@@ -70,8 +70,10 @@ each arm move apart, each to its own side:
   smoothly (an S-curve) into the tip ring.
 - **At the leg:** the line runs along the leg's face out to the tube, then turns straight out
   along it, as if the face and the tube were joined: their edge curves up the height with the
-  tube. A chamfer (0 as it ships: square) runs along that edge, the same size all the way up,
-  from that far before it on the face to as far out along the tube. Where the tube (and its
+  tube. A corner (0 as it ships: square) runs along that edge, the same size all the way up,
+  from that far before it on the face to as far out along the tube: a chamfer (straight across)
+  or a fillet (`Corner shape`: a curve tangent to the face and the arm's line, a quadratic Bézier
+  round the corner it cuts, 12 pieces). The top mount has the same choice. Where the tube (and its
   chamfer) opens a face over a screw hole, a warning says so; as it ships the faces with two
   screws (half way up, where the tube is widest) are the front and back, further from the arm.
 
