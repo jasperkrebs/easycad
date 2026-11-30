@@ -5,15 +5,15 @@ band of layers printed to bond weakly, so they come apart by hand after printing
 opens like a slinky. Two lamps to test first: an uplight whose trumpet head tips over, and a
 pendant hanging in a U from both ends with a light in each end.*
 
-Three pieces:
+Two pieces:
 
 - **The Coil Sketcher** (`web/coil-sketcher/index.html`, served at `…/coil-sketcher/`): designs the
   lamp and shows how it settles under its own weight. Built as a Claude artifact and moved in as
   one self-contained HTML file, like the Thread Lampshade Sketcher ([sketcher.md](sketcher.md)).
   It draws, simulates and exports; **Save for EasyCAD** writes a Coil project to print.
-- **The Coil template** (`web/templates/coil.easycad`): prints a design.
-- **The Coil adhesion test** (`web/templates/coil-adhesion-test.easycad`): the test prints that
-  find the settings for the weak band.
+- **The Coil project** (`web/templates/coil.easycad`): the sketcher inside EasyCAD. Its settings
+  window draws the shape and the band with handles and shows how the coil settles; it prints the
+  lamp, or one of the adhesion tests that find the settings for the weak band (`piece`).
 
 ## The sketcher
 
@@ -58,20 +58,45 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   path, for the pellet extruder's lag.
 - **Print:** layer height, line width, flow, steady start (pellets); the Ginger G1.
 
+- **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging:
+  `cord_spacing`, `hang_height`, `cord_length`, `hold` cord or rigid fitting, `fit_angle`,
+  `light_weight`, `light_depth`): only for the settings window's preview, never in the G-code.
+
 The sketcher's **Save for EasyCAD** fills `height`, `inside`, `outside`, `bend_dir`,
-`release_from`, `release_to`, `layer` and `line`; the release lift and extrusion come from the
-adhesion test.
+`release_from`, `release_to`, `layer`, `line` and the physics settings; the release lift and
+extrusion come from the adhesion tests.
 
-## The adhesion test
+## Editors
 
-A vase-mode cylinder, the same spiral:
+The Coil's settings window (`web/js/coil.js`, wired in like the Petal's, `custom` in
+`renderSettings`) edits the same settings as the plain rows, so the recipe stays the source of
+truth:
+
+- **Shape:** both sides on one canvas, inside of the bend on the right, drawn with the engine's own
+  smooth curve and the bead's width. Drag a handle (its height between its neighbours, the ends
+  stay at the ends); double-click to add or remove one; **+ handle**, **− handle**; the sides
+  linked (one drag moves both) or shaped separately; the stem's outside Ø (every handle at the
+  bottom radius) and the selected handle's radius and height in mm. The released band is shaded
+  over it: drag an edge, or the band itself.
+- **Physics,** under **Mount**: the coil as it settles once released, side on across the bend (or
+  in the cords' plane), fused turns grey and released ones blue, with the floor or the cords; its
+  readouts (tip and whether it stands, the widest gap, the weight; hanging: how far below the
+  cords, the ends' tilt, the cords' pulls or the fittings' loads). It runs in the page a few
+  milliseconds a frame, keeping its pose when a setting changes; **Settle again** starts it over
+  from the push. The model is the sketcher's, moved to `web/js/coil-physics.js` (shared by both),
+  reading the shape through the engine's smooth curve.
+
+## The adhesion tests
+
+`piece` = ladder, switch or tall test: a vase-mode cylinder as wide as the lamp's stem (its bottom
+row), the same spiral:
 
 - **Ladder:** a bonded base, then test bands each lifting more and extruding less than the one
   below (`lift_first` + k·`lift_step`, `extrusion_first` − k·`extrusion_step`), with bonded bands
   between. Find the band that prints cleanly, stands, and separates by hand without tearing.
-- **Switch:** weak on the +Y half of every turn over a section: how sharp the change is, how far
+- **Switch:** with the lamp's `release_lift` and `release_extrusion`, weak on the +Y half of every turn over a section: how sharp the change is, how far
   early to switch.
-- **Tall:** one long weak section: does it stay standing while it prints?
+- **Tall:** with the lamp's band settings, one long weak section: does it stay standing while it prints?
 
 Then measure an opened section (does it spring back or stay; its bend under its own weight) and
 fit the material in the sketcher.
@@ -81,11 +106,16 @@ fit the material in the sketcher.
 `crates/core/src/coil_tests.rs`: the coil is one spiral with no step between turns and reaches its
 height; the band prints 0.6 mm higher with 85 % of the plastic and nothing else changes; a wider
 side shifts the circles toward it; the ladder lifts each band by its own amount and leaves the
-bands between alone; every test mode prints; the sketcher only sets settings the template has.
+bands between alone; every test prints a cylinder as wide as the stem; the switch test uses the
+lamp's band settings; the sketcher only sets settings the template has. `scripts/coil.test.mjs`:
+the settings become the physics' own, the physics uses the engine's curve, the uplight tips and
+still stands, stiffer layers tip less.
 
 ## Open
 
 - A Coil project's corners print smooth (the template's `graph` has none).
 - The sketcher's physics is a model: the stiffness, how a released layer behaves (springs back or
   stays) and the weak band's settings all come from the test prints.
+- A soft pendant settles slowly in the settings window (thousands of steps; it says so while it
+  settles, and "not settled" past 6000).
 - The lamp parts (the rigid fittings, the lights' housings) aren't printed here.

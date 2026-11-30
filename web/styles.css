@@ -2380,3 +2380,17 @@ body[data-render] .view-legend {
 .batch-setup:last-child .batch-move:nth-child(2) {
   visibility: hidden;
 }
+
+/* The Coil's physics (coil.js): the settling coil under the mount choice, with its readouts. */
+.coil-physics {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.coil-readout {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
