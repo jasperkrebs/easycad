@@ -1,0 +1,187 @@
+//! The Coil template (web/templates/coil.easycad): the coil lamp printed as one vase spiral with a
+//! band of weakly bonded layers ([coil.md](../../../docs/coil.md)), and the adhesion test print
+//! (web/templates/coil-adhesion-test.easycad) that finds the settings for that band.
+
+use crate::eval::{Evaluation, Quality, evaluate};
+use crate::toolpath::Toolpath;
+use easycad_lang::{Literal, set_values};
+
+const COIL: &str = include_str!("../../../web/templates/coil.easycad");
+const TEST: &str = include_str!("../../../web/templates/coil-adhesion-test.easycad");
+
+fn run(src: &str, values: &[(&str, Literal)]) -> Evaluation {
+    let v: Vec<(String, Literal)> = values
+        .iter()
+        .map(|(k, x)| (k.to_string(), x.clone()))
+        .collect();
+    evaluate(&set_values(src, &v).unwrap(), Quality::Final)
+}
+
+fn n(x: f64) -> Literal {
+    Literal::Number(x)
+}
+
+fn table(rows: &[[f64; 2]]) -> Literal {
+    Literal::List(
+        rows.iter()
+            .map(|r| Literal::List(vec![n(r[0]), n(r[1])]))
+            .collect(),
+    )
+}
+
+fn path(e: &Evaluation) -> &Toolpath {
+    &e.prints.first().expect("it prints").path
+}
+
+/// The printing moves' indices.
+fn printing(p: &Toolpath) -> Vec<usize> {
+    (1..p.points.len()).filter(|&i| !p.travel[i]).collect()
+}
+
+#[test]
+fn the_coil_is_one_spiral_with_no_seam() {
+    let e = run(COIL, &[("release_lift", n(0.0))]);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let moves = printing(p);
+    assert!(moves.len() > 1000);
+    // From one point to the next the line never climbs more than a fraction of a layer (2.5 mm):
+    // no step where one turn ends and the next starts.
+    let steepest = moves
+        .windows(2)
+        .map(|w| (p.points[w[1]][2] - p.points[w[0]][2]).abs())
+        .fold(0.0, f64::max);
+    assert!(steepest < 0.1, "a step of {steepest} mm");
+    // Up to the printed height (700 mm), on whole layers.
+    let top = moves.iter().map(|&i| p.points[i][2]).fold(0.0, f64::max);
+    assert!((top - 700.0).abs() < 2.6, "top at {top}");
+}
+
+#[test]
+fn the_released_band_prints_higher_with_less_plastic() {
+    let plain = run(
+        COIL,
+        &[("release_lift", n(0.0)), ("release_extrusion", n(100.0))],
+    );
+    let weak = run(COIL, &[]);
+    let (a, b) = (path(&plain), path(&weak));
+    assert_eq!(a.points.len(), b.points.len());
+    for i in printing(a) {
+        let z = a.points[i][2];
+        let dz = b.points[i][2] - z;
+        // Well inside the band (575..700 mm, easing over a layer at each end): 0.6 mm higher and
+        // 85 % of the plastic; well below it, as before.
+        if z > 580.0 && z < 695.0 {
+            assert!((dz - 0.6).abs() < 1e-9, "{dz} at {z}");
+            assert!(
+                (b.flow[i] / a.flow[i] - 0.85).abs() < 1e-6,
+                "flow at {z}: {} / {}",
+                b.flow[i],
+                a.flow[i]
+            );
+        } else if z < 570.0 {
+            assert!(dz.abs() < 1e-12, "lifted at {z}");
+            assert!((b.flow[i] - a.flow[i]).abs() < 1e-12, "flow changed at {z}");
+        }
+    }
+}
+
+#[test]
+fn a_wider_side_leans_the_turns_toward_it() {
+    // The inside of the bend 40 mm, the outside 20, the inside toward +X: circles of 30 mm whose
+    // centre sits 10 mm toward +X.
+    let e = run(
+        COIL,
+        &[
+            ("height", n(100.0)),
+            ("inside", table(&[[0.0, 40.0], [1.0, 40.0]])),
+            ("outside", table(&[[0.0, 20.0], [1.0, 20.0]])),
+            ("release_from", n(0.0)),
+            ("release_to", n(0.0)),
+        ],
+    );
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let mid: Vec<usize> = printing(p)
+        .into_iter()
+        .filter(|&i| p.points[i][2] > 20.0 && p.points[i][2] < 80.0)
+        .collect();
+    let (lo, hi) = mid.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &i| {
+        (lo.min(p.points[i][0]), hi.max(p.points[i][0]))
+    });
+    assert!(
+        (lo + 20.0).abs() < 0.2 && (hi - 40.0).abs() < 0.2,
+        "x from {lo} to {hi}"
+    );
+}
+
+#[test]
+fn the_adhesion_ladder_steps_lift_and_extrusion_band_by_band() {
+    let e = run(TEST, &[]);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let flat = run(TEST, &[("lift_first", n(0.0)), ("lift_step", n(0.0))]);
+    let q = path(&flat);
+    assert_eq!(p.points.len(), q.points.len());
+    // The defaults: a 20 mm fused base, then 6 test bands of 15 mm with 10 mm fused between,
+    // lifting 0.2, 0.35, … mm. In the middle of test band k: lift 0.2 + 0.15 k.
+    for k in 0..6 {
+        let z0 = 20.0 + 25.0 * k as f64;
+        let inside: Vec<usize> = printing(q)
+            .into_iter()
+            .filter(|&i| q.points[i][2] > z0 + 4.0 && q.points[i][2] < z0 + 11.0)
+            .collect();
+        assert!(!inside.is_empty());
+        for i in inside {
+            let dz = p.points[i][2] - q.points[i][2];
+            assert!(
+                (dz - (0.2 + 0.15 * k as f64)).abs() < 1e-6,
+                "band {k}: {dz}"
+            );
+        }
+        // The fused band above it isn't lifted.
+        let between: Vec<usize> = printing(q)
+            .into_iter()
+            .filter(|&i| q.points[i][2] > z0 + 18.0 && q.points[i][2] < z0 + 22.0)
+            .collect();
+        for i in between {
+            assert!(
+                (p.points[i][2] - q.points[i][2]).abs() < 1e-9,
+                "fused band {k} lifted"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_adhesion_test_prints() {
+    for mode in ["ladder", "switch", "tall"] {
+        let e = run(TEST, &[("test", Literal::Text(mode.into()))]);
+        assert!(e.errors().next().is_none(), "{mode}: {:?}", e.diagnostics);
+        assert!(!path(&e).points.is_empty(), "{mode} prints nothing");
+    }
+}
+
+#[test]
+fn the_coil_sketcher_fills_settings_the_template_has() {
+    // The Coil Sketcher (web/coil-sketcher/) saves a Coil project by setting these in the
+    // template's text: each must still be a setting there, or its value would be lost.
+    let sketcher = include_str!("../../../web/coil-sketcher/index.html");
+    let names: Vec<&str> = sketcher
+        .split("setParam(t, '")
+        .skip(1)
+        .filter_map(|s| s.split('\'').next())
+        .collect();
+    assert!(names.len() >= 8, "found {names:?}");
+    for name in names {
+        let declared = COIL.lines().any(|l| {
+            l.strip_prefix("param ")
+                .and_then(|r| r.split('=').next())
+                .is_some_and(|k| k.trim() == name)
+        });
+        assert!(
+            declared,
+            "the sketcher sets `{name}`, which the template doesn't have"
+        );
+    }
+}

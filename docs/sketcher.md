@@ -32,3 +32,5 @@ bead tube mesh, STL/zip writers) in a plain script, the UI as an ES module. thre
 capability; elsewhere through an ordinary browser download.
 
 It's a sketching tool, so unlike the app it shows hints and explanations on screen.
+
+The coil lamps have a sketcher of their own, built the same way: [coil.md](coil.md).

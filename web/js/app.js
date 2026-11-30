@@ -40,6 +40,8 @@ const TEMPLATES = [
   { id: 'lampshade', name: 'Lampshade' },
   { id: 'lamp', name: 'Lamp' },
   { id: 'petal', name: 'Petal' },
+  { id: 'coil', name: 'Coil' },
+  { id: 'coil-adhesion-test', name: 'Coil adhesion test' },
   { id: 'vessel', name: 'Vessel' },
   { id: 'salt-shaker', name: 'Salt & pepper shaker' },
   { id: 'nutcracker', name: 'Nutcracker' },
