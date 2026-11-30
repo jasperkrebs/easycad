@@ -4,7 +4,7 @@ printer "Ginger G1"
 #~ printer {"printer":"pellet","settings":{"center.0":500,"center.1":200,"travelSpeed":83.3,"maxFlow":260,"multiplier":1.1,"endLift":50,"includeStartEnd":true,"pellet.up":205,"pellet.mid":195,"pellet.down":190,"pellet.bed":70,"pellet.pa":0,"pellet.purge":6500,"pellet.fan":100}}
 note "EasyGCode's coat hanger, simpler: a rounded rectangle printed in vase mode, one continuous line, its flat front covered in hooks (EasyGCode's spikes) and two hanging pockets on the back."
 note "Hooks: at each place the line turns straight out from the wall, runs along a short way, and turns straight back in (90° each). They sit on the front's flat stretch only, with room left free at its ends and at the bottom and top if set. Where they go is EasyGCode's: random places, as many as the density asks, then spread out so none come too close (the same seed gives the same places). They print at their own flows (out, along, back), can tilt up or down, and can be extruded for a bead of their own."
-note "Hanging pockets: hung upside down on two long flat hooks in the wall. At a set layer the line leaves the back wall through a gap, crosses the inside on a smooth curve to the front wall, runs along its inside, and crosses back: a bridge the wall hook goes under, printed slowly. The layers above shift it back to the plain back wall, step by step. The two pockets sit symmetrically, a set distance apart."
+note "Hanging pockets: hung upside down on two long flat hooks in the wall. At a set layer the line leaves the back wall through a gap, crosses the inside on a smooth curve, as far in as set (all the way to the front wall's inside, or only a few mm for a shallow slot), runs along there, and crosses back: a bridge the wall hook goes under, printed slowly. The layers above shift it back to the plain back wall, step by step. The two pockets sit symmetrically, a set distance apart."
 note "Flows are volumetric (mm³/s): the wall's, each part of a hook, the pockets' bridges and the brim. Wherever the line bends (the rounded corners, the pockets' curves) it can have a flow of its own (slower, so the bead isn't pulled in across the bend). After a slow part the speed can ramp back up at a set acceleration, and ease down into the next one at a rate of its own."
 
 group "Shape"
@@ -45,7 +45,8 @@ group "Hanging pockets"
 param hangers    = true                            "Hanging pockets on the back"
 param spacing    = 331.7 mm in 20..1000 step 1      "Distance between them (middle to middle)"  when hangers
 param gap        = 85 mm   in 5..400 step 1        "Gap in the back wall (each)"  when hangers
-param pocket     = 45 mm   in 2..400 step 1        "Pocket along the front's inside (each)"  when hangers
+param pocket     = 45 mm   in 2..400 step 1        "Pocket length, along its far side (each)"  when hangers
+param pocket_in  = 0 mm    in 0..200 step 0.5      "How far in from the back (0: all the way, against the front)"  when hangers
 param hang_layer = 7       in 1..500 step 1        "Starts at layer"  when hangers
 param hang_blend = 65      in 1..500 step 1        "Back to the plain wall over (layers)"  when hangers
 param bridge_flow = 6.86   in 0.5..400 step 0.01   "Bridge flow (mm³/s)"  when hangers
@@ -88,10 +89,14 @@ around = length(plain)
 
 # ---------------------------------------------------------------- the hanging pockets
 # Each: from the gap's first edge A on the back wall a Bézier (tangent to the wall, EasyGCode's
-# handles a third of the way) to the pocket's first end on the front's inside (a line in from
-# the front), along it, and a Bézier back to the gap's far edge B.
+# handles a third of the way) to the pocket's first end, `pocket_in` in from the back (or on the
+# front's inside), along it, and a Bézier back to the gap's far edge B.
 hy  = depth / 2
-py  = -depth / 2 + line
+# How far in it goes: `pocket_in` from the back wall's line, at most (and with 0) against the
+# front wall, a line in from it (the beads touching).
+reach = depth - line
+py  = hy - pick(greater(pocket_in, 0), min(pocket_in, reach), reach)
+in_ok = require(1, less(pocket_in, reach + 0.001), "The pockets can only go in as far as the front wall: they stop against it", warn: true)
 bt  = range(1 / 32, 1, count: 32)
 bm  = 1 - bt
 pn  = max(8, ceil(pocket))

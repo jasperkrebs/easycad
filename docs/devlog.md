@@ -81,6 +81,12 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-11-30: coat hanger: pockets only as deep as needed (recipe-developer)
+
+"How far in from the back" (mm, 0: all the way, as before): the pocket's far side sits that far
+in from the back wall, capped against the front wall (a warning past it), so a shallow slot is
+enough for the wall hook. Test: `pockets_go_in_only_as_far_as_set`.
+
 ## 2026-11-30: pedestal table: height curves, hollow arms (recipe-developer)
 
 The arms' height along their length follows a drawn curve (one per part, or the foot's for both),
@@ -91,6 +97,10 @@ leg's faces and screws stay covered), sliced along the wall with overhang pacing
 curve exactly as the app's graph editor draws it (the smooth graph was level at both ends, so a
 drawn "fast then flat" curve printed differently). Tests: `the_foots_arms_open_into_a_tube`,
 `overhangs_get_closer_layers`, `the_height_curves_shape_the_top`, `a_drawn_graph_is_the_editors_curve`.
+Then the owner saw kinks where the tube closes: `contour(across)` paced each line on its own,
+so neighbouring lines' layers stepped apart. Now every layer is the same share of the way up
+every line, paced by height from the tube's steepest lean (the same rule), the slope along an arm
+even from move to move (test: `the_layers_run_smoothly_along_the_arms`).
 Open: the tube's defaults (60 mm, half way) are guesses until a print.
 
 ## 2026-11-29: coat hanger: hooks closed onto the wall, slower corners (recipe-developer)

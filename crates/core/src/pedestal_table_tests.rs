@@ -67,15 +67,27 @@ fn a_table_as_it_ships() {
     assert!((top_z(foot, tip) - 112.0).abs() < 1e-6);
     let far = printed(foot).iter().map(|m| -m.1[1]).fold(0.0, f64::max);
     assert!((far - (lb + 280.0 + 5.0 + 3.0)).abs() < 0.1, "{far}");
-    // Whole layers at the leg (50 of 3 mm); along the arms each move is extruded for its own,
-    // thinner layer: 112/150 of the leg's at the tip.
+    // Whole layers at the leg (at most 3 mm, a little closer where the tube leans out or in);
+    // along the arms each move is extruded for its own, thinner layer: 112/150 of the leg's
+    // at the tip, layer for layer (every layer the same share of the way up every line).
     let layer = |i: usize| foot.bead_of(i).1;
-    let leg_moves: Vec<usize> = printed(foot)
+    let leg_moves: Vec<(usize, f64)> = printed(foot)
         .iter()
         .filter(|m| at_leg(m.1) && m.1[2] > 10.0 && m.1[2] < 140.0)
-        .map(|m| m.0)
+        .map(|m| (m.0, m.1[2]))
         .collect();
-    assert!(leg_moves.iter().all(|&i| (layer(i) - 3.0).abs() < 1e-6));
+    assert!(
+        leg_moves
+            .iter()
+            .all(|&(i, _)| layer(i) <= 3.0 + 1e-6 && layer(i) > 2.8)
+    );
+    // Half way up it stands straight: the full layer.
+    assert!(
+        leg_moves
+            .iter()
+            .filter(|m| (m.1 - 75.0).abs() < 3.0)
+            .all(|&(i, _)| (layer(i) - 3.0).abs() < 0.05)
+    );
     let tip_moves: Vec<usize> = printed(foot)
         .iter()
         .filter(|m| tip(m.1) && m.1[2] > 10.0 && m.1[2] < 100.0)
@@ -85,7 +97,22 @@ fn a_table_as_it_ships() {
     assert!(
         tip_moves
             .iter()
-            .all(|&i| (layer(i) - 3.0 * 112.0 / 150.0).abs() < 1e-6)
+            .all(|&i| layer(i) <= 3.05 * 112.0 / 150.0 && layer(i) > 2.8 * 112.0 / 150.0)
+    );
+    // Without the tube: whole 3 mm layers at the leg, 112/150 of it at the tip.
+    let flat = table(&[("tube", Literal::Bool(false))]);
+    let flat = print(&flat, "foot");
+    assert!(
+        printed(flat)
+            .iter()
+            .filter(|m| at_leg(m.1) && m.1[2] > 10.0 && m.1[2] < 140.0)
+            .all(|m| (flat.bead_of(m.0).1 - 3.0).abs() < 1e-6)
+    );
+    assert!(
+        printed(flat)
+            .iter()
+            .filter(|m| tip(m.1) && m.1[2] > 10.0 && m.1[2] < 100.0)
+            .all(|m| (flat.bead_of(m.0).1 - 3.0 * 112.0 / 150.0).abs() < 1e-6)
     );
     // The top mount: shown turned over under the tabletop, printed flat on the bed.
     let mount = print(&e, "mount");
@@ -352,4 +379,34 @@ fn the_height_curves_shape_the_top() {
     ]);
     let m_top = top_z(print(&own, "mount"), |q| corner_out(q, 0.2));
     assert!((m_top - (80.0 - 20.0 * 0.2)).abs() < 1.5, "{m_top}");
+}
+
+#[test]
+fn the_layers_run_smoothly_along_the_arms() {
+    // Every layer the same share of the way up every line: along a straight arm (a straight
+    // height curve) each layer climbs evenly, never stepping between neighbouring moves, also
+    // where the tube closes.
+    for end in [52.0, 75.0, 90.0] {
+        let e = table(&[("tube_end", n(end))]);
+        let p = print(&e, "foot");
+        let q = &p.points;
+        let mut worst: f64 = 0.0;
+        for i in 2..q.len() {
+            let (a, b, c) = (q[i - 2], q[i - 1], q[i]);
+            let on_arm =
+                |r: [f64; 3]| r[1] < -75.0 && r[1] > -300.0 && r[0].abs() < 40.0 && r[2] > 6.0;
+            if p.travel[i] || p.travel[i - 1] || !(on_arm(a) && on_arm(b) && on_arm(c)) {
+                continue;
+            }
+            let (d1, d2) = (
+                (b[0] - a[0]).hypot(b[1] - a[1]),
+                (c[0] - b[0]).hypot(c[1] - b[1]),
+            );
+            if d1 < 1.0 || d2 < 1.0 {
+                continue;
+            }
+            worst = worst.max(((c[2] - b[2]) / d2 - (b[2] - a[2]) / d1).abs());
+        }
+        assert!(worst < 0.01, "{end} %: {worst}");
+    }
 }

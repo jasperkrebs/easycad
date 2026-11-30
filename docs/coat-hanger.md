@@ -38,8 +38,10 @@ straight back in: a staple sticking out `Length` mm, tilted up or down (`Tilt`).
 The coat hanger hangs upside down on two long flat hooks in the wall; the pockets are what sits on
 them. At `Starts at layer` the line leaves the back wall at the first edge of a gap (`Gap in the
 back wall`), crosses the inside on a Bézier curve (tangent to the wall, EasyGCode's handles a third
-of the way) to the front's inside (a line in from the front), runs along it (`Pocket`), and crosses
-back to the gap's far edge: a bridge, printed at `Bridge flow`. The layers above shift every point
+of the way) as far in as `How far in from the back` (mm from the back wall's line; 0 or more
+than fits: against the front wall, a line in from it), runs along there (`Pocket length`), and
+crosses back to the gap's far edge: a bridge, printed at `Bridge flow`. A few mm in makes only a
+shallow slot for the hook's flat end, leaving the front untouched. The layers above shift every point
 back to its own place on the plain back wall, step by step over `Back to the plain wall over`
 layers (each point's place along the pocket's own length: EasyGCode's tags). Two of them, the same,
 `Distance between them` apart (middle to middle, symmetric about the middle). Where a layer shifts
