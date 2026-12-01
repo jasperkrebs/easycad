@@ -2394,3 +2394,10 @@ body[data-render] .view-legend {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* The Coil's shape editor: the selected handle's kind. */
+.coil-kinds .btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}

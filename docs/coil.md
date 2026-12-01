@@ -50,8 +50,10 @@ the U the coil makes by itself.
 One continuous spiral (`spiralize` through one circle per layer), so there is no seam:
 
 - **Shape:** `inside` and `outside` tables `[height 0..1, radius to the bead's middle]`, read with
-  smooth curves (corners from the sketcher print smooth); each turn's circle has their average
-  radius and is shifted toward the wider side, in the direction `bend_dir`.
+  `table_graph`: a row is smooth, a corner (`[u, r, 1]`, also what the sketcher's sharp handles
+  save as) or has its own tangents (`[u, r, 2, slope in, slope out, arm in, arm out]`, slopes in
+  mm of radius per whole height); each turn's circle has their average radius and is shifted
+  toward the wider side, in the direction `bend_dir`.
 - **Release:** between `release_from` and `release_to` the layers bond weakly two ways at once,
   easing in and out over a layer: `lift` (the nozzle `release_lift` higher, the same bead) and
   `adjust` (`release_extrusion` of the plastic). **Switch early** moves the band down by that much
@@ -73,11 +75,21 @@ The Coil's settings window (`web/js/coil.js`, wired in like the Petal's, `custom
 truth:
 
 - **Shape:** both sides on one canvas, inside of the bend on the right, drawn with the engine's own
-  smooth curve and the bead's width. Drag a handle (its height between its neighbours, the ends
-  stay at the ends); double-click to add or remove one; **+ handle**, **− handle**; the sides
-  linked (one drag moves both) or shaped separately; the stem's outside Ø (every handle at the
-  bottom radius) and the selected handle's radius and height in mm. The released band is shaded
-  over it: drag an edge, or the band itself.
+  curve and the bead's width, walls leaning more than 55° from upright in red.
+  - **View:** stretched sideways by default (the radius fills the width; **True shape** for the
+    real proportions); zoom with the wheel or two fingers (to ×30), drag the empty canvas to pan
+    when zoomed in, **Fit** to see it all.
+  - **Handles:** drag one (snapped to 0.5 mm radius and 1 mm height, 0.1 and 0.25 mm from ×4;
+    its height between its neighbours, the ends stay at the ends); double-click to add or remove
+    one; **+ handle**, **− handle**; the selected handle's radius, height and kind.
+  - **Kinds:** **Smooth** (a circle: the curve never overshoots it), **Corner** (a diamond: each
+    side straight for its neighbour) or **Tangents** (a square, with two arms: drag an arm's end
+    to turn the tangent and to make it longer, fuller, or shorter, tighter; **Split the arms** to
+    turn each on its own, a corner with curved sides; **Tangent** sets the angle from upright in
+    degrees, outward positive). Turning a handle into tangents keeps the curve as it was.
+  - The sides linked (one drag moves both) or shaped separately; the stem's outside Ø (every
+    handle at the bottom radius).
+  - The released band is shaded over it: drag an edge, or (not zoomed) the band itself.
 - **Physics,** under **Mount**: the coil as it settles once released, side on across the bend (or
   in the cords' plane), fused turns grey and released ones blue, with the floor or the cords; its
   readouts (tip and whether it stands, the widest gap, the weight; hanging: how far below the
@@ -108,12 +120,12 @@ height; the band prints 0.6 mm higher with 85 % of the plastic and nothing else 
 side shifts the circles toward it; the ladder lifts each band by its own amount and leaves the
 bands between alone; every test prints a cylinder as wide as the stem; the switch test uses the
 lamp's band settings; the sketcher only sets settings the template has. `scripts/coil.test.mjs`:
-the settings become the physics' own, the physics uses the engine's curve, the uplight tips and
+the settings become the physics' own, the physics uses the engine's curve (corners and tangents
+included, against the engine's closed forms), the uplight tips and
 still stands, stiffer layers tip less.
 
 ## Open
 
-- A Coil project's corners print smooth (the template's `graph` has none).
 - The sketcher's physics is a model: the stiffness, how a released layer behaves (springs back or
   stays) and the weak band's settings all come from the test prints.
 - A soft pendant settles slowly in the settings window (thousands of steps; it says so while it

@@ -221,3 +221,64 @@ fn the_coil_sketcher_fills_settings_the_template_has() {
         );
     }
 }
+
+/// A list setting's rows as written, each as long as it is.
+fn rows(rows: &[&[f64]]) -> Literal {
+    Literal::List(
+        rows.iter()
+            .map(|r| Literal::List(r.iter().map(|&x| n(x)).collect()))
+            .collect(),
+    )
+}
+
+/// The largest distance from the Z axis of the printed turns between two heights.
+fn widest(p: &crate::toolpath::Toolpath, z0: f64, z1: f64) -> f64 {
+    printing(p)
+        .into_iter()
+        .filter(|&i| p.points[i][2] > z0 && p.points[i][2] < z1)
+        .map(|i| p.points[i][0].hypot(p.points[i][1]))
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a_profile_row_can_be_a_corner_or_have_its_own_tangents() {
+    // A 100 mm cylinder of 30 mm with a bulge to 50 mm at half height, both sides alike.
+    let lamp = |middle: &[f64]| {
+        let t = rows(&[&[0.0, 30.0], middle, &[1.0, 30.0]]);
+        run(
+            COIL,
+            &[
+                ("height", n(100.0)),
+                ("inside", t.clone()),
+                ("outside", t),
+                ("release_from", n(0.0)),
+                ("release_to", n(0.0)),
+            ],
+        )
+    };
+    let smooth = lamp(&[0.5, 50.0]);
+    let corner = lamp(&[0.5, 50.0, 1.0]);
+    let full = lamp(&[0.5, 50.0, 2.0, 0.0, 0.0, 0.5, 0.5]);
+    for e in [&smooth, &corner, &full] {
+        assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    }
+    let (smooth, corner, full) = (path(&smooth), path(&corner), path(&full));
+    // All reach about the bulge's 50 mm at half height (the nearest turn to it).
+    for p in [smooth, corner, full] {
+        assert!(
+            (widest(p, 45.0, 55.0) - 50.0).abs() < 1.5,
+            "{}",
+            widest(p, 45.0, 55.0)
+        );
+    }
+    // Just below the middle the corner is already narrowing (a point), the smooth bulge is
+    // round, and long level tangents keep it wide longer.
+    let below = |p| widest(p, 38.0, 40.0);
+    assert!(
+        below(corner) < below(smooth) && below(smooth) < below(full),
+        "{} {} {}",
+        below(corner),
+        below(smooth),
+        below(full)
+    );
+}

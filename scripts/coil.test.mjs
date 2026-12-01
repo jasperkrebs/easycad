@@ -51,7 +51,7 @@ test("the template's settings become the physics' own", () => {
   assert.equal(S.E, 16600);
   assert.equal(S.mount, 'stand');
   assert.equal(S.profile.length, 5);
-  assert.deepEqual(S.profile[4], { u: 1, r: 58.5 });
+  assert.deepEqual(S.profile[4], { u: 1, r: 58.5, row: [1, 58.5] });
   assert.ok(S.levelEnds);
   // Hanging: the cords, and each end's light.
   const hang = coilSettings((n) => ({ ...v, mount: 'hang', hold: 'rigid fitting', fit_angle: 12 })[n]);
@@ -70,6 +70,28 @@ test('the physics follows the shape the engine prints (its smooth curve, level a
   assert.equal(f(0.25), 15);
   // Level at the ends: barely moving just inside them.
   assert.ok(Math.abs(f(0.001) - 10) < 1e-3);
+});
+
+test("rows keep their handles, and the physics reads them as the engine's table_graph does", () => {
+  assert.deepEqual(rowsOf([[1, 40, 1], [0, 30, 2, 0, 0, 0.5, 0.5]]), [[0, 30, 2, 0, 0, 0.5, 0.5], [1, 40, 1]]);
+  // The closed forms the engine's own test pins (blocks_tests.rs, table_graph).
+  const corner = CoilCore.tableGraph([[0, 0], [1, 10, 1], [3, 0]]);
+  assert.equal(corner(1), 10);
+  assert.ok(Math.abs((10 - corner(0.999)) / 0.001 - 10) < 0.05);
+  assert.ok(Math.abs((10 - corner(1.001)) / 0.001 - 5) < 0.05);
+  const long = CoilCore.tableGraph([[0, 0, 2, 4, 4, 0.5, 0.5], [1, 0, 2, -4, -4, 0.5, 0.5]]);
+  const short = CoilCore.tableGraph([[0, 0, 2, 4, 4, 0.1, 0.1], [1, 0, 2, -4, -4, 0.1, 0.1]]);
+  assert.ok(Math.abs(long(0.5) - 1.5) < 1e-12 && Math.abs(short(0.5) - 0.3) < 1e-12);
+  // Plain rows: exactly the smooth curve.
+  const plain = CoilCore.tableGraph([[0, 30], [1, 40], [2, 40], [3, 28]]);
+  const smooth = CoilCore.levelSpline([0, 1, 2, 3], [30, 40, 40, 28]);
+  for (let x = 0; x <= 3; x += 0.05) assert.equal(plain(x), smooth(x));
+  // The physics' layers follow a corner in the profile.
+  const v = defaults();
+  const S = coilSettings((n) => ({ ...v, inside: [[0, 30], [0.5, 50, 1], [1, 30]], outside: [[0, 30], [0.5, 50, 1], [1, 30]] })[n]);
+  const r = CoilCore.radiusFn(S.profile, S.H, 1, true);
+  assert.ok(Math.abs(r(S.H / 2) - 50) < 1e-9);
+  assert.ok(r(S.H * 0.45) < CoilCore.radiusFn(S.profile.map(({ u, r }) => ({ u, r })), S.H, 1, true)(S.H * 0.45));
 });
 
 test('the slender uplight, pushed over, tips its head and still stands', () => {

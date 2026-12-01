@@ -156,6 +156,64 @@ pub(super) fn graph(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     Ok(Value::Number(g.at(a.num(2)?)))
 }
 
+/// `table_graph(rows, x)`: a smooth graph through rows [x, y, kind, …], each row's kind
+/// saying how the curve passes it (smooth, a corner, or its own tangents and arms).
+pub(super) fn table_graph(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    use crate::field::Handle;
+    let rows = a.items(0)?;
+    ctx.spend(rows.len())?;
+    let mut points = Vec::with_capacity(rows.len());
+    for (k, row) in rows.iter().enumerate() {
+        let nums: Vec<f64> = match row {
+            Value::List(l) => l
+                .items
+                .iter()
+                .map(|v| match v {
+                    Value::Number(n) => Some(*n),
+                    _ => None,
+                })
+                .collect::<Option<Vec<f64>>>()
+                .ok_or_else(|| format!("row {} has an item that is not a number", k + 1))?,
+            other => {
+                return Err(format!(
+                    "row {} is {}, not a row of numbers [x, y, …]",
+                    k + 1,
+                    other.kind()
+                ));
+            }
+        };
+        let at = |i: usize, fallback: f64| nums.get(i).copied().unwrap_or(fallback);
+        if nums.len() < 2 {
+            return Err(format!("row {} needs at least [x, y]", k + 1));
+        }
+        let kind = at(2, 0.0);
+        let handle = if kind == 0.0 {
+            Handle::Smooth
+        } else if kind == 1.0 {
+            Handle::Corner
+        } else if kind == 2.0 {
+            let slope_in = at(3, 0.0);
+            Handle::Tangent {
+                slope_in,
+                slope_out: at(4, slope_in),
+                arm_in: at(5, 1.0 / 3.0),
+                arm_out: at(6, 1.0 / 3.0),
+            }
+        } else {
+            return Err(format!(
+                "row {}: its third number says how the curve passes the point: 0 smooth, 1 a corner, 2 its own tangents (got {kind})",
+                k + 1
+            ));
+        };
+        points.push((nums[0], nums[1], handle));
+    }
+    let g = crate::field::Graph::table(points)?;
+    if a.is_field(1) {
+        return Ok(Value::Field(Rc::new(Field::graph(g, a.field(1)?)?)));
+    }
+    Ok(Value::Number(g.at(a.num(1)?)))
+}
+
 // ------------------------------------------------------------------------------- curves
 
 /// `circle(r, tolerance)`: with a tolerance, as many points as keep the circle's flats within

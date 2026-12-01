@@ -336,6 +336,25 @@ pub static NODES: &[Node] = &[
         run: Run::Op(curve_tools::graph),
     },
     Node {
+        name: "table_graph",
+        group: "Numbers & lists",
+        inputs: &[
+            tree(
+                "rows",
+                "List<List<Number>>",
+                "the points as rows [x, y], each with how the curve passes it",
+            ),
+            req(
+                "x",
+                "Number | Field",
+                "where to read it; a field gives a field",
+            ),
+        ],
+        output: "Number | Field",
+        doc: "A smooth graph through a table's rows, read at `x`, flat beyond its ends, each row saying how the curve passes its point: `[x, y]` (or `[x, y, 0]`) smooth, exactly as `graph(…, smooth: true)`; `[x, y, 1]` a sharp corner, each side heading straight for its neighbour; `[x, y, 2, slope_in, slope_out, arm_in, arm_out]` along its own tangents (y per x arriving and leaving; equal for a smooth point) with arms as a share of the span to each neighbour (0 to 0.5, 1/3 by default: longer arms hold the tangent further, a fuller curve). A profile drawn with handles: the Coil's sides. (Grasshopper: Graph Mapper, Bezier)",
+        run: Run::Op(curve_tools::table_graph),
+    },
+    Node {
         name: "accumulate",
         group: "Numbers & lists",
         inputs: &[all("list", "List<Number>", "")],
