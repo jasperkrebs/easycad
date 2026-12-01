@@ -231,6 +231,8 @@ pub(super) fn spikes(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
             Value::Bool(b) => f64::from(u8::from(*b)),
             _ => a.num(11)?,
         },
+        base_fillet: a.num(12)?,
+        tip_fillet: a.num(13)?,
     };
     ctx.spend(path.points.len().saturating_mul(at.len().max(1)) / 64 + 1)?;
     let (out, made) = toolpath_ops::spikes(path, &at, s, ctx.remaining().min(MAX_PATH_POINTS))?;

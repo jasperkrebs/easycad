@@ -3,7 +3,7 @@ project "Coat hanger"
 printer "Ginger G1"
 #~ printer {"printer":"pellet","settings":{"center.0":500,"center.1":200,"travelSpeed":83.3,"maxFlow":260,"multiplier":1.1,"endLift":50,"includeStartEnd":true,"pellet.up":205,"pellet.mid":195,"pellet.down":190,"pellet.bed":70,"pellet.pa":0,"pellet.purge":6500,"pellet.fan":100}}
 note "EasyGCode's coat hanger, simpler: a rounded rectangle printed in vase mode, one continuous line, its flat front covered in hooks (EasyGCode's spikes) and two hanging pockets on the back."
-note "Hooks: at each place the line turns straight out from the wall, runs along a short way, and turns straight back in (90° each). They sit on the front's flat stretch only, with room left free at its ends and at the bottom and top if set. Where they go is EasyGCode's: random places, as many as the density asks, then spread out so none come too close (the same seed gives the same places). They print at their own flows (out, along, back), can tilt up or down, and can be extruded for a bead of their own."
+note "Hooks: at each place the line turns straight out from the wall, runs along a short way, and turns straight back in (90° each). They sit on the front's flat stretch only, with room left free at its ends and at the bottom and top if set. Where they go is EasyGCode's: random places, as many as the density asks, then spread out so none come too close (the same seed gives the same places). They print at their own flows (out, along, back), can tilt up or down, and can be extruded for a bead of their own. Their corners are rounded: where they leave and rejoin the wall (at the wall's flow) and at the tip (round as it ships, at the tip's flow)."
 note "Hanging pockets: hung upside down on two long flat hooks in the wall. At a set layer the line leaves the back wall through a gap, crosses the inside on a smooth curve, as far in as set (all the way to the front wall's inside, or only a few mm for a shallow slot), runs along there, and crosses back: a bridge the wall hook goes under, printed slowly. The layers above shift it back to the plain back wall, step by step. The two pockets sit symmetrically, a set distance apart."
 note "Flows are volumetric (mm³/s): the wall's, each part of a hook, the pockets' bridges and the brim. Wherever the line bends (the rounded corners, the pockets' curves) it can have a flow of its own (slower, so the bead isn't pulled in across the bend). After a slow part the speed can ramp back up at a set acceleration, and ease down into the next one at a rate of its own."
 
@@ -38,6 +38,8 @@ param out_flow   = 24      in 0.5..400 step 0.1    "Flow out (mm³/s)"  when hoo
 param tip_flow   = 24      in 0.5..400 step 0.1    "Flow along the tip (mm³/s)"  when hooks
 param in_flow    = 24      in 0.5..400 step 0.1    "Flow back in (mm³/s)"  when hooks
 param hook_back  = 100 %   in 0..100 step 1        "Back in: from a hook's width on (0 %) to where it left the wall (100 %)"  when hooks
+param hook_fillet = 3 mm  in 0..30 step 0.5     "Fillet where a hook leaves and rejoins the wall (0: sharp; at the wall's flow)"  when hooks
+param hook_round  = 100 %  in 0..100 step 1       "Tip rounding (100 %: a round tip, half the hook's width; 0: sharp)"  when hooks
 param hook_line  = 0 mm    in 0..15 step 0.1       "Hook line width (0: the wall's)"  when hooks
 param hook_layer = 0 mm    in 0..10 step 0.1       "Hook layer height (0: the wall's)"  when hooks
 
@@ -170,7 +172,8 @@ su = mod(-bk * sx / around, 1)
 hooked = spikes(bent, at: point(x: sx, y: -depth / 2, z: layer * (sl + su)),
   width: hook_bead, length: -bk * hook_length, angle: -bk * hook_tilt,
   out_speed: out_flow / flow, tip_speed: tip_flow / flow, in_speed: in_flow / flow,
-  bead_width: hook_line, bead_layer: hook_layer, close: hook_back)
+  bead_width: hook_line, bead_layer: hook_layer, close: hook_back,
+  base_fillet: hook_fillet, tip_fillet: hook_round * hook_bead / 2)
 with_hooks = pick(pick(hooks, room, 0), hooked, bent)
 
 eased  = greater(accel + decel, 0)

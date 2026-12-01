@@ -49,6 +49,12 @@ the way through` keeps it open to the top (to drill the tabletop from below too)
 Each layer's ring is redrawn round the same middle at its own size, its ends always half a line
 either side of the arm's axis, where the lines out and back meet it.
 
+`Fillet where the lines meet the tip ring` (0 as it ships: a sharp corner, about 62°) rounds that
+corner: its corner point K sits on the line where the tangent from it to the ring is the fillet's
+size long, and the fillet runs from that far before K on the line to where the tangent touches the
+ring (a quadratic Bézier through K, 12 pieces, tangent to both). Redrawn each layer for that
+layer's ring; as the hole closes into a round end the corner flattens and so does the fillet.
+
 ## Height curves
 
 The top along each arm follows a curve drawn in the settings (a list setting shown as a graph):
@@ -70,8 +76,10 @@ each arm move apart, each to its own side:
   smoothly (an S-curve) into the tip ring.
 - **At the leg:** the line runs along the leg's face out to the tube, then turns straight out
   along it, as if the face and the tube were joined: their edge curves up the height with the
-  tube. A chamfer (0 as it ships: square) runs along that edge, the same size all the way up,
-  from that far before it on the face to as far out along the tube. Where the tube (and its
+  tube. A corner (0 as it ships: square) runs along that edge, the same size all the way up,
+  from that far before it on the face to as far out along the tube: a chamfer (straight across)
+  or a fillet (`Corner shape`: a curve tangent to the face and the arm's line, a quadratic Bézier
+  round the corner it cuts, 12 pieces). The top mount has the same choice. Where the tube (and its
   chamfer) opens a face over a screw hole, a warning says so; as it ships the faces with two
   screws (half way up, where the tube is widest) are the front and back, further from the arm.
 

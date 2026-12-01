@@ -24,7 +24,9 @@ param foot_arm    = 280 mm in 20..800   "Arm length (leg's side to the tip's mid
 param foot_insert = 10 mm  in 1..60     "Tip hole (heat-set insert)"
 param foot_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
 param foot_hole_through = false         "Tip hole all the way through"
-param foot_chamfer = 0 mm in 0..100     "Chamfer where the arms leave the leg (0: square)"
+param foot_tip_fillet = 0 mm in 0..30   "Fillet where the lines meet the tip ring (0: sharp)"
+param foot_chamfer = 0 mm in 0..100     "Corner where the arms leave the leg, size (0: square)"
+param foot_corner  = "chamfer" of ["chamfer", "fillet"] "Corner shape"  when foot_chamfer
 param foot_curve  = [[0, 0], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
 
 group "Foot: hollow arms"
@@ -43,7 +45,9 @@ param mount_arm    = 250 mm in 20..800  "Arm length (leg's corner to the tip's m
 param mount_insert = 10 mm  in 1..60    "Tip hole (heat-set insert)"
 param mount_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
 param mount_hole_through = false        "Tip hole all the way through"
-param mount_chamfer = 15 mm in 0..100   "Chamfer where the arms leave the leg (0: square)"
+param mount_tip_fillet = 0 mm in 0..30  "Fillet where the lines meet the tip ring (0: sharp)"
+param mount_chamfer = 15 mm in 0..100   "Corner where the arms leave the leg, size (0: square)"
+param mount_corner  = "chamfer" of ["chamfer", "fillet"] "Corner shape"  when mount_chamfer
 param same_curve    = true              "Height along the arm as the foot's"
 param mount_curve   = [[0, 0], [1, 1]]  "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"  when not same_curve
 
@@ -94,6 +98,8 @@ m_dy   = (m_py - m_cy) / m_len
 # Points along each line out and back in, a few mm apart, so the height curve and the tube
 # can bend them (the ends are the chamfer's and the ring's own points).
 strand = series(1, 1, 47) / 48
+# Points round a fillet, between its ends.
+fil    = series(1, 1, 11) / 12
 
 # Foot arms.
 f_px   = f_cx + foot_arm * f_dx
@@ -101,33 +107,86 @@ f_py   = f_cy + foot_arm * f_dy
 f_ring = foot_insert / 2 + h               # the tip ring's middle line
 f_beta = asin(h / f_ring)
 f_ang  = atan2(f_dy, f_dx)
-f_tips = arc(f_ring, start: f_ang + 180 + f_beta, end: f_ang + 540 - f_beta, tolerance: 0.05) |> move(x: f_px, y: f_py)
+# The fillet where each line meets its tip ring, in the arm's frame from the ring's middle
+# (u along the arm, out; w across it, the line at w = half a line): its corner K on the line,
+# where the tangent from K to the ring is `foot_tip_fillet` long; it runs from that far before K on the
+# line (S) to where the tangent touches the ring (T), a quadratic Bézier through K (tangent to
+# both). At 0 all three are where the line meets the ring.
+f_tfon  = greater(foot_tip_fillet, 0)
+f_uK0   = -sqrt(max(f_ring ^ 2 + foot_tip_fillet ^ 2 - h ^ 2, 0))
+f_a0    = 180 - atan2(h, f_uK0) + acos(f_ring / sqrt(f_ring ^ 2 + foot_tip_fillet ^ 2))
+f_del   = f_a0 - f_beta
+f_uS0   = f_uK0 - foot_tip_fillet
+f_uT0   = -f_ring * cos(f_a0)
+f_wT0   = f_ring * sin(f_a0)
+f_tips = arc(f_ring, start: f_ang + 180 + f_beta + f_del, end: f_ang + 540 - f_beta - f_del, tolerance: 0.05) |> move(x: f_px, y: f_py)
 f_A    = point(f_cx - (h + foot_chamfer) * f_tx, f_cy - (h + foot_chamfer) * f_ty)
 f_B    = point(f_cx - h * f_tx + foot_chamfer * f_dx, f_cy - h * f_ty + foot_chamfer * f_dy)
 f_C    = point(f_cx + h * f_tx + foot_chamfer * f_dx, f_cy + h * f_ty + foot_chamfer * f_dy)
 f_D    = point(f_cx + (h + foot_chamfer) * f_tx, f_cy + (h + foot_chamfer) * f_ty)
 f_ch   = greater(foot_chamfer, 0)
+# A fillet instead: a curve from the chamfer's start on the side to its end on the arm's line,
+# tangent to both (a quadratic Bézier round the corner it cuts: where the side and the line meet).
+f_fil  = less(abs(index_of(["chamfer", "fillet"], foot_corner) - 1), 0.5)
+f_J    = point(f_cx - h * f_tx, f_cy - h * f_ty)
+f_J2   = point(f_cx + h * f_tx, f_cy + h * f_ty)
 # Each line out and back in points along it (for the height curve and the tube to bend).
 f_r00  = item(vertices(item(f_tips, 0)), 0)
 f_r10  = item(vertices(item(f_tips, 0)), -1)
-f_out0 = point(x: sample(x, item(f_B, 0)) + (sample(x, f_r00) - sample(x, item(f_B, 0))) * strand, y: sample(y, item(f_B, 0)) + (sample(y, f_r00) - sample(y, item(f_B, 0))) * strand)
-f_in0  = point(x: sample(x, f_r10) + (sample(x, item(f_C, 0)) - sample(x, f_r10)) * strand, y: sample(y, f_r10) + (sample(y, item(f_C, 0)) - sample(y, f_r10)) * strand)
-f_arm0 = pick(f_ch, flatten([[item(f_A, 0), item(f_B, 0)], f_out0, vertices(item(f_tips, 0)), f_in0, [item(f_C, 0), item(f_D, 0)]]), flatten([[item(f_A, 0)], f_out0, vertices(item(f_tips, 0)), f_in0, [item(f_D, 0)]]))
+f_So0  = point(x: item(f_px, 0) + f_uS0 * item(f_dx, 0) - h * item(f_tx, 0), y: item(f_py, 0) + f_uS0 * item(f_dy, 0) - h * item(f_ty, 0))
+f_Si0  = point(x: item(f_px, 0) + f_uS0 * item(f_dx, 0) + h * item(f_tx, 0), y: item(f_py, 0) + f_uS0 * item(f_dy, 0) + h * item(f_ty, 0))
+f_out0 = point(x: sample(x, item(f_B, 0)) + (sample(x, f_So0) - sample(x, item(f_B, 0))) * strand, y: sample(y, item(f_B, 0)) + (sample(y, f_So0) - sample(y, item(f_B, 0))) * strand)
+f_in0  = point(x: sample(x, f_Si0) + (sample(x, item(f_C, 0)) - sample(x, f_Si0)) * strand, y: sample(y, f_Si0) + (sample(y, item(f_C, 0)) - sample(y, f_Si0)) * strand)
+f_Ko0  = point(x: item(f_px, 0) + f_uK0 * item(f_dx, 0) - h * item(f_tx, 0), y: item(f_py, 0) + f_uK0 * item(f_dy, 0) - h * item(f_ty, 0))
+f_to0  = point(x: (1 - fil) ^ 2 * sample(x, f_So0) + 2 * fil * (1 - fil) * sample(x, f_Ko0) + fil ^ 2 * sample(x, f_r00), y: (1 - fil) ^ 2 * sample(y, f_So0) + 2 * fil * (1 - fil) * sample(y, f_Ko0) + fil ^ 2 * sample(y, f_r00))
+f_Ki0  = point(x: item(f_px, 0) + f_uK0 * item(f_dx, 0) + h * item(f_tx, 0), y: item(f_py, 0) + f_uK0 * item(f_dy, 0) + h * item(f_ty, 0))
+f_ti0  = point(x: (1 - fil) ^ 2 * sample(x, f_r10) + 2 * fil * (1 - fil) * sample(x, f_Ki0) + fil ^ 2 * sample(x, f_Si0), y: (1 - fil) ^ 2 * sample(y, f_r10) + 2 * fil * (1 - fil) * sample(y, f_Ki0) + fil ^ 2 * sample(y, f_Si0))
+f_fo0 = point(x: (1 - fil) ^ 2 * sample(x, item(f_A, 0)) + 2 * fil * (1 - fil) * sample(x, item(f_J, 0)) + fil ^ 2 * sample(x, item(f_B, 0)), y: (1 - fil) ^ 2 * sample(y, item(f_A, 0)) + 2 * fil * (1 - fil) * sample(y, item(f_J, 0)) + fil ^ 2 * sample(y, item(f_B, 0)))
+f_fi0 = point(x: (1 - fil) ^ 2 * sample(x, item(f_C, 0)) + 2 * fil * (1 - fil) * sample(x, item(f_J2, 0)) + fil ^ 2 * sample(x, item(f_D, 0)), y: (1 - fil) ^ 2 * sample(y, item(f_C, 0)) + 2 * fil * (1 - fil) * sample(y, item(f_J2, 0)) + fil ^ 2 * sample(y, item(f_D, 0)))
+f_mid0 = flatten([f_out0, pick(f_tfon, flatten([[f_So0], f_to0]), []), vertices(item(f_tips, 0)), pick(f_tfon, flatten([f_ti0, [f_Si0]]), []), f_in0])
+f_arm0 = pick(f_ch, pick(f_fil, flatten([[item(f_A, 0)], f_fo0, [item(f_B, 0)], f_mid0, [item(f_C, 0)], f_fi0, [item(f_D, 0)]]), flatten([[item(f_A, 0), item(f_B, 0)], f_mid0, [item(f_C, 0), item(f_D, 0)]])), flatten([[item(f_A, 0)], f_mid0, [item(f_D, 0)]]))
 f_r01  = item(vertices(item(f_tips, 1)), 0)
 f_r11  = item(vertices(item(f_tips, 1)), -1)
-f_out1 = point(x: sample(x, item(f_B, 1)) + (sample(x, f_r01) - sample(x, item(f_B, 1))) * strand, y: sample(y, item(f_B, 1)) + (sample(y, f_r01) - sample(y, item(f_B, 1))) * strand)
-f_in1  = point(x: sample(x, f_r11) + (sample(x, item(f_C, 1)) - sample(x, f_r11)) * strand, y: sample(y, f_r11) + (sample(y, item(f_C, 1)) - sample(y, f_r11)) * strand)
-f_arm1 = pick(f_ch, flatten([[item(f_A, 1), item(f_B, 1)], f_out1, vertices(item(f_tips, 1)), f_in1, [item(f_C, 1), item(f_D, 1)]]), flatten([[item(f_A, 1)], f_out1, vertices(item(f_tips, 1)), f_in1, [item(f_D, 1)]]))
+f_So1  = point(x: item(f_px, 1) + f_uS0 * item(f_dx, 1) - h * item(f_tx, 1), y: item(f_py, 1) + f_uS0 * item(f_dy, 1) - h * item(f_ty, 1))
+f_Si1  = point(x: item(f_px, 1) + f_uS0 * item(f_dx, 1) + h * item(f_tx, 1), y: item(f_py, 1) + f_uS0 * item(f_dy, 1) + h * item(f_ty, 1))
+f_out1 = point(x: sample(x, item(f_B, 1)) + (sample(x, f_So1) - sample(x, item(f_B, 1))) * strand, y: sample(y, item(f_B, 1)) + (sample(y, f_So1) - sample(y, item(f_B, 1))) * strand)
+f_in1  = point(x: sample(x, f_Si1) + (sample(x, item(f_C, 1)) - sample(x, f_Si1)) * strand, y: sample(y, f_Si1) + (sample(y, item(f_C, 1)) - sample(y, f_Si1)) * strand)
+f_Ko1  = point(x: item(f_px, 1) + f_uK0 * item(f_dx, 1) - h * item(f_tx, 1), y: item(f_py, 1) + f_uK0 * item(f_dy, 1) - h * item(f_ty, 1))
+f_to1  = point(x: (1 - fil) ^ 2 * sample(x, f_So1) + 2 * fil * (1 - fil) * sample(x, f_Ko1) + fil ^ 2 * sample(x, f_r01), y: (1 - fil) ^ 2 * sample(y, f_So1) + 2 * fil * (1 - fil) * sample(y, f_Ko1) + fil ^ 2 * sample(y, f_r01))
+f_Ki1  = point(x: item(f_px, 1) + f_uK0 * item(f_dx, 1) + h * item(f_tx, 1), y: item(f_py, 1) + f_uK0 * item(f_dy, 1) + h * item(f_ty, 1))
+f_ti1  = point(x: (1 - fil) ^ 2 * sample(x, f_r11) + 2 * fil * (1 - fil) * sample(x, f_Ki1) + fil ^ 2 * sample(x, f_Si1), y: (1 - fil) ^ 2 * sample(y, f_r11) + 2 * fil * (1 - fil) * sample(y, f_Ki1) + fil ^ 2 * sample(y, f_Si1))
+f_fo1 = point(x: (1 - fil) ^ 2 * sample(x, item(f_A, 1)) + 2 * fil * (1 - fil) * sample(x, item(f_J, 1)) + fil ^ 2 * sample(x, item(f_B, 1)), y: (1 - fil) ^ 2 * sample(y, item(f_A, 1)) + 2 * fil * (1 - fil) * sample(y, item(f_J, 1)) + fil ^ 2 * sample(y, item(f_B, 1)))
+f_fi1 = point(x: (1 - fil) ^ 2 * sample(x, item(f_C, 1)) + 2 * fil * (1 - fil) * sample(x, item(f_J2, 1)) + fil ^ 2 * sample(x, item(f_D, 1)), y: (1 - fil) ^ 2 * sample(y, item(f_C, 1)) + 2 * fil * (1 - fil) * sample(y, item(f_J2, 1)) + fil ^ 2 * sample(y, item(f_D, 1)))
+f_mid1 = flatten([f_out1, pick(f_tfon, flatten([[f_So1], f_to1]), []), vertices(item(f_tips, 1)), pick(f_tfon, flatten([f_ti1, [f_Si1]]), []), f_in1])
+f_arm1 = pick(f_ch, pick(f_fil, flatten([[item(f_A, 1)], f_fo1, [item(f_B, 1)], f_mid1, [item(f_C, 1)], f_fi1, [item(f_D, 1)]]), flatten([[item(f_A, 1), item(f_B, 1)], f_mid1, [item(f_C, 1), item(f_D, 1)]])), flatten([[item(f_A, 1)], f_mid1, [item(f_D, 1)]]))
 f_r02  = item(vertices(item(f_tips, 2)), 0)
 f_r12  = item(vertices(item(f_tips, 2)), -1)
-f_out2 = point(x: sample(x, item(f_B, 2)) + (sample(x, f_r02) - sample(x, item(f_B, 2))) * strand, y: sample(y, item(f_B, 2)) + (sample(y, f_r02) - sample(y, item(f_B, 2))) * strand)
-f_in2  = point(x: sample(x, f_r12) + (sample(x, item(f_C, 2)) - sample(x, f_r12)) * strand, y: sample(y, f_r12) + (sample(y, item(f_C, 2)) - sample(y, f_r12)) * strand)
-f_arm2 = pick(f_ch, flatten([[item(f_A, 2), item(f_B, 2)], f_out2, vertices(item(f_tips, 2)), f_in2, [item(f_C, 2), item(f_D, 2)]]), flatten([[item(f_A, 2)], f_out2, vertices(item(f_tips, 2)), f_in2, [item(f_D, 2)]]))
+f_So2  = point(x: item(f_px, 2) + f_uS0 * item(f_dx, 2) - h * item(f_tx, 2), y: item(f_py, 2) + f_uS0 * item(f_dy, 2) - h * item(f_ty, 2))
+f_Si2  = point(x: item(f_px, 2) + f_uS0 * item(f_dx, 2) + h * item(f_tx, 2), y: item(f_py, 2) + f_uS0 * item(f_dy, 2) + h * item(f_ty, 2))
+f_out2 = point(x: sample(x, item(f_B, 2)) + (sample(x, f_So2) - sample(x, item(f_B, 2))) * strand, y: sample(y, item(f_B, 2)) + (sample(y, f_So2) - sample(y, item(f_B, 2))) * strand)
+f_in2  = point(x: sample(x, f_Si2) + (sample(x, item(f_C, 2)) - sample(x, f_Si2)) * strand, y: sample(y, f_Si2) + (sample(y, item(f_C, 2)) - sample(y, f_Si2)) * strand)
+f_Ko2  = point(x: item(f_px, 2) + f_uK0 * item(f_dx, 2) - h * item(f_tx, 2), y: item(f_py, 2) + f_uK0 * item(f_dy, 2) - h * item(f_ty, 2))
+f_to2  = point(x: (1 - fil) ^ 2 * sample(x, f_So2) + 2 * fil * (1 - fil) * sample(x, f_Ko2) + fil ^ 2 * sample(x, f_r02), y: (1 - fil) ^ 2 * sample(y, f_So2) + 2 * fil * (1 - fil) * sample(y, f_Ko2) + fil ^ 2 * sample(y, f_r02))
+f_Ki2  = point(x: item(f_px, 2) + f_uK0 * item(f_dx, 2) + h * item(f_tx, 2), y: item(f_py, 2) + f_uK0 * item(f_dy, 2) + h * item(f_ty, 2))
+f_ti2  = point(x: (1 - fil) ^ 2 * sample(x, f_r12) + 2 * fil * (1 - fil) * sample(x, f_Ki2) + fil ^ 2 * sample(x, f_Si2), y: (1 - fil) ^ 2 * sample(y, f_r12) + 2 * fil * (1 - fil) * sample(y, f_Ki2) + fil ^ 2 * sample(y, f_Si2))
+f_fo2 = point(x: (1 - fil) ^ 2 * sample(x, item(f_A, 2)) + 2 * fil * (1 - fil) * sample(x, item(f_J, 2)) + fil ^ 2 * sample(x, item(f_B, 2)), y: (1 - fil) ^ 2 * sample(y, item(f_A, 2)) + 2 * fil * (1 - fil) * sample(y, item(f_J, 2)) + fil ^ 2 * sample(y, item(f_B, 2)))
+f_fi2 = point(x: (1 - fil) ^ 2 * sample(x, item(f_C, 2)) + 2 * fil * (1 - fil) * sample(x, item(f_J2, 2)) + fil ^ 2 * sample(x, item(f_D, 2)), y: (1 - fil) ^ 2 * sample(y, item(f_C, 2)) + 2 * fil * (1 - fil) * sample(y, item(f_J2, 2)) + fil ^ 2 * sample(y, item(f_D, 2)))
+f_mid2 = flatten([f_out2, pick(f_tfon, flatten([[f_So2], f_to2]), []), vertices(item(f_tips, 2)), pick(f_tfon, flatten([f_ti2, [f_Si2]]), []), f_in2])
+f_arm2 = pick(f_ch, pick(f_fil, flatten([[item(f_A, 2)], f_fo2, [item(f_B, 2)], f_mid2, [item(f_C, 2)], f_fi2, [item(f_D, 2)]]), flatten([[item(f_A, 2), item(f_B, 2)], f_mid2, [item(f_C, 2), item(f_D, 2)]])), flatten([[item(f_A, 2)], f_mid2, [item(f_D, 2)]]))
 f_r03  = item(vertices(item(f_tips, 3)), 0)
 f_r13  = item(vertices(item(f_tips, 3)), -1)
-f_out3 = point(x: sample(x, item(f_B, 3)) + (sample(x, f_r03) - sample(x, item(f_B, 3))) * strand, y: sample(y, item(f_B, 3)) + (sample(y, f_r03) - sample(y, item(f_B, 3))) * strand)
-f_in3  = point(x: sample(x, f_r13) + (sample(x, item(f_C, 3)) - sample(x, f_r13)) * strand, y: sample(y, f_r13) + (sample(y, item(f_C, 3)) - sample(y, f_r13)) * strand)
-f_arm3 = pick(f_ch, flatten([[item(f_A, 3), item(f_B, 3)], f_out3, vertices(item(f_tips, 3)), f_in3, [item(f_C, 3), item(f_D, 3)]]), flatten([[item(f_A, 3)], f_out3, vertices(item(f_tips, 3)), f_in3, [item(f_D, 3)]]))
+f_So3  = point(x: item(f_px, 3) + f_uS0 * item(f_dx, 3) - h * item(f_tx, 3), y: item(f_py, 3) + f_uS0 * item(f_dy, 3) - h * item(f_ty, 3))
+f_Si3  = point(x: item(f_px, 3) + f_uS0 * item(f_dx, 3) + h * item(f_tx, 3), y: item(f_py, 3) + f_uS0 * item(f_dy, 3) + h * item(f_ty, 3))
+f_out3 = point(x: sample(x, item(f_B, 3)) + (sample(x, f_So3) - sample(x, item(f_B, 3))) * strand, y: sample(y, item(f_B, 3)) + (sample(y, f_So3) - sample(y, item(f_B, 3))) * strand)
+f_in3  = point(x: sample(x, f_Si3) + (sample(x, item(f_C, 3)) - sample(x, f_Si3)) * strand, y: sample(y, f_Si3) + (sample(y, item(f_C, 3)) - sample(y, f_Si3)) * strand)
+f_Ko3  = point(x: item(f_px, 3) + f_uK0 * item(f_dx, 3) - h * item(f_tx, 3), y: item(f_py, 3) + f_uK0 * item(f_dy, 3) - h * item(f_ty, 3))
+f_to3  = point(x: (1 - fil) ^ 2 * sample(x, f_So3) + 2 * fil * (1 - fil) * sample(x, f_Ko3) + fil ^ 2 * sample(x, f_r03), y: (1 - fil) ^ 2 * sample(y, f_So3) + 2 * fil * (1 - fil) * sample(y, f_Ko3) + fil ^ 2 * sample(y, f_r03))
+f_Ki3  = point(x: item(f_px, 3) + f_uK0 * item(f_dx, 3) + h * item(f_tx, 3), y: item(f_py, 3) + f_uK0 * item(f_dy, 3) + h * item(f_ty, 3))
+f_ti3  = point(x: (1 - fil) ^ 2 * sample(x, f_r13) + 2 * fil * (1 - fil) * sample(x, f_Ki3) + fil ^ 2 * sample(x, f_Si3), y: (1 - fil) ^ 2 * sample(y, f_r13) + 2 * fil * (1 - fil) * sample(y, f_Ki3) + fil ^ 2 * sample(y, f_Si3))
+f_fo3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_A, 3)) + 2 * fil * (1 - fil) * sample(x, item(f_J, 3)) + fil ^ 2 * sample(x, item(f_B, 3)), y: (1 - fil) ^ 2 * sample(y, item(f_A, 3)) + 2 * fil * (1 - fil) * sample(y, item(f_J, 3)) + fil ^ 2 * sample(y, item(f_B, 3)))
+f_fi3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(x, item(f_J2, 3)) + fil ^ 2 * sample(x, item(f_D, 3)), y: (1 - fil) ^ 2 * sample(y, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(y, item(f_J2, 3)) + fil ^ 2 * sample(y, item(f_D, 3)))
+f_mid3 = flatten([f_out3, pick(f_tfon, flatten([[f_So3], f_to3]), []), vertices(item(f_tips, 3)), pick(f_tfon, flatten([f_ti3, [f_Si3]]), []), f_in3])
+f_arm3 = pick(f_ch, pick(f_fil, flatten([[item(f_A, 3)], f_fo3, [item(f_B, 3)], f_mid3, [item(f_C, 3)], f_fi3, [item(f_D, 3)]]), flatten([[item(f_A, 3), item(f_B, 3)], f_mid3, [item(f_C, 3), item(f_D, 3)]])), flatten([[item(f_A, 3)], f_mid3, [item(f_D, 3)]]))
 foot_loop = polyline(flatten([f_arm0, [point(la, -lb)], f_arm1, [point(la, lb)], f_arm2, [point(-la, lb)], f_arm3, [point(-la, -lb)]]), closed: true)
 
 # Top mount arms: where each line meets its side (the side and the line solved together).
@@ -142,32 +201,83 @@ m_mu   = -h * (m_qx * m_dy - m_qy * m_dx) / m_dout
 m_ring = mount_insert / 2 + h
 m_beta = asin(h / m_ring)
 m_ang  = atan2(m_dy, m_dx)
-m_tips = arc(m_ring, start: m_ang + 180 + m_beta, end: m_ang + 540 - m_beta, tolerance: 0.05) |> move(x: m_px, y: m_py)
+# The fillet where each line meets its tip ring, in the arm's frame from the ring's middle
+# (u along the arm, out; w across it, the line at w = half a line): its corner K on the line,
+# where the tangent from K to the ring is `mount_tip_fillet` long; it runs from that far before K on the
+# line (S) to where the tangent touches the ring (T), a quadratic Bézier through K (tangent to
+# both). At 0 all three are where the line meets the ring.
+m_tfon  = greater(mount_tip_fillet, 0)
+m_uK0   = -sqrt(max(m_ring ^ 2 + mount_tip_fillet ^ 2 - h ^ 2, 0))
+m_a0    = 180 - atan2(h, m_uK0) + acos(m_ring / sqrt(m_ring ^ 2 + mount_tip_fillet ^ 2))
+m_del   = m_a0 - m_beta
+m_uS0   = m_uK0 - mount_tip_fillet
+m_uT0   = -m_ring * cos(m_a0)
+m_wT0   = m_ring * sin(m_a0)
+m_tips = arc(m_ring, start: m_ang + 180 + m_beta + m_del, end: m_ang + 540 - m_beta - m_del, tolerance: 0.05) |> move(x: m_px, y: m_py)
 m_A    = point(m_cx + (m_lam - mount_chamfer) * m_tix, m_cy + (m_lam - mount_chamfer) * m_tiy)
 m_B    = point(m_cx - h * m_qx + (m_s + mount_chamfer) * m_dx, m_cy - h * m_qy + (m_s + mount_chamfer) * m_dy)
 m_C    = point(m_cx + h * m_qx + (m_s2 + mount_chamfer) * m_dx, m_cy + h * m_qy + (m_s2 + mount_chamfer) * m_dy)
 m_D    = point(m_cx + (m_mu + mount_chamfer) * m_tox, m_cy + (m_mu + mount_chamfer) * m_toy)
 m_ch   = greater(mount_chamfer, 0)
+m_fil  = less(abs(index_of(["chamfer", "fillet"], mount_corner) - 1), 0.5)
+m_J    = point(m_cx + m_lam * m_tix, m_cy + m_lam * m_tiy)
+m_J2   = point(m_cx + m_mu * m_tox, m_cy + m_mu * m_toy)
 m_r00  = item(vertices(item(m_tips, 0)), 0)
 m_r10  = item(vertices(item(m_tips, 0)), -1)
-m_out0 = point(x: sample(x, item(m_B, 0)) + (sample(x, m_r00) - sample(x, item(m_B, 0))) * strand, y: sample(y, item(m_B, 0)) + (sample(y, m_r00) - sample(y, item(m_B, 0))) * strand)
-m_in0  = point(x: sample(x, m_r10) + (sample(x, item(m_C, 0)) - sample(x, m_r10)) * strand, y: sample(y, m_r10) + (sample(y, item(m_C, 0)) - sample(y, m_r10)) * strand)
-m_arm0 = pick(m_ch, flatten([[item(m_A, 0), item(m_B, 0)], m_out0, vertices(item(m_tips, 0)), m_in0, [item(m_C, 0), item(m_D, 0)]]), flatten([[item(m_A, 0)], m_out0, vertices(item(m_tips, 0)), m_in0, [item(m_D, 0)]]))
+m_So0  = point(x: item(m_px, 0) + m_uS0 * item(m_dx, 0) - h * item(m_qx, 0), y: item(m_py, 0) + m_uS0 * item(m_dy, 0) - h * item(m_qy, 0))
+m_Si0  = point(x: item(m_px, 0) + m_uS0 * item(m_dx, 0) + h * item(m_qx, 0), y: item(m_py, 0) + m_uS0 * item(m_dy, 0) + h * item(m_qy, 0))
+m_out0 = point(x: sample(x, item(m_B, 0)) + (sample(x, m_So0) - sample(x, item(m_B, 0))) * strand, y: sample(y, item(m_B, 0)) + (sample(y, m_So0) - sample(y, item(m_B, 0))) * strand)
+m_in0  = point(x: sample(x, m_Si0) + (sample(x, item(m_C, 0)) - sample(x, m_Si0)) * strand, y: sample(y, m_Si0) + (sample(y, item(m_C, 0)) - sample(y, m_Si0)) * strand)
+m_Ko0  = point(x: item(m_px, 0) + m_uK0 * item(m_dx, 0) - h * item(m_qx, 0), y: item(m_py, 0) + m_uK0 * item(m_dy, 0) - h * item(m_qy, 0))
+m_to0  = point(x: (1 - fil) ^ 2 * sample(x, m_So0) + 2 * fil * (1 - fil) * sample(x, m_Ko0) + fil ^ 2 * sample(x, m_r00), y: (1 - fil) ^ 2 * sample(y, m_So0) + 2 * fil * (1 - fil) * sample(y, m_Ko0) + fil ^ 2 * sample(y, m_r00))
+m_Ki0  = point(x: item(m_px, 0) + m_uK0 * item(m_dx, 0) + h * item(m_qx, 0), y: item(m_py, 0) + m_uK0 * item(m_dy, 0) + h * item(m_qy, 0))
+m_ti0  = point(x: (1 - fil) ^ 2 * sample(x, m_r10) + 2 * fil * (1 - fil) * sample(x, m_Ki0) + fil ^ 2 * sample(x, m_Si0), y: (1 - fil) ^ 2 * sample(y, m_r10) + 2 * fil * (1 - fil) * sample(y, m_Ki0) + fil ^ 2 * sample(y, m_Si0))
+m_fo0 = point(x: (1 - fil) ^ 2 * sample(x, item(m_A, 0)) + 2 * fil * (1 - fil) * sample(x, item(m_J, 0)) + fil ^ 2 * sample(x, item(m_B, 0)), y: (1 - fil) ^ 2 * sample(y, item(m_A, 0)) + 2 * fil * (1 - fil) * sample(y, item(m_J, 0)) + fil ^ 2 * sample(y, item(m_B, 0)))
+m_fi0 = point(x: (1 - fil) ^ 2 * sample(x, item(m_C, 0)) + 2 * fil * (1 - fil) * sample(x, item(m_J2, 0)) + fil ^ 2 * sample(x, item(m_D, 0)), y: (1 - fil) ^ 2 * sample(y, item(m_C, 0)) + 2 * fil * (1 - fil) * sample(y, item(m_J2, 0)) + fil ^ 2 * sample(y, item(m_D, 0)))
+m_mid0 = flatten([m_out0, pick(m_tfon, flatten([[m_So0], m_to0]), []), vertices(item(m_tips, 0)), pick(m_tfon, flatten([m_ti0, [m_Si0]]), []), m_in0])
+m_arm0 = pick(m_ch, pick(m_fil, flatten([[item(m_A, 0)], m_fo0, [item(m_B, 0)], m_mid0, [item(m_C, 0)], m_fi0, [item(m_D, 0)]]), flatten([[item(m_A, 0), item(m_B, 0)], m_mid0, [item(m_C, 0), item(m_D, 0)]])), flatten([[item(m_A, 0)], m_mid0, [item(m_D, 0)]]))
 m_r01  = item(vertices(item(m_tips, 1)), 0)
 m_r11  = item(vertices(item(m_tips, 1)), -1)
-m_out1 = point(x: sample(x, item(m_B, 1)) + (sample(x, m_r01) - sample(x, item(m_B, 1))) * strand, y: sample(y, item(m_B, 1)) + (sample(y, m_r01) - sample(y, item(m_B, 1))) * strand)
-m_in1  = point(x: sample(x, m_r11) + (sample(x, item(m_C, 1)) - sample(x, m_r11)) * strand, y: sample(y, m_r11) + (sample(y, item(m_C, 1)) - sample(y, m_r11)) * strand)
-m_arm1 = pick(m_ch, flatten([[item(m_A, 1), item(m_B, 1)], m_out1, vertices(item(m_tips, 1)), m_in1, [item(m_C, 1), item(m_D, 1)]]), flatten([[item(m_A, 1)], m_out1, vertices(item(m_tips, 1)), m_in1, [item(m_D, 1)]]))
+m_So1  = point(x: item(m_px, 1) + m_uS0 * item(m_dx, 1) - h * item(m_qx, 1), y: item(m_py, 1) + m_uS0 * item(m_dy, 1) - h * item(m_qy, 1))
+m_Si1  = point(x: item(m_px, 1) + m_uS0 * item(m_dx, 1) + h * item(m_qx, 1), y: item(m_py, 1) + m_uS0 * item(m_dy, 1) + h * item(m_qy, 1))
+m_out1 = point(x: sample(x, item(m_B, 1)) + (sample(x, m_So1) - sample(x, item(m_B, 1))) * strand, y: sample(y, item(m_B, 1)) + (sample(y, m_So1) - sample(y, item(m_B, 1))) * strand)
+m_in1  = point(x: sample(x, m_Si1) + (sample(x, item(m_C, 1)) - sample(x, m_Si1)) * strand, y: sample(y, m_Si1) + (sample(y, item(m_C, 1)) - sample(y, m_Si1)) * strand)
+m_Ko1  = point(x: item(m_px, 1) + m_uK0 * item(m_dx, 1) - h * item(m_qx, 1), y: item(m_py, 1) + m_uK0 * item(m_dy, 1) - h * item(m_qy, 1))
+m_to1  = point(x: (1 - fil) ^ 2 * sample(x, m_So1) + 2 * fil * (1 - fil) * sample(x, m_Ko1) + fil ^ 2 * sample(x, m_r01), y: (1 - fil) ^ 2 * sample(y, m_So1) + 2 * fil * (1 - fil) * sample(y, m_Ko1) + fil ^ 2 * sample(y, m_r01))
+m_Ki1  = point(x: item(m_px, 1) + m_uK0 * item(m_dx, 1) + h * item(m_qx, 1), y: item(m_py, 1) + m_uK0 * item(m_dy, 1) + h * item(m_qy, 1))
+m_ti1  = point(x: (1 - fil) ^ 2 * sample(x, m_r11) + 2 * fil * (1 - fil) * sample(x, m_Ki1) + fil ^ 2 * sample(x, m_Si1), y: (1 - fil) ^ 2 * sample(y, m_r11) + 2 * fil * (1 - fil) * sample(y, m_Ki1) + fil ^ 2 * sample(y, m_Si1))
+m_fo1 = point(x: (1 - fil) ^ 2 * sample(x, item(m_A, 1)) + 2 * fil * (1 - fil) * sample(x, item(m_J, 1)) + fil ^ 2 * sample(x, item(m_B, 1)), y: (1 - fil) ^ 2 * sample(y, item(m_A, 1)) + 2 * fil * (1 - fil) * sample(y, item(m_J, 1)) + fil ^ 2 * sample(y, item(m_B, 1)))
+m_fi1 = point(x: (1 - fil) ^ 2 * sample(x, item(m_C, 1)) + 2 * fil * (1 - fil) * sample(x, item(m_J2, 1)) + fil ^ 2 * sample(x, item(m_D, 1)), y: (1 - fil) ^ 2 * sample(y, item(m_C, 1)) + 2 * fil * (1 - fil) * sample(y, item(m_J2, 1)) + fil ^ 2 * sample(y, item(m_D, 1)))
+m_mid1 = flatten([m_out1, pick(m_tfon, flatten([[m_So1], m_to1]), []), vertices(item(m_tips, 1)), pick(m_tfon, flatten([m_ti1, [m_Si1]]), []), m_in1])
+m_arm1 = pick(m_ch, pick(m_fil, flatten([[item(m_A, 1)], m_fo1, [item(m_B, 1)], m_mid1, [item(m_C, 1)], m_fi1, [item(m_D, 1)]]), flatten([[item(m_A, 1), item(m_B, 1)], m_mid1, [item(m_C, 1), item(m_D, 1)]])), flatten([[item(m_A, 1)], m_mid1, [item(m_D, 1)]]))
 m_r02  = item(vertices(item(m_tips, 2)), 0)
 m_r12  = item(vertices(item(m_tips, 2)), -1)
-m_out2 = point(x: sample(x, item(m_B, 2)) + (sample(x, m_r02) - sample(x, item(m_B, 2))) * strand, y: sample(y, item(m_B, 2)) + (sample(y, m_r02) - sample(y, item(m_B, 2))) * strand)
-m_in2  = point(x: sample(x, m_r12) + (sample(x, item(m_C, 2)) - sample(x, m_r12)) * strand, y: sample(y, m_r12) + (sample(y, item(m_C, 2)) - sample(y, m_r12)) * strand)
-m_arm2 = pick(m_ch, flatten([[item(m_A, 2), item(m_B, 2)], m_out2, vertices(item(m_tips, 2)), m_in2, [item(m_C, 2), item(m_D, 2)]]), flatten([[item(m_A, 2)], m_out2, vertices(item(m_tips, 2)), m_in2, [item(m_D, 2)]]))
+m_So2  = point(x: item(m_px, 2) + m_uS0 * item(m_dx, 2) - h * item(m_qx, 2), y: item(m_py, 2) + m_uS0 * item(m_dy, 2) - h * item(m_qy, 2))
+m_Si2  = point(x: item(m_px, 2) + m_uS0 * item(m_dx, 2) + h * item(m_qx, 2), y: item(m_py, 2) + m_uS0 * item(m_dy, 2) + h * item(m_qy, 2))
+m_out2 = point(x: sample(x, item(m_B, 2)) + (sample(x, m_So2) - sample(x, item(m_B, 2))) * strand, y: sample(y, item(m_B, 2)) + (sample(y, m_So2) - sample(y, item(m_B, 2))) * strand)
+m_in2  = point(x: sample(x, m_Si2) + (sample(x, item(m_C, 2)) - sample(x, m_Si2)) * strand, y: sample(y, m_Si2) + (sample(y, item(m_C, 2)) - sample(y, m_Si2)) * strand)
+m_Ko2  = point(x: item(m_px, 2) + m_uK0 * item(m_dx, 2) - h * item(m_qx, 2), y: item(m_py, 2) + m_uK0 * item(m_dy, 2) - h * item(m_qy, 2))
+m_to2  = point(x: (1 - fil) ^ 2 * sample(x, m_So2) + 2 * fil * (1 - fil) * sample(x, m_Ko2) + fil ^ 2 * sample(x, m_r02), y: (1 - fil) ^ 2 * sample(y, m_So2) + 2 * fil * (1 - fil) * sample(y, m_Ko2) + fil ^ 2 * sample(y, m_r02))
+m_Ki2  = point(x: item(m_px, 2) + m_uK0 * item(m_dx, 2) + h * item(m_qx, 2), y: item(m_py, 2) + m_uK0 * item(m_dy, 2) + h * item(m_qy, 2))
+m_ti2  = point(x: (1 - fil) ^ 2 * sample(x, m_r12) + 2 * fil * (1 - fil) * sample(x, m_Ki2) + fil ^ 2 * sample(x, m_Si2), y: (1 - fil) ^ 2 * sample(y, m_r12) + 2 * fil * (1 - fil) * sample(y, m_Ki2) + fil ^ 2 * sample(y, m_Si2))
+m_fo2 = point(x: (1 - fil) ^ 2 * sample(x, item(m_A, 2)) + 2 * fil * (1 - fil) * sample(x, item(m_J, 2)) + fil ^ 2 * sample(x, item(m_B, 2)), y: (1 - fil) ^ 2 * sample(y, item(m_A, 2)) + 2 * fil * (1 - fil) * sample(y, item(m_J, 2)) + fil ^ 2 * sample(y, item(m_B, 2)))
+m_fi2 = point(x: (1 - fil) ^ 2 * sample(x, item(m_C, 2)) + 2 * fil * (1 - fil) * sample(x, item(m_J2, 2)) + fil ^ 2 * sample(x, item(m_D, 2)), y: (1 - fil) ^ 2 * sample(y, item(m_C, 2)) + 2 * fil * (1 - fil) * sample(y, item(m_J2, 2)) + fil ^ 2 * sample(y, item(m_D, 2)))
+m_mid2 = flatten([m_out2, pick(m_tfon, flatten([[m_So2], m_to2]), []), vertices(item(m_tips, 2)), pick(m_tfon, flatten([m_ti2, [m_Si2]]), []), m_in2])
+m_arm2 = pick(m_ch, pick(m_fil, flatten([[item(m_A, 2)], m_fo2, [item(m_B, 2)], m_mid2, [item(m_C, 2)], m_fi2, [item(m_D, 2)]]), flatten([[item(m_A, 2), item(m_B, 2)], m_mid2, [item(m_C, 2), item(m_D, 2)]])), flatten([[item(m_A, 2)], m_mid2, [item(m_D, 2)]]))
 m_r03  = item(vertices(item(m_tips, 3)), 0)
 m_r13  = item(vertices(item(m_tips, 3)), -1)
-m_out3 = point(x: sample(x, item(m_B, 3)) + (sample(x, m_r03) - sample(x, item(m_B, 3))) * strand, y: sample(y, item(m_B, 3)) + (sample(y, m_r03) - sample(y, item(m_B, 3))) * strand)
-m_in3  = point(x: sample(x, m_r13) + (sample(x, item(m_C, 3)) - sample(x, m_r13)) * strand, y: sample(y, m_r13) + (sample(y, item(m_C, 3)) - sample(y, m_r13)) * strand)
-m_arm3 = pick(m_ch, flatten([[item(m_A, 3), item(m_B, 3)], m_out3, vertices(item(m_tips, 3)), m_in3, [item(m_C, 3), item(m_D, 3)]]), flatten([[item(m_A, 3)], m_out3, vertices(item(m_tips, 3)), m_in3, [item(m_D, 3)]]))
+m_So3  = point(x: item(m_px, 3) + m_uS0 * item(m_dx, 3) - h * item(m_qx, 3), y: item(m_py, 3) + m_uS0 * item(m_dy, 3) - h * item(m_qy, 3))
+m_Si3  = point(x: item(m_px, 3) + m_uS0 * item(m_dx, 3) + h * item(m_qx, 3), y: item(m_py, 3) + m_uS0 * item(m_dy, 3) + h * item(m_qy, 3))
+m_out3 = point(x: sample(x, item(m_B, 3)) + (sample(x, m_So3) - sample(x, item(m_B, 3))) * strand, y: sample(y, item(m_B, 3)) + (sample(y, m_So3) - sample(y, item(m_B, 3))) * strand)
+m_in3  = point(x: sample(x, m_Si3) + (sample(x, item(m_C, 3)) - sample(x, m_Si3)) * strand, y: sample(y, m_Si3) + (sample(y, item(m_C, 3)) - sample(y, m_Si3)) * strand)
+m_Ko3  = point(x: item(m_px, 3) + m_uK0 * item(m_dx, 3) - h * item(m_qx, 3), y: item(m_py, 3) + m_uK0 * item(m_dy, 3) - h * item(m_qy, 3))
+m_to3  = point(x: (1 - fil) ^ 2 * sample(x, m_So3) + 2 * fil * (1 - fil) * sample(x, m_Ko3) + fil ^ 2 * sample(x, m_r03), y: (1 - fil) ^ 2 * sample(y, m_So3) + 2 * fil * (1 - fil) * sample(y, m_Ko3) + fil ^ 2 * sample(y, m_r03))
+m_Ki3  = point(x: item(m_px, 3) + m_uK0 * item(m_dx, 3) + h * item(m_qx, 3), y: item(m_py, 3) + m_uK0 * item(m_dy, 3) + h * item(m_qy, 3))
+m_ti3  = point(x: (1 - fil) ^ 2 * sample(x, m_r13) + 2 * fil * (1 - fil) * sample(x, m_Ki3) + fil ^ 2 * sample(x, m_Si3), y: (1 - fil) ^ 2 * sample(y, m_r13) + 2 * fil * (1 - fil) * sample(y, m_Ki3) + fil ^ 2 * sample(y, m_Si3))
+m_fo3 = point(x: (1 - fil) ^ 2 * sample(x, item(m_A, 3)) + 2 * fil * (1 - fil) * sample(x, item(m_J, 3)) + fil ^ 2 * sample(x, item(m_B, 3)), y: (1 - fil) ^ 2 * sample(y, item(m_A, 3)) + 2 * fil * (1 - fil) * sample(y, item(m_J, 3)) + fil ^ 2 * sample(y, item(m_B, 3)))
+m_fi3 = point(x: (1 - fil) ^ 2 * sample(x, item(m_C, 3)) + 2 * fil * (1 - fil) * sample(x, item(m_J2, 3)) + fil ^ 2 * sample(x, item(m_D, 3)), y: (1 - fil) ^ 2 * sample(y, item(m_C, 3)) + 2 * fil * (1 - fil) * sample(y, item(m_J2, 3)) + fil ^ 2 * sample(y, item(m_D, 3)))
+m_mid3 = flatten([m_out3, pick(m_tfon, flatten([[m_So3], m_to3]), []), vertices(item(m_tips, 3)), pick(m_tfon, flatten([m_ti3, [m_Si3]]), []), m_in3])
+m_arm3 = pick(m_ch, pick(m_fil, flatten([[item(m_A, 3)], m_fo3, [item(m_B, 3)], m_mid3, [item(m_C, 3)], m_fi3, [item(m_D, 3)]]), flatten([[item(m_A, 3), item(m_B, 3)], m_mid3, [item(m_C, 3), item(m_D, 3)]])), flatten([[item(m_A, 3)], m_mid3, [item(m_D, 3)]]))
 mount_loop = polyline(flatten([m_arm0, m_arm1, m_arm2, m_arm3]), closed: true)
 
 # ---- Layers. Along each arm the top runs from the height at the leg down to the tip's, along
@@ -197,8 +307,19 @@ f_shut   = smoothstep(clamp((f_t * f_tip_h - foot_hole_depth) / max(0.001, f_tip
 m_shut   = smoothstep(clamp((m_t * m_tip_h - mount_hole_depth) / max(0.001, m_tip_h - mount_hole_depth), 0, 1)) * pick(mount_hole_through, 0, 1)
 f_R      = h + foot_insert / 2 * (1 - f_shut)
 m_R      = h + mount_insert / 2 * (1 - m_shut)
-f_turn   = (180 - asin(h / f_R)) / (180 - f_beta)
-m_turn   = (180 - asin(h / m_R)) / (180 - m_beta)
+# Each layer's fillet: its corner, ends and where it meets that layer's ring.
+f_uK     = -sqrt(max(f_R ^ 2 + foot_tip_fillet ^ 2 - h ^ 2, 0))
+m_uK     = -sqrt(max(m_R ^ 2 + mount_tip_fillet ^ 2 - h ^ 2, 0))
+f_a      = 180 - atan2(h, f_uK) + acos(f_R / sqrt(f_R ^ 2 + foot_tip_fillet ^ 2))
+m_a      = 180 - atan2(h, m_uK) + acos(m_R / sqrt(m_R ^ 2 + mount_tip_fillet ^ 2))
+f_turn   = (180 - f_a) / (180 - f_a0)
+m_turn   = (180 - m_a) / (180 - m_a0)
+f_uS     = f_uK - foot_tip_fillet
+m_uS     = m_uK - mount_tip_fillet
+f_uT     = -f_R * cos(f_a)
+m_uT     = -m_R * cos(m_a)
+f_wT     = f_R * sin(f_a)
+m_wT     = m_R * sin(m_a)
 # The foot's rings, on arms along Y (front and back) and along X (left and right).
 f_Py     = lb + foot_arm
 f_Px     = la + foot_arm
@@ -206,8 +327,24 @@ ring_fy  = less(abs(sqrt(x ^ 2 + (abs(y) - f_Py) ^ 2) - f_ring), 0.01)
 ring_fx  = less(abs(sqrt(y ^ 2 + (abs(x) - f_Px) ^ 2) - f_ring), 0.01)
 th_fy    = atan2(x, abs(y) - f_Py)
 th_fx    = atan2(y, abs(x) - f_Px)
-f_ring_x = ring_fy * (f_R * sin(th_fy * f_turn) - x) + ring_fx * sign(x) * (f_R * cos(th_fx * f_turn) - (abs(x) - f_Px))
-f_ring_y = ring_fy * sign(y) * (f_R * cos(th_fy * f_turn) - (abs(y) - f_Py)) + ring_fx * (f_R * sin(th_fx * f_turn) - y)
+# The fillets' points: each where it is along its fillet (its share of the way from the line's
+# end to the ring's), put at that share along this layer's fillet.
+f_rS0    = sqrt(f_uS0 ^ 2 + h ^ 2)
+f_chord  = (f_uT0 - f_uS0) ^ 2 + (f_wT0 - h) ^ 2
+u_fy     = abs(y) - f_Py
+u_fx     = abs(x) - f_Px
+r_fy     = sqrt(x ^ 2 + u_fy ^ 2)
+r_fx     = sqrt(y ^ 2 + u_fx ^ 2)
+fz_fy    = greater(r_fy, f_ring + 0.01) * less(r_fy, f_rS0 + 0.01) * less(abs(x), f_wT0 + 0.01) * less(u_fy, 0)
+fz_fx    = greater(r_fx, f_ring + 0.01) * less(r_fx, f_rS0 + 0.01) * less(abs(y), f_wT0 + 0.01) * less(u_fx, 0)
+s_fy     = clamp(((u_fy - f_uS0) * (f_uT0 - f_uS0) + (abs(x) - h) * (f_wT0 - h)) / max(f_chord, 0.000001), 0, 1)
+s_fx     = clamp(((u_fx - f_uS0) * (f_uT0 - f_uS0) + (abs(y) - h) * (f_wT0 - h)) / max(f_chord, 0.000001), 0, 1)
+du_fy    = (1 - s_fy) ^ 2 * f_uS + 2 * s_fy * (1 - s_fy) * f_uK + s_fy ^ 2 * f_uT - u_fy
+dw_fy    = (1 - s_fy ^ 2) * h + s_fy ^ 2 * f_wT - abs(x)
+du_fx    = (1 - s_fx) ^ 2 * f_uS + 2 * s_fx * (1 - s_fx) * f_uK + s_fx ^ 2 * f_uT - u_fx
+dw_fx    = (1 - s_fx ^ 2) * h + s_fx ^ 2 * f_wT - abs(y)
+f_ring_x = ring_fy * (f_R * sin(th_fy * f_turn) - x) + ring_fx * sign(x) * (f_R * cos(th_fx * f_turn) - (abs(x) - f_Px)) + fz_fy * sign(x) * dw_fy + fz_fx * sign(x) * du_fx
+f_ring_y = ring_fy * sign(y) * (f_R * cos(th_fy * f_turn) - (abs(y) - f_Py)) + ring_fx * (f_R * sin(th_fx * f_turn) - y) + fz_fy * sign(y) * du_fy + fz_fx * sign(y) * dw_fx
 # The top mount's rings, on the diagonals: (u, v) along and across each arm from its ring's
 # middle.
 m_ux     = sign(x) * (m_T - la) / m_len
@@ -218,9 +355,14 @@ ring_m   = less(abs(sqrt(m_rx ^ 2 + m_ry ^ 2) - m_ring), 0.01)
 m_u      = m_rx * m_ux + m_ry * m_uy
 m_v      = m_ry * m_ux - m_rx * m_uy
 th_m     = atan2(m_v, m_u)
-m_du     = m_R * cos(th_m * m_turn) - m_u
-m_dv     = m_R * sin(th_m * m_turn) - m_v
-m_layers = mount_loop |> move(x: ring_m * (m_du * m_ux - m_dv * m_uy), y: ring_m * (m_du * m_uy + m_dv * m_ux), z: m_t * m_height)
+m_rS0    = sqrt(m_uS0 ^ 2 + h ^ 2)
+m_chord  = (m_uT0 - m_uS0) ^ 2 + (m_wT0 - h) ^ 2
+m_r      = sqrt(m_rx ^ 2 + m_ry ^ 2)
+fz_m     = greater(m_r, m_ring + 0.01) * less(m_r, m_rS0 + 0.01) * less(abs(m_v), m_wT0 + 0.01) * less(m_u, 0)
+s_m      = clamp(((m_u - m_uS0) * (m_uT0 - m_uS0) + (abs(m_v) - h) * (m_wT0 - h)) / max(m_chord, 0.000001), 0, 1)
+m_du     = ring_m * (m_R * cos(th_m * m_turn) - m_u) + fz_m * ((1 - s_m) ^ 2 * m_uS + 2 * s_m * (1 - s_m) * m_uK + s_m ^ 2 * m_uT - m_u)
+m_dv     = ring_m * (m_R * sin(th_m * m_turn) - m_v) + fz_m * sign(m_v) * ((1 - s_m ^ 2) * h + s_m ^ 2 * m_wT - abs(m_v))
+m_layers = mount_loop |> move(x: m_du * m_ux - m_dv * m_uy, y: m_du * m_uy + m_dv * m_ux, z: m_t * m_height)
 
 # The foot's arms open into a tube: the two lines of each arm move apart, each to its own side,
 # as far as the tube curve says at that height (touching on the bed and at the top), fully along

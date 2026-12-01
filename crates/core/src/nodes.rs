@@ -2267,9 +2267,21 @@ pub static NODES: &[Node] = &[
                 0.0,
                 "where the way back ends: 0 a width on, 1 (or true) where the spike left the wall, between for part of the way; the wall carries on from there",
             ),
+            opt(
+                "base_fillet",
+                "Length",
+                0.0,
+                "fillet radius where the spike leaves the wall and comes back into it (0: sharp), at the wall's speed",
+            ),
+            opt(
+                "tip_fillet",
+                "Length",
+                0.0,
+                "fillet radius at the tip's corners (0: sharp; half the width: a round tip), at the tip's speed",
+            ),
         ],
         output: "Toolpath",
-        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `bead_width`/`bead_layer` extrude the spike's three moves for another bead (more or less plastic on the same moves; at a set flow, their speed follows). `close` moves where the way back ends: 0 a width on (EasyGCode's), 1 (or `true`) the very point where the spike left the wall (its end pressed onto its start), 0.5 half way; the wall carries on from there over the stretch it skipped. `scatter` makes good places.",
+        doc: "Spikes pulled out of the toolpath (EasyGCode's staples): at each place the path leaves the wall, runs out `length`, across the tip, pauses, and comes back `width` further on. Out is the right of travel: outward on a counter-clockwise wall. `bead_width`/`bead_layer` extrude the spike's three moves for another bead (more or less plastic on the same moves; at a set flow, their speed follows). `close` moves where the way back ends: 0 a width on (EasyGCode's), 1 (or `true`) the very point where the spike left the wall (its end pressed onto its start), 0.5 half way; the wall carries on from there over the stretch it skipped. `base_fillet` and `tip_fillet` round its corners (arcs, a point every 15°, smaller where there's no room): leaving and rejoining the wall at the wall's speed, the tip's two at the tip's speed; `tip_fillet` half the width makes a round tip. `scatter` makes good places.",
         run: Run::Op(printing::spikes),
     },
     Node {
