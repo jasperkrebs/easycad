@@ -503,7 +503,7 @@ function setParam(text, name, value) {
   return text.replace(re, (_, head) => head + value);
 }
 function coilProject() {
-  const rows = p => '[' + [...p].sort((a, b) => a.u - b.u).map(q => `[${Math.round(q.u * 1000) / 1000}, ${r1(q.r * S.scale)}]`).join(', ') + ']';
+  const rows = p => '[' + [...p].sort((a, b) => a.u - b.u).map(q => `[${Math.round(q.u * 1000) / 1000}, ${r1(q.r * S.scale)}${q.sharp ? ', 1' : ''}]`).join(', ') + ']';
   let t = coilTemplate;
   t = setParam(t, 'height', r1(S.H)); t = setParam(t, 'inside', rows(S.profile)); t = setParam(t, 'outside', rows(S.profile2 || S.profile));
   t = setParam(t, 'bend_dir', Math.round(S.tipDir)); t = setParam(t, 'release_from', r1(S.relFrom)); t = setParam(t, 'release_to', r1(S.relTo));

@@ -169,9 +169,42 @@ impl Field {
 pub struct Graph {
     xs: Vec<f64>,
     ys: Vec<f64>,
-    /// The curve's slope at each point, for a smooth graph.
+    /// The curve's slope at each point, for a smooth graph (arriving at it, when `handles` has
+    /// its own slope leaving).
     slopes: Option<Vec<f64>>,
+    /// A table graph's own handles (`Graph::table`): how the curve leaves each point and how
+    /// long its arms are.
+    handles: Option<Box<Handles>>,
 }
+
+/// A table graph's handles, point by point: the slope leaving it, and the arms, each a share
+/// of the span to the neighbour on that side (1/3 is a plain smooth graph's cubic).
+#[derive(Debug, Clone, PartialEq)]
+struct Handles {
+    out_slopes: Vec<f64>,
+    arm_in: Vec<f64>,
+    arm_out: Vec<f64>,
+}
+
+/// How a table graph passes one of its points (`Graph::table`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Handle {
+    /// The smooth graph's own way: never past the point, level at the ends.
+    Smooth,
+    /// A sharp corner: each side heads straight for its neighbour.
+    Corner,
+    /// Along its own tangents: the slope arriving and leaving (y per x), and each arm's length
+    /// as a share of the span to that side's neighbour (0 to 0.5; 1/3 is a smooth graph's).
+    Tangent {
+        slope_in: f64,
+        slope_out: f64,
+        arm_in: f64,
+        arm_out: f64,
+    },
+}
+
+/// A smooth graph's arm: a cubic between two points with 1/3 arms is the Hermite cubic.
+const THIRD: f64 = 1.0 / 3.0;
 
 impl Graph {
     /// At least one point, in any order (they're sorted by x; points with the same x keep their
@@ -194,6 +227,7 @@ impl Graph {
             xs,
             ys,
             slopes: None,
+            handles: None,
         })
     }
 
@@ -202,6 +236,69 @@ impl Graph {
     /// never overshoots), and both ends are level.
     pub fn smooth(xs: Vec<f64>, ys: Vec<f64>) -> Result<Graph, String> {
         let mut g = Graph::new(xs, ys)?;
+        g.slopes = Some(g.smooth_slopes());
+        Ok(g)
+    }
+
+    /// A smooth graph whose points each say how the curve passes them: smooth (exactly as
+    /// `Graph::smooth`), a corner, or along their own tangents with arms of their own length.
+    /// The curve stays a graph (one y for each x): arms are at most half the span, so the cubic
+    /// between two points never turns back.
+    pub fn table(points: Vec<(f64, f64, Handle)>) -> Result<Graph, String> {
+        let mut points = points;
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (xs, ys): (Vec<f64>, Vec<f64>) = points.iter().map(|p| (p.0, p.1)).unzip();
+        let mut g = Graph::new(xs, ys)?;
+        let n = g.xs.len();
+        let secants: Vec<f64> = (0..n.saturating_sub(1))
+            .map(|k| {
+                let h = g.xs[k + 1] - g.xs[k];
+                if h > 1e-12 {
+                    (g.ys[k + 1] - g.ys[k]) / h
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let mut slopes = g.smooth_slopes();
+        let mut out_slopes = slopes.clone();
+        let (mut arm_in, mut arm_out) = (vec![THIRD; n], vec![THIRD; n]);
+        for (k, p) in points.iter().enumerate() {
+            match p.2 {
+                Handle::Smooth => {}
+                Handle::Corner => {
+                    slopes[k] = if k > 0 { secants[k - 1] } else { 0.0 };
+                    out_slopes[k] = secants.get(k).copied().unwrap_or(0.0);
+                }
+                Handle::Tangent {
+                    slope_in,
+                    slope_out,
+                    arm_in: a,
+                    arm_out: b,
+                } => {
+                    if ![slope_in, slope_out, a, b].iter().all(|v| v.is_finite()) {
+                        return Err("a handle has a value that is not a number".into());
+                    }
+                    slopes[k] = slope_in;
+                    out_slopes[k] = slope_out;
+                    arm_in[k] = a.clamp(0.0, 0.5);
+                    arm_out[k] = b.clamp(0.0, 0.5);
+                }
+            }
+        }
+        g.slopes = Some(slopes);
+        g.handles = Some(Box::new(Handles {
+            out_slopes,
+            arm_in,
+            arm_out,
+        }));
+        Ok(g)
+    }
+
+    /// Each point's slope on a smooth graph: the weighted harmonic mean of the slopes on either
+    /// side (zero at a peak, a dip or a flat stretch), both ends level.
+    fn smooth_slopes(&self) -> Vec<f64> {
+        let g = self;
         let n = g.xs.len();
         let h: Vec<f64> = g.xs.windows(2).map(|w| w[1] - w[0]).collect();
         let d: Vec<f64> = (0..n.saturating_sub(1))
@@ -222,8 +319,7 @@ impl Graph {
                 slopes[k] = (w1 + w2) / (w1 / a + w2 / b);
             }
         }
-        g.slopes = Some(slopes);
-        Ok(g)
+        slopes
     }
 
     /// The same points, joined by the curve the app's graph editor draws (Fritsch–Carlson): each
@@ -297,12 +393,18 @@ impl Graph {
         match &self.slopes {
             None => self.ys[lo] + (self.ys[hi] - self.ys[lo]) * f,
             Some(m) => {
+                let mut m0 = m.get(lo).copied().unwrap_or(0.0);
+                let m1 = m.get(hi).copied().unwrap_or(0.0);
+                if let Some(h) = &self.handles {
+                    m0 = h.out_slopes.get(lo).copied().unwrap_or(m0);
+                    let a0 = h.arm_out.get(lo).copied().unwrap_or(THIRD);
+                    let a1 = h.arm_in.get(hi).copied().unwrap_or(THIRD);
+                    if a0 != THIRD || a1 != THIRD {
+                        return bezier_at(f, span, [self.ys[lo], self.ys[hi]], [m0, m1], [a0, a1]);
+                    }
+                }
                 // Cubic Hermite between the two points, with their slopes.
                 let (f2, f3) = (f * f, f * f * f);
-                let (m0, m1) = (
-                    m.get(lo).copied().unwrap_or(0.0),
-                    m.get(hi).copied().unwrap_or(0.0),
-                );
                 (2.0 * f3 - 3.0 * f2 + 1.0) * self.ys[lo]
                     + (f3 - 2.0 * f2 + f) * span * m0
                     + (-2.0 * f3 + 3.0 * f2) * self.ys[hi]
@@ -310,6 +412,29 @@ impl Graph {
             }
         }
     }
+}
+
+/// A table graph's cubic between two points with arms of their own length: a Bézier curve
+/// from (0, y0) to (1, y1) (x as a share of the span), its inner control points `a0` along the
+/// slope leaving the first and `a1` back along the slope arriving at the second, read at x = f.
+/// Arms of at most half the span keep x rising along it, so x = f is found by halving.
+fn bezier_at(f: f64, span: f64, y: [f64; 2], m: [f64; 2], a: [f64; 2]) -> f64 {
+    let c1 = [a[0], y[0] + m[0] * a[0] * span];
+    let c2 = [1.0 - a[1], y[1] - m[1] * a[1] * span];
+    let point = |t: f64, k: usize, p0: f64, p3: f64| {
+        let u = 1.0 - t;
+        u * u * u * p0 + 3.0 * u * u * t * c1[k] + 3.0 * u * t * t * c2[k] + t * t * t * p3
+    };
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..60 {
+        let mid = 0.5 * (lo + hi);
+        if point(mid, 0, 0.0, 1.0) < f {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    point(0.5 * (lo + hi), 1, y[0], y[1])
 }
 
 fn deeper(args: &[&Rc<Field>]) -> Result<u16, String> {

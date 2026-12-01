@@ -50,10 +50,63 @@ export const CoilCore = (() => {
       return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * hh * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * hh * m[i + 1];
     };
   }
+  // EasyCAD's table_graph (crates/core/src/field.rs, Graph::table), point for point: rows
+  // [x, y] smooth (as levelSpline), [x, y, 1] a corner, [x, y, 2, slope in, slope out, arm in,
+  // arm out] its own tangents (slopes in y per x, arms 0..0.5 of the span, 1/3 a smooth cubic).
+  const THIRD = 1 / 3;
+  function tableHandles(rows) {
+    const pts = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r[0] - b.r[0] || a.i - b.i).map(q => q.r);
+    const xs = pts.map(r => Number(r[0])), ys = pts.map(r => Number(r[1])), n = xs.length;
+    const h = [], d = [], m = new Array(n).fill(0);
+    for (let k = 0; k < n - 1; k++) { h.push(xs[k + 1] - xs[k]); d.push(h[k] > 1e-12 ? (ys[k + 1] - ys[k]) / h[k] : 0); }
+    for (let k = 1; k < n - 1; k++) {
+      const a = d[k - 1], b = d[k];
+      if (h[k - 1] > 1e-12 && h[k] > 1e-12 && a * b > 0) { const w1 = 2 * h[k] + h[k - 1], w2 = h[k] + 2 * h[k - 1]; m[k] = (w1 + w2) / (w1 / a + w2 / b); }
+    }
+    const mIn = [...m], mOut = [...m], aIn = new Array(n).fill(THIRD), aOut = new Array(n).fill(THIRD), kind = new Array(n).fill(0);
+    pts.forEach((r, k) => {
+      const t = Number(r[2] ?? 0);
+      kind[k] = t;
+      if (t === 1) { mIn[k] = k > 0 ? d[k - 1] : 0; mOut[k] = k < n - 1 ? d[k] : 0; }
+      else if (t === 2) {
+        const si = Number(r[3] ?? 0), so = Number(r[4] ?? si);
+        mIn[k] = si; mOut[k] = so;
+        aIn[k] = Math.min(0.5, Math.max(0, Number(r[5] ?? THIRD)));
+        aOut[k] = Math.min(0.5, Math.max(0, Number(r[6] ?? THIRD)));
+      }
+    });
+    return { xs, ys, mIn, mOut, aIn, aOut, kind, rows: pts };
+  }
+  function bezierAt(f, span, y0, y1, m0, m1, a0, a1) {
+    const c1 = [a0, y0 + m0 * a0 * span], c2 = [1 - a1, y1 - m1 * a1 * span];
+    const pt = (t, k, p0, p3) => { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * p3; };
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 60; i++) { const mid = 0.5 * (lo + hi); if (pt(mid, 0, 0, 1) < f) lo = mid; else hi = mid; }
+    return pt(0.5 * (lo + hi), 1, y0, y1);
+  }
+  function tableGraph(rows) {
+    const g = tableHandles(rows), { xs, ys, mIn, mOut, aIn, aOut } = g, n = xs.length;
+    const f = x => {
+      if (!(Number.isFinite(x))) return NaN;
+      if (x <= xs[0]) return ys[0];
+      if (x >= xs[n - 1]) return ys[n - 1];
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (xs[mid] <= x) lo = mid; else hi = mid; }
+      const span = xs[hi] - xs[lo];
+      if (span < 1e-9) return ys[hi];
+      const t = Math.min(1, Math.max(0, (x - xs[lo]) / span));
+      const m0 = mOut[lo], m1 = mIn[hi];
+      if (aOut[lo] !== THIRD || aIn[hi] !== THIRD) return bezierAt(t, span, ys[lo], ys[hi], m0, m1, aOut[lo], aIn[hi]);
+      const t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * ys[lo] + (t3 - 2 * t2 + t) * span * m0 + (-2 * t3 + 3 * t2) * ys[hi] + (t3 - t2) * span * m1;
+    };
+    f.handles = g;
+    return f;
+  }
   // radius to the bead's middle against height; a corner at each sharp handle
   function radiusFn(profile, H, scale, level) {
     const p = [...profile].sort((a, b) => a.u - b.u);
-    if (level) { const f = levelSpline(p.map(q => q.u * H), p.map(q => q.r * scale)); return z => f(z); }
+    if (level) { const f = tableGraph(p.map(q => q.row ?? [q.u, q.r])); return z => f(z / H) * scale; }
     const pieces = []; let cur = [p[0]];
     for (let i = 1; i < p.length; i++) { cur.push(p[i]); if (p[i].sharp && i < p.length - 1) { pieces.push(cur); cur = [p[i]]; } }
     pieces.push(cur);
@@ -348,7 +401,7 @@ export const CoilCore = (() => {
     if (m.hang && m.Ns) { const nA = cross(m.root.u, m.root.v), e = (m.Ns - 1) * 3, nB = cross([m.U[e], m.U[e + 1], m.U[e + 2]], [m.V[e], m.V[e + 1], m.V[e + 2]]); tiltA = Math.acos(Math.max(-1, Math.min(1, -nA[2]))) * 180 / Math.PI; tiltB = Math.acos(Math.max(-1, Math.min(1, nB[2]))) * 180 / Math.PI; }
     return { missB, holdA, holdB, forceA, forceB, tiltA, tiltB, sag, tA, tB, leanA, leanB, slack, lift, bend, tip, mass: mt, comOff, base, stands: comOff < base, perLayer: perLayer * 180 / Math.PI, gap, low, released: lay.filter(x => x.rel).length, over: lay.filter(x => x.over).length };
   }
-  return { layers, makeModel, iterate, settle, fkAll, coil, results, radiusFn, levelSpline, interfaceK, turnK, beadArea };
+  return { layers, makeModel, iterate, settle, fkAll, coil, results, radiusFn, levelSpline, tableGraph, interfaceK, turnK, beadArea };
 })();
 
 /**

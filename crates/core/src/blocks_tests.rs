@@ -696,6 +696,70 @@ at = sample(field, [0, 0, 5])"#);
 }
 
 #[test]
+fn table_graphs_pass_each_point_their_own_way() {
+    // Plain rows: exactly the smooth graph.
+    let xs = "series(0, 0.05, 61)";
+    let v = run(&format!(
+        r#"plain = table_graph([[0, 30], [1, 40], [2, 40], [3, 28, 0]], {xs})
+smooth = graph([0, 1, 2, 3], [30, 40, 40, 28], {xs}, smooth: true)
+field = table_graph([[0, 0], [10, 100]], z)
+at = sample(field, [0, 0, 5])"#
+    ));
+    assert_eq!(nums(&v, "plain"), nums(&v, "smooth"));
+    assert!((num(&v, "at") - 50.0).abs() < 1e-12);
+
+    // A corner: through the point, each side arriving along the straight line to its neighbour
+    // (slope 10 on the left, -5 on the right), where the smooth graph is level at its peak.
+    let v = run(r#"peak = table_graph([[0, 0], [1, 10, 1], [3, 0]], 1)
+left = table_graph([[0, 0], [1, 10, 1], [3, 0]], 0.999)
+right = table_graph([[0, 0], [1, 10, 1], [3, 0]], 1.001)
+round = graph([0, 1, 3], [0, 10, 0], 0.999, smooth: true)"#);
+    assert!((num(&v, "peak") - 10.0).abs() < 1e-12);
+    assert!(((10.0 - num(&v, "left")) / 0.001 - 10.0).abs() < 0.05);
+    assert!(((10.0 - num(&v, "right")) / 0.001 - 5.0).abs() < 0.05);
+    assert!(
+        10.0 - num(&v, "round") < 1e-4,
+        "the smooth graph is level at its peak"
+    );
+
+    // Its own tangents: arriving and leaving at the slopes given; longer arms hold the tangent
+    // further, so the curve between is fuller.
+    let v = run(
+        r#"steep = table_graph([[0, 0, 2, 0, 0, 0.1, 0.1], [1, 0, 2, 0, 0, 0.1, 0.1]], 0.5)
+up = table_graph([[0, 0, 2, 4, 4], [1, 0]], [0.001, 0.5])
+short = table_graph([[0, 0, 2, 4, 4, 0.1, 0.1], [1, 0, 2, -4, -4, 0.1, 0.1]], 0.5)
+long = table_graph([[0, 0, 2, 4, 4, 0.5, 0.5], [1, 0, 2, -4, -4, 0.5, 0.5]], 0.5)
+long_arm = table_graph([[0, 0, 2, 4, 4, 0.9, 0.9], [1, 0, 2, -4, -4, 0.9, 0.9]], 0.5)
+through = table_graph([[0, 5, 2, 4, 4, 0.5, 0.5], [1, 9, 2, -4, -4, 0.5, 0.5], [2, 1]], [0, 1, 2])"#,
+    );
+    assert!(
+        num(&v, "steep").abs() < 1e-12,
+        "flat tangents on flat points stay flat"
+    );
+    let up = nums(&v, "up");
+    assert!(
+        (up[0] / 0.001 - 4.0).abs() < 0.02,
+        "leaves at slope 4: {up:?}"
+    );
+    let (short, long) = (num(&v, "short"), num(&v, "long"));
+    assert!(long > short && short > 0.0, "{short} {long}");
+    // Symmetric arms meet at the middle: 3/8 of the two control points' heights (4 · arm each).
+    assert!((short - 0.3).abs() < 1e-12 && (long - 1.5).abs() < 1e-12);
+    // Arms past half the span are held to half (the curve stays one y for each x).
+    assert_eq!(num(&v, "long_arm"), long);
+    assert_eq!(nums(&v, "through"), vec![5.0, 9.0, 1.0]);
+    // Every reading of a tangent curve is one value per x: rising x never folds back.
+    let v = run(
+        r#"ys = table_graph([[0, 0, 2, 50, 50, 0.5, 0.5], [1, 1, 2, 50, 50, 0.5, 0.5]], series(0, 0.01, 101))"#,
+    );
+    assert!(nums(&v, "ys").iter().all(|y| y.is_finite()));
+
+    assert!(error("g = table_graph([[0, 1, 7], [1, 2]], 0.5)").contains("third number"));
+    assert!(error("g = table_graph([[0], [1, 2]], 0.5)").contains("at least"));
+    assert!(error("g = table_graph([], 0.5)").contains("at least one"));
+}
+
+#[test]
 fn vase_revolve_follows_the_profile_turn_by_turn() {
     let v = run(
         r#"profile = polyline([[20, 0, 0], [20, 0, 10], [40, 0, 30]])

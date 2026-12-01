@@ -9,6 +9,21 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-01: more detailed profiles: table_graph, and the Coil's zoomable editor (general-manager)
+
+The owner wanted finer control of the Coil's profile. A new general step, `table_graph(rows, x)`
+([definition-language.md](definition-language.md)): a smooth graph through a table's rows, each
+row smooth (exactly `graph(…, smooth: true)`, so plain tables print as before), a corner
+(`[x, y, 1]`) or with its own tangents and arm lengths (`[x, y, 2, …]`, a Bézier between points,
+arms at most half the span so it stays a graph). The Coil template reads its sides through it, and
+the sketcher's sharp handles now save as corners (they printed smooth before). The Coil's shape
+editor ([coil.md](coil.md), "Editors"): stretched or true view, wheel and pinch zoom with pan,
+snapping, red where a wall leans past 55°, and per handle Smooth / Corner / Tangents with draggable
+arms, split or joined, and the tangent's angle in degrees. The physics reads the same curve
+(`tableGraph` in coil-physics.js, checked against the engine's closed forms). Tests in
+`blocks_tests.rs`, `coil_tests.rs`, `scripts/coil.test.mjs`. Open: the engine's cubic with longer
+arms is found by halving, 60 steps a reading (fine for a lamp, slow for millions).
+
 ## 2026-11-30: the Coil project is the sketcher, the adhesion tests are part of it (coil-editors)
 
 The Coil's settings window now draws and simulates like the Coil Sketcher ([coil.md](coil.md),

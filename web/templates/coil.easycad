@@ -11,8 +11,8 @@ param piece = "lamp" of ["lamp", "ladder test", "switch test", "tall test"] "Pri
 
 group "Shape"
 param height   = 700 mm  in 50..2000 step 1     "Printed height"  when piece = "lamp"
-param inside   = [[0, 27.8], [0.824, 25.9], [0.895, 27.8], [0.947, 37.4], [1, 58.5]] "Inside of the bend: [height 0..1, radius to the bead's middle]"
-param outside  = [[0, 27.8], [0.824, 25.9], [0.895, 27.8], [0.947, 37.4], [1, 58.5]] "Outside of the bend: [height 0..1, radius to the bead's middle]"
+param inside   = [[0, 27.8], [0.824, 25.9], [0.895, 27.8], [0.947, 37.4], [1, 58.5]] "Inside of the bend: [height 0..1, radius to the bead's middle, how the curve passes: 0 smooth, 1 corner, 2 tangents (slope in, out, arm in, out)]"
+param outside  = [[0, 27.8], [0.824, 25.9], [0.895, 27.8], [0.947, 37.4], [1, 58.5]] "Outside of the bend: [height 0..1, radius to the bead's middle, how the curve passes: 0 smooth, 1 corner, 2 tangents (slope in, out, arm in, out)]"
 param bend_dir = 0 deg   in 0..359 step 1       "Inside of the bend faces (from +X)"  when piece = "lamp"
 
 group "Release"
@@ -63,17 +63,18 @@ is_tall  = less(abs(mode - 3), 0.5)
 period   = band + gap
 tall     = is_lamp * height + (1 - is_lamp) * (base + is_lad * bands * period + is_sw * (switch_h + 20) + is_tall * tall_h)
 
-# ---- The two sides: smooth curves through each side's radii (level at both ends, never
-# overshooting a point), read at every layer. A side with no rows is a 30 mm cylinder.
-in_pts   = pick(greater(count(sample(x, inside)), 0.5), inside, [[0, 30]])
-out_pts  = pick(greater(count(sample(x, outside)), 0.5), outside, [[0, 30]])
+# ---- The two sides: curves through each side's rows, each row smooth (level at both ends, never
+# overshooting a point), a corner, or along its own tangents (table_graph), read at every layer.
+# A side with no rows is a 30 mm cylinder.
+in_pts   = pick(greater(count(flatten(inside)), 0.5), inside, [[0, 30]])
+out_pts  = pick(greater(count(flatten(outside)), 0.5), outside, [[0, 30]])
 n        = max(2, round(tall / layer))
 t        = series(0, 1, n) / max(1, n - 1)
-r_in     = graph(sample(x, in_pts), sample(y, in_pts), t, smooth: true)
-r_out    = graph(sample(x, out_pts), sample(y, out_pts), t, smooth: true)
+r_in     = table_graph(in_pts, t)
+r_out    = table_graph(out_pts, t)
 # Each turn a circle: its radius the sides' average, its centre shifted toward the wider side.
 # A test is a cylinder as wide as the lamp's stem (its bottom row), standing straight.
-r_stem   = (graph(sample(x, in_pts), sample(y, in_pts), 0, smooth: true) + graph(sample(x, out_pts), sample(y, out_pts), 0, smooth: true)) / 2
+r_stem   = (table_graph(in_pts, 0) + table_graph(out_pts, 0)) / 2
 r_mid    = max(2, is_lamp * (r_in + r_out) / 2 + (1 - is_lamp) * r_stem)
 shift    = is_lamp * (r_in - r_out) / 2
 z_turn   = layer * (series(0, 1, n) + 1)
@@ -83,7 +84,7 @@ wall     = spiralize(turns, width: line, flow: flow, flat_top: false, steady_sta
 
 # ---- The lamp's released band, 0..1: easing in over a layer at its bottom and out at its top.
 # Switch early moves the band down along the spiral: each mm of path is layer / (2π r) of height.
-r_here   = graph(sample(x, in_pts), sample(y, in_pts), z / tall, smooth: true) / 2 + graph(sample(x, out_pts), sample(y, out_pts), z / tall, smooth: true) / 2
+r_here   = table_graph(in_pts, z / tall) / 2 + table_graph(out_pts, z / tall) / 2
 z_early  = z + switch_early * layer / (6.2832 * max(2, r_here))
 released = clamp((z_early - release_from) / layer, 0, 1) * clamp((release_to - z_early) / layer, 0, 1)
 band_ok  = require(greater(less(release_from, release_to + 0.001) + (1 - is_lamp), 0.5), greater(less(release_from, release_to + 0.001) + (1 - is_lamp), 0.5), "Released from is above released to: nothing is released", warn: true)
