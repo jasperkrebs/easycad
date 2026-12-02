@@ -449,3 +449,38 @@ fn every_released_layer_sits_further_from_the_one_below() {
     let top_q = idx.iter().map(|&i| q.points[i][2]).fold(0.0, f64::max);
     assert!((top_p - top_q - 30.0).abs() < 1e-6, "{top_p} vs {top_q}");
 }
+
+#[test]
+fn the_first_layer_lies_on_the_bed() {
+    // The opening turn climbs from the bed to the first layer while the plastic ramps up, so the
+    // first full bead sits on the bed, a layer thick (it began a layer up, in the air: 2 Dec 2026).
+    for piece in ["lamp", "grid test"] {
+        let e = run(COIL, &[("piece", Literal::Text(piece.into()))]);
+        let p = path(&e);
+        let idx = printing(p);
+        let first = p.points[idx[0]][2];
+        assert!(first.abs() < 0.05, "{piece}: starts at {first}");
+        // A turn later, at full plastic, the nozzle is one layer (2.5 mm) up.
+        let full = idx
+            .iter()
+            .find(|&&i| p.flow[i] > 0.999)
+            .copied()
+            .expect("full plastic");
+        assert!(
+            (p.points[full][2] - 2.5).abs() < 0.1,
+            "{piece}: full at {}",
+            p.points[full][2]
+        );
+        // Nothing in the first turns hangs: the simulation finds them on the bed (the grid's top
+        // rows, lifted far apart on purpose, may).
+        let (b, _) = crate::deposit::simulate(&[p], &[None], 1.0).expect("simulates");
+        for &i in idx.iter().filter(|&&i| p.points[i][2] < 7.5) {
+            assert_eq!(
+                b[0].flags[i] & crate::deposit::UNSUPPORTED,
+                0,
+                "{piece}: hangs at {:?}",
+                p.points[i]
+            );
+        }
+    }
+}

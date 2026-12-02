@@ -9,6 +9,16 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-02: the Coil's first layer on the bed (coil-start-on-bed)
+
+The owner's first grid-test print started too far from the bed. It did: the Coil's first layer
+curve was a layer up, so the opening turn (which climbs from the first curve while the plastic
+ramps up) began a layer above the bed and ended two up, the first full bead hanging in the air.
+`spiralize` takes the first curve as the bottom, on the bed; the Coil's curves now start at 0.
+Test in `coil_tests.rs` (starts on the bed, full plastic one layer up, nothing in the first turns
+hanging in the bead simulation). Still open from that print: it under-extrudes overall (the
+extrusion multiplier, calibrated from a measured wall: `docs/printers.md`).
+
 ## 2026-12-02: the Coil's release lifts every layer, not just the first (coil-lift-every-layer)
 
 The owner saw in the preview that the release only lifted at one layer and stopped. It did: the
