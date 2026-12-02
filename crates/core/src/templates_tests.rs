@@ -57,3 +57,38 @@ fn every_template_opens_and_prints() {
         }
     }
 }
+
+#[test]
+fn every_template_starts_on_the_bed() {
+    // Each part's first printed move lays its bead on the bed (the nozzle no more than that
+    // bead's layer above it), and in its first layers the bead simulation finds nothing hanging
+    // in the air (the Coil's first layer began a layer up, 2 Dec 2026). Its ploughing flag isn't
+    // checked: it also counts a ring closing onto its own start, which every flat ring does.
+    for (name, src) in &templates() {
+        let e = evaluate(src, Quality::Final);
+        for (k, print) in e.prints.iter().enumerate() {
+            let p = &print.path;
+            let idx: Vec<usize> = (1..p.points.len()).filter(|&i| !p.travel[i]).collect();
+            let Some(&first) = idx.first() else { continue };
+            let (_, layer) = p.bead_of(first);
+            let z = p.points[first][2];
+            assert!(
+                z <= layer + 0.01,
+                "{name}, part {k}: starts at Z{z:.3}, more than its bead's {layer} mm above the bed"
+            );
+            let lowest = idx.iter().map(|&i| p.points[i][2]).fold(f64::MAX, f64::min);
+            let (beads, _) = crate::deposit::simulate(&[p], &[None], 1.0).expect("simulates");
+            for &i in idx
+                .iter()
+                .filter(|&&i| p.points[i][2] <= lowest + 2.5 * layer)
+            {
+                assert_eq!(
+                    beads[0].flags[i] & crate::deposit::UNSUPPORTED,
+                    0,
+                    "{name}, part {k}: hangs in the air at {:?}",
+                    p.points[i]
+                );
+            }
+        }
+    }
+}

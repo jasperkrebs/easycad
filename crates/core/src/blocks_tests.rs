@@ -2273,3 +2273,49 @@ q = vase_turns([sq], layer: 2, height: 5, width: 1)",
     );
     assert!(error("p = vase_turns([circle(5)], layer: 2, height: 1, width: 1)").contains("height"));
 }
+
+#[test]
+fn a_brim_rings_any_prints_first_turn() {
+    // A 30 mm vase-mode cylinder (a 6 × 3 bead), with a brim of 3 rings, 5 mm wide, 2 mm thick,
+    // 110 % of their plastic.
+    let v = run(
+        r#"turns = circle(30) |> resample(96) |> move(z: 3 * series(0, 1, 11))
+wall = spiralize(turns, width: 6, flow: 100, flat_top: false)
+plain = brim(wall, lines: 0)
+ringed = brim(wall, lines: 3, width: 5, layer: 2, extrusion: 110 %)"#,
+    );
+    let (wall, ringed) = (path(&v, "wall"), path(&v, "ringed"));
+    assert_eq!(path(&v, "plain").points, wall.points, "no lines, no brim");
+    // The brim is printed first, as a print aid, at 2 mm, each ring a circle: outermost at
+    // 30 + 3 + 2.5 + 2 · 5 = 45.5 mm, then 40.5, then 35.5, touching the wall's first bead.
+    let brim: Vec<usize> = (1..ringed.points.len())
+        .filter(|&i| !ringed.travel[i] && ringed.parts[usize::from(ringed.part[i])].aid)
+        .collect();
+    assert!(!brim.is_empty());
+    assert!(
+        brim.iter()
+            .all(|&i| (ringed.points[i][2] - 2.0).abs() < 1e-9)
+    );
+    let mut radii: Vec<f64> = brim
+        .iter()
+        .map(|&i| ringed.points[i][0].hypot(ringed.points[i][1]))
+        .collect();
+    radii.sort_by(f64::total_cmp);
+    radii.dedup_by(|a, b| (*a - *b).abs() < 0.3);
+    assert_eq!(radii.len(), 3, "{radii:?}");
+    for (r, want) in radii.iter().zip([35.5, 40.5, 45.5]) {
+        assert!((r - want).abs() < 0.2, "{r} not {want}");
+    }
+    // Outermost first, and every brim move before the wall.
+    let first = brim[0];
+    assert!((ringed.points[first][0].hypot(ringed.points[first][1]) - 45.5).abs() < 0.2);
+    let wall_from = (1..ringed.points.len())
+        .find(|&i| !ringed.travel[i] && !ringed.parts[usize::from(ringed.part[i])].aid)
+        .expect("the wall");
+    assert!(brim.iter().all(|&i| i < wall_from));
+    // 110 % of the plastic, the wall itself untouched.
+    assert!(brim.iter().all(|&i| (ringed.flow[i] - 1.1).abs() < 1e-9));
+    let wall_moves = wall.points.len() - 1;
+    assert!(ringed.points.len() - wall_from >= wall_moves);
+    assert!(error("p = brim(spiralize(circle(30) |> move(z: series(0, 3, 3)), width: 6), lines: 3, extrusion: 600 %)").contains("extrusion"));
+}

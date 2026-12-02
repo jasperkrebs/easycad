@@ -2131,6 +2131,42 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::wait_temperature),
     },
     Node {
+        name: "brim",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            opt("lines", NUM, 4.0, "rings round the first turn (0: no brim)"),
+            opt(
+                "width",
+                "Length",
+                0.0,
+                "each ring's line width (0: the path's)",
+            ),
+            opt(
+                "layer",
+                "Length",
+                0.0,
+                "the rings' layer height (0: the path's first bead's)",
+            ),
+            opt("flow", NUM, 0.0, "mm³/s (0: the path's)"),
+            opt(
+                "extrusion",
+                NUM,
+                1.0,
+                "the rings' plastic, 1 as planned (a % setting: 110 % is 1.1)",
+            ),
+            opt(
+                "clear",
+                "Length",
+                0.0,
+                "travel at least this high between the brim and the path (0: twice the brim's layer)",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "A brim for any print: rings round the toolpath's first turn (its outline on the bed, however it goes round), outermost first, the innermost touching the first bead, each starting beside the path's start, printed first as a print aid (`aid`) and joined to the path (`join`). For a pellet extruder it's also the start: the plastic gets going on the brim, not on the wall. `path |> brim(lines: 6, layer: 1.5, extrusion: 110 %)` (EasyGCode's coat hanger brim, without the recipe).",
+        run: Run::Op(printing::brim),
+    },
+    Node {
         name: "aid",
         group: "Toolpaths",
         inputs: &[req("path", "Toolpath", "")],
