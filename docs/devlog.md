@@ -17,7 +17,9 @@ ramps up) began a layer above the bed and ended two up, the first full bead hang
 `spiralize` takes the first curve as the bottom, on the bed; the Coil's curves now start at 0.
 Test in `coil_tests.rs` (starts on the bed, full plastic one layer up, nothing in the first turns
 hanging in the bead simulation). Still open from that print: it under-extrudes overall (the
-extrusion multiplier, calibrated from a measured wall: `docs/printers.md`).
+extrusion multiplier, calibrated from a measured wall: `docs/printers.md`). Also: a lift that adds
+up past the lift step's 500 mm (a big lift over a long band of thin layers) now says so in
+plain words instead of the step's error.
 
 ## 2026-12-02: the Coil's release lifts every layer, not just the first (coil-lift-every-layer)
 

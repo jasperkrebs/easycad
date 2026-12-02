@@ -133,7 +133,10 @@ tall_lift = release_lift * clamp(zz / layer, 0, tall_h / layer)
 
 # ---- How much less plastic at each point.
 weak     = is_lamp * released + is_sw * in_sw + is_tall * in_tall
-lift_at  = is_lamp * lamp_lift + is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
+lift_raw = is_lamp * lamp_lift + is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
+# The most the lift adds up to (at the top), at most 500 mm (the lift step's limit).
+lift_max = is_lamp * release_lift * max(0, release_to - release_from) / layer + is_sw * release_lift + is_tall * release_lift * tall_h / layer + is_lad * band / layer * (bands * lift_first + lift_step * bands * (bands - 1) / 2) + is_grid * band / layer * bands * (lift_from + lift_to) / 2
+lift_at  = require(lift_raw, less(lift_max, 500), "The lift adds up to more than 500 mm by the top: less lift, a shorter band or thicker layers")
 less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + is_grid * (in_lad * (1 - part_pl) - 0.4 * marked)
 
 path     = wall |> adjust(extrude: max(0.3, 1 - less_at)) |> lift(z: lift_at)

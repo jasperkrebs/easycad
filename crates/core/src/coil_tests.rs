@@ -484,3 +484,14 @@ fn the_first_layer_lies_on_the_bed() {
         }
     }
 }
+
+#[test]
+fn too_much_lift_says_so() {
+    // 5 mm a layer over a 600 mm band of 2.5 mm layers would lift the top 1200 mm.
+    let e = run(
+        COIL,
+        &[("release_lift", n(5.0)), ("release_from", n(100.0))],
+    );
+    let msg = format!("{:?}", e.errors().collect::<Vec<_>>());
+    assert!(msg.contains("adds up to more than 500 mm"), "{msg}");
+}
