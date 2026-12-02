@@ -71,16 +71,18 @@ pub fn adjust(path: &Toolpath, speed: &Field, extrude: &Field) -> Result<Toolpat
 /// was: the bead is laid as before, only from higher up, so it is squeezed less onto the layer
 /// below and bonds more weakly. A coil lamp prints its released layers this way (weak adhesion
 /// where it opens, `docs/coil.md`). The field is read at each point where it was before lifting,
-/// so a band of `z` lifts exactly the points in it. Lifts are 0 to 10 mm: a nozzle sent lower
-/// would dig into the layer below.
+/// so a band of `z` lifts exactly the points in it. A lift that grows by a set amount every layer
+/// leaves every layer of a band that much further from the one below (the coil lamp's released
+/// layers), the layers above carrying on at the raised height. Lifts are 0 to 500 mm: never down,
+/// where the nozzle would dig into the layer below.
 pub fn lift(path: &Toolpath, z: &Field) -> Result<Toolpath, String> {
     let mut out = path.clone();
     for (i, p) in out.points.iter_mut().enumerate() {
         let at = path.points.get(i).copied().unwrap_or(*p);
         let d = value(z, at, "z")?;
-        if !(0.0..=10.0).contains(&d) {
+        if !(0.0..=500.0).contains(&d) {
             return Err(format!(
-                "`z` must be 0 to 10 mm everywhere, but it's {d} at ({:.2}, {:.2}, {:.2})",
+                "`z` must be 0 to 500 mm everywhere, but it's {d} at ({:.2}, {:.2}, {:.2})",
                 at[0], at[1], at[2]
             ));
         }
@@ -1821,7 +1823,7 @@ mod tests {
         assert!((l.points[2][2] - p.points[2][2] - 0.3).abs() < 1e-12);
         assert_eq!(l.flow, p.flow);
         assert!(lift(&p, &Field::constant(-0.1)).is_err());
-        assert!(lift(&p, &Field::constant(10.5)).is_err());
+        assert!(lift(&p, &Field::constant(500.5)).is_err());
     }
 
     #[test]

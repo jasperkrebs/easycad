@@ -9,6 +9,19 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-02: the Coil's release lifts every layer, not just the first (coil-lift-every-layer)
+
+The owner saw in the preview that the release only lifted at one layer and stopped. It did: the
+lift was the same through the whole band, so only the band's first layer sat further from the one
+below, and every layer above it was as close to the last as ever (bonded as well as anywhere).
+Now the lift grows by `release_lift` every layer of the band, so each released layer is that much
+further from the one below and the layers above carry the total on (the lamp's top prints
+`release_lift` × its released layers higher). The same for the ladder's and the grid's rows and
+the tall test; the switch test can't (half a turn can't climb away from the other half), so it
+keeps one lift and loosens by plastic after its first layer. `lift` now takes 0 to 500 mm (it was
+0 to 10). Tests in `coil_tests.rs`. Prints made with the old Coil recipe: only the band's first
+layer was loosened by lift.
+
 ## 2026-12-02: the Coil's grid test (coil-grid-test)
 
 The owner is looking for the bond's sweet spot: layers that hold where fused and come apart

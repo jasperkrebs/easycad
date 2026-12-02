@@ -1973,11 +1973,11 @@ pub static NODES: &[Node] = &[
                 "z",
                 NUM,
                 0.0,
-                "mm up (0 to 10); a field is read at each point",
+                "mm up (0 to 500); a field is read at each point",
             ),
         ],
         output: "Toolpath",
-        doc: "Every point raised by `z` (a field is read at each point, where it was), each move's extrusion left as it was: the same bead laid from higher up, squeezed less onto the layer below, so it bonds more weakly. A band of weak adhesion: `lift(path, z: 0.6 * greater(z, 200) * less(z, 400))` (the coil lamp's released layers).",
+        doc: "Every point raised by `z` (a field is read at each point, where it was), each move's extrusion left as it was: the same bead laid from higher up, squeezed less onto the layer below, so it bonds more weakly. A lift that is the same for a band only loosens the band's first layer (each layer above sits as far from the last as ever); one that grows by the same amount every layer loosens every layer of it, the layers above carrying on at the raised height: `lift(path, z: 0.6 * clamp((z - 200) / layer, 0, 200 / layer))`, every layer from 200 to 400 mm 0.6 mm further from the one below (the coil lamp's released layers).",
         run: Run::Op(printing::lift),
     },
     Node {
