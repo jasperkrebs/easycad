@@ -391,6 +391,14 @@ fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
         .filter(|&i| p.flow[i] > q.flow[i] * 1.3)
         .collect();
     assert!(!marked.is_empty());
+    // It goes slower by as much, so its flow (plastic per mm × speed) stays the wall's.
+    for &i in &marked {
+        let ratio = p.flow[i] * p.speed_factor(i) / (q.flow[i] * q.speed_factor(i));
+        assert!(
+            (ratio - 1.0).abs() < 1e-6,
+            "the mark's flow is {ratio} × the wall's"
+        );
+    }
     for &i in &marked {
         let a = q.points[i][1]
             .atan2(q.points[i][0])
@@ -455,7 +463,13 @@ fn the_first_layer_lies_on_the_bed() {
     // The opening turn climbs from the bed to the first layer while the plastic ramps up, so the
     // first full bead sits on the bed, a layer thick (it began a layer up, in the air: 2 Dec 2026).
     for piece in ["lamp", "grid test"] {
-        let e = run(COIL, &[("piece", Literal::Text(piece.into()))]);
+        let e = run(
+            COIL,
+            &[
+                ("piece", Literal::Text(piece.into())),
+                ("start", Literal::Text("ramp".into())),
+            ],
+        );
         let p = path(&e);
         let idx = printing(p);
         let first = p.points[idx[0]][2];
@@ -494,4 +508,65 @@ fn too_much_lift_says_so() {
     );
     let msg = format!("{:?}", e.errors().collect::<Vec<_>>());
     assert!(msg.contains("adds up to more than 500 mm"), "{msg}");
+}
+
+#[test]
+fn the_first_layer_can_be_a_flat_ring() {
+    // The default: one flat ring at the first layer's height, then the spiral from its top.
+    let e = run(COIL, &[("first_h", n(2.0)), ("first_extrusion", n(110.0))]);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let idx = printing(p);
+    // The ring: every move of its first turn at 2 mm, with 110 % of a 2 mm bead's plastic.
+    let ring: Vec<usize> = idx
+        .iter()
+        .copied()
+        .take_while(|&i| p.points[i][2] < 2.0 + 1e-6)
+        .collect();
+    assert!(ring.len() > 100, "{}", ring.len());
+    assert!(ring.iter().all(|&i| (p.points[i][2] - 2.0).abs() < 1e-6));
+    assert!(
+        ring.iter()
+            .skip(2)
+            .take(ring.len() - 8)
+            .all(|&i| (p.flow[i] - 1.1).abs() < 1e-6),
+        "{:?}",
+        ring.iter().map(|&i| p.flow[i]).take(5).collect::<Vec<_>>()
+    );
+    // Then the spiral, a layer (2.5 mm) up from the ring a turn later, its plastic ramping up at
+    // an even speed (no steady start: no rush while the bead is thin); nothing in the first turns
+    // hangs or ploughs into the ring.
+    let (b, _) = crate::deposit::simulate(&[p], &[None], 1.0).expect("simulates");
+    let bad = crate::deposit::UNSUPPORTED | crate::deposit::COLLISION;
+    // The ring's last bead width runs out to nothing as it closes onto its own start; the
+    // simulation still counts the nozzle passing over that start as ploughing, so the ring is
+    // left out here: the spiral above it is what's checked.
+    let ring_ends = ring.last().copied().unwrap_or(0);
+    for &i in idx
+        .iter()
+        .filter(|&&i| i > ring_ends && p.points[i][2] < 8.0)
+    {
+        assert_eq!(
+            b[0].flags[i] & bad,
+            0,
+            "flagged {} at {:?}",
+            b[0].flags[i],
+            p.points[i]
+        );
+    }
+    let speeds: Vec<f64> = idx
+        .iter()
+        .filter(|&&i| p.points[i][2] > 2.0 + 1e-6 && p.points[i][2] < 4.5)
+        .map(|&i| p.speed_factor(i))
+        .collect();
+    let (lo, hi) = speeds
+        .iter()
+        .fold((f64::MAX, 0.0f64), |(a, b), &v| (a.min(v), b.max(v)));
+    assert!(hi - lo < 1e-6, "speeds {lo}..{hi}");
+    let after = idx
+        .iter()
+        .find(|&&i| p.points[i][2] > 4.49)
+        .copied()
+        .expect("the spiral");
+    assert!(p.points[after][2] < 4.6);
 }

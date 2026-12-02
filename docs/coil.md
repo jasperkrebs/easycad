@@ -61,7 +61,12 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   the same through the band (as before 2 Dec 2026) loosened only its first layer: every layer above
   sat as far from the last as ever. **Switch early** moves the band down by that much
   path, for the pellet extruder's lag.
-- **Print:** layer height, line width, flow, steady start (pellets); the Ginger G1.
+- **Print:** layer height, line width, flow; the Ginger G1. **First layer** (`start`): a **flat ring**
+  (default), one full turn on the bed `first_h` thick at `first_extrusion`, then the spiral, its
+  opening turn climbing a layer onto the ring while the plastic ramps up at an even speed: the whole first layer at the right height and full plastic, which a pellet
+  extruder's lag needs; or a **ramp**, the opening turn climbing from the bed with the plastic
+  ramping up (with steady start, the extruder at full flow and the nozzle faster where the bead
+  is thin).
 
 - **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging:
   `cord_spacing`, `hang_height`, `cord_length`, `hold` cord or rigid fitting, `fit_angle`,
@@ -109,7 +114,7 @@ every layer of each row further from the one below, from `lift_from` (bottom row
 split into `parts` equal parts round it, part by part from `plastic_from` to `plastic_to`. Part 0
 starts at +X and they follow the way the spiral runs (counter-clockwise seen from above). One print
 tries every pair; one part at 100 % is a lift-only ladder, both lifts 0 a plastic-only one. The
-**mark**: in the bonded layers (above the first two), 8 mm of 40 % thicker bead where part 0 starts,
+**mark**: in the bonded layers (above the first two), 8 mm of 40 % thicker bead (40 % slower, so the flow stays the wall's) where part 0 starts,
 so the parts can be told apart after printing. **Switch early** moves the parts back along the path
 for a pellet extruder that reacts late. To iterate: narrow both ranges round the pair that peels
 cleanly without showing, and print again.

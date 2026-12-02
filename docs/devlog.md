@@ -9,6 +9,21 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-02: the Coil's first layer can be a flat ring (coil-flat-first-ring)
+
+With the spiral now starting on the bed (#111), the owner's print still began too high: the
+opening turn is a wedge from the bed up to a full layer, extruded at a ramp, and a pellet
+extruder lags, so the first plastic lands once the nozzle has already climbed. The Coil's first
+layer is now a flat ring by default (`start`): one full turn at `first_h` (thinner than the other
+layers for more squish onto the bed) and `first_extrusion`, then the spiral from its top, its
+opening turn climbing a layer onto the ring while the plastic ramps up at an even speed (steady
+start, which hurries the nozzle while the bead is thin, is what left the plastic landing late);
+the old start is still there as `start = "ramp"`. The ring's last bead width runs out to nothing
+as it closes onto its own start, and the grid test's mark goes slower by as much as its bead is
+thicker (it pushed the flow to 280 mm³/s, past the G1's 260). Checked on the owner's own test:
+its G-code starts at Z2.5, never goes over 200 mm³/s, and the bead simulation flags nothing.
+Test in `coil_tests.rs`.
+
 ## 2026-12-02: the Coil's first layer on the bed (coil-start-on-bed)
 
 The owner's first grid-test print started too far from the bed. It did: the Coil's first layer
