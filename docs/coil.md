@@ -100,6 +100,16 @@ truth:
 
 ## The adhesion tests
 
+**Grid** (`piece` = grid test): the ladder's rows (base, rows, each row's height, bonded between),
+each row lifting the nozzle from `lift_from` (bottom row) to `lift_to` (top row), and each turn
+split into `parts` equal parts round it, part by part from `plastic_from` to `plastic_to`. Part 0
+starts at +X and they follow the way the spiral runs (counter-clockwise seen from above). One print
+tries every pair; one part at 100 % is a lift-only ladder, both lifts 0 a plastic-only one. The
+**mark**: in the bonded layers (above the first two), 8 mm of 40 % thicker bead where part 0 starts,
+so the parts can be told apart after printing. **Switch early** moves the parts back along the path
+for a pellet extruder that reacts late. To iterate: narrow both ranges round the pair that peels
+cleanly without showing, and print again.
+
 `piece` = ladder, switch or tall test: a vase-mode cylinder as wide as the lamp's stem (its bottom
 row), the same spiral:
 

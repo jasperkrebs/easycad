@@ -9,6 +9,15 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-02: the Coil's grid test (coil-grid-test)
+
+The owner is looking for the bond's sweet spot: layers that hold where fused and come apart
+cleanly where released, without the band showing. The ladder changes lift and plastic together;
+the new grid test ([coil.md](coil.md), "The adhesion tests") changes the nozzle's lift row by row
+up the height and the plastic part by part round each turn, so one print tries every pair, with a
+thicker-bead mark where the first part starts and switch early for the pellet extruder's lag.
+Tests in `coil_tests.rs`. Open: the first prints (recycled PETG, 9 × 6 mm bead on the Ginger G1).
+
 ## 2026-12-01: more detailed profiles: table_graph, and the Coil's zoomable editor (general-manager)
 
 The owner wanted finer control of the Coil's profile. A new general step, `table_graph(rows, x)`
