@@ -9,6 +9,21 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-02: a brim for any print, the Coil's Start group, every template's start checked (start-group)
+
+The owner wanted to tune a print's start himself, in the app, the way other projects allow. Five
+templates each build their own brim in the recipe (coat hanger, lamp, lampshade, bend stool,
+thread connector); the Coil had none. A general step now does it, `brim(path, lines, width,
+layer, flow, extrusion, clear)` ([definition-language.md](definition-language.md)): rings round
+any toolpath's first turn, outermost first, printed first as a print aid and joined on. The Coil
+uses it in a new **Start** group (brim, its lines, width, layer, flow and extrusion, with the
+first-layer settings), the brim on by default. A new check in `templates_tests.rs`: every
+template's every part starts on the bed and nothing in its first layers hangs in the bead
+simulation (it would have caught the Coil's floating start). Open: the other templates still
+build their brims by hand (moving them to the step must keep the approved prints' G-code exactly
+as it is, so it's its own change); the bead simulation counts a ring closing onto its own start
+as ploughing (every brim ring, flat bottoms), so the check leaves that flag out.
+
 ## 2026-12-02: the Coil's first layer can be a flat ring (coil-flat-first-ring)
 
 With the spiral now starting on the bed (#111), the owner's print still began too high: the

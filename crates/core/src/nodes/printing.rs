@@ -132,6 +132,21 @@ pub(super) fn lift(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     Ok(Value::Toolpath(Rc::new(out)))
 }
 
+pub(super) fn brim(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    let spec = toolpath_ops::BrimSpec {
+        lines: a.count(1, 0, 200)?,
+        width: a.num(2)?,
+        layer: a.num(3)?,
+        flow: a.num(4)?,
+        extrusion: a.num(5)?,
+        clear: a.num(6)?,
+    };
+    let out = toolpath_ops::brim(path, spec, ctx.remaining().min(MAX_PATH_POINTS))?;
+    ctx.spend(out.points.len())?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
 pub(super) fn tilt(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
     ctx.spend(path.points.len().saturating_mul(4))?;

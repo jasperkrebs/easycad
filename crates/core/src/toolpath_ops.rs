@@ -3,6 +3,7 @@
 //! and spikes (EasyGCode's staples) pulled out of the wall. Each takes fields, so where things
 //! happen is written in the recipe (a height, a band around the seam, a distance from a curve).
 
+use crate::curve::Curve;
 use crate::field::Field;
 use crate::geom::{P3, dist3, lerp3, sub3, unit3};
 use crate::surface::Surface;
@@ -89,6 +90,117 @@ pub fn lift(path: &Toolpath, z: &Field) -> Result<Toolpath, String> {
         p[2] += d;
     }
     Ok(out)
+}
+
+/// What a brim is made of (`brim`): how many rings, their bead (0: the path's own first bead),
+/// their flow (0: the path's own) and extrusion (1: as planned), and how high to travel between
+/// the brim and the path (0: twice the brim's layer, EasyGCode's).
+#[derive(Debug, Clone, Copy)]
+pub struct BrimSpec {
+    pub lines: usize,
+    pub width: f64,
+    pub layer: f64,
+    pub flow: f64,
+    pub extrusion: f64,
+    pub clear: f64,
+}
+
+/// The outline of a toolpath's first turn on the bed, in XY: its printing points from the first
+/// one until it comes back round to where it started (a ring closing, a spiral's first turn), or
+/// to the end of its first layer. `None` when it has too few printing points to go round.
+pub fn first_outline(path: &Toolpath) -> Option<(Vec<P3>, f64)> {
+    let start = (1..path.points.len()).find(|&i| !path.travel.get(i).copied().unwrap_or(true))?;
+    let width = path
+        .parts
+        .get(usize::from(path.part.get(start).copied().unwrap_or(0)))?
+        .width;
+    let end_layer = path
+        .layer_starts
+        .iter()
+        .copied()
+        .find(|&s| s > start)
+        .unwrap_or(path.points.len());
+    let first = path.points[start - 1];
+    let mut out = vec![[first[0], first[1], 0.0]];
+    let mut along = 0.0;
+    for i in start..end_layer.min(path.points.len()) {
+        if path.travel.get(i).copied().unwrap_or(true) {
+            break;
+        }
+        let (a, b) = (path.points[i - 1], path.points[i]);
+        along += (b[0] - a[0]).hypot(b[1] - a[1]);
+        let home = (b[0] - first[0]).hypot(b[1] - first[1]);
+        if along > 3.0 * width && home < 0.5 * width {
+            break;
+        }
+        out.push([b[0], b[1], 0.0]);
+    }
+    (out.len() >= 3).then_some((out, width))
+}
+
+/// Rings round the first turn of `path`, outermost first, each starting beside the path's
+/// start, printed before it as a print aid (`aid`) and joined to it (`join`): a brim for any
+/// print. The innermost ring touches the path's first bead (half its width and half the brim's
+/// out from its middle); each ring further out is one brim width more. The rings go the
+/// EasyGCode way, each point along its corner's bisector, cutting out the small loops a notch
+/// tighter than the offset makes.
+pub fn brim(path: &Toolpath, spec: BrimSpec, max_points: usize) -> Result<Toolpath, String> {
+    if spec.lines == 0 {
+        return Ok(path.clone());
+    }
+    if spec.lines > 200 {
+        return Err(format!("`lines` must be 1 to 200, got {}", spec.lines));
+    }
+    let Some((outline, path_width)) = first_outline(path) else {
+        return Err("the toolpath has no first turn to put a brim round".into());
+    };
+    let first = path
+        .parts
+        .first()
+        .ok_or("the toolpath has no bead to take the brim's from")?;
+    let width = if spec.width > 0.0 {
+        spec.width
+    } else {
+        first.width
+    };
+    let layer = if spec.layer > 0.0 {
+        spec.layer
+    } else {
+        first.layer
+    };
+    if !(spec.extrusion.is_finite() && spec.extrusion > 0.0 && spec.extrusion <= 5.0) {
+        return Err(format!(
+            "`extrusion` must be more than 0 and at most 5 (500 %), got {}",
+            spec.extrusion
+        ));
+    }
+    let settings = if spec.flow > 0.0 {
+        Settings::with_flow(width, layer, spec.flow)?
+    } else {
+        match first.flow {
+            Some(q) => Settings::with_flow(width, layer, q)?,
+            None => Settings::new(width, layer, first.speed)?,
+        }
+    };
+    let outline = Curve::new(outline, true);
+    let rings: Vec<Curve> = (0..spec.lines)
+        .rev()
+        .map(|k| outline.offset_bisector_trimmed(path_width / 2.0 + width / 2.0 + k as f64 * width))
+        .collect();
+    let refs: Vec<&Curve> = rings.iter().collect();
+    let mut brim = crate::toolpath::from_curves(&refs, settings, max_points)?;
+    for f in &mut brim.flow {
+        *f *= spec.extrusion;
+    }
+    for s in &mut brim.parts {
+        s.aid = true;
+    }
+    let clear = if spec.clear > 0.0 {
+        spec.clear
+    } else {
+        2.0 * layer
+    };
+    crate::toolpath::join(&[&brim, path], clear, 0.0, false, max_points)
 }
 
 /// The same moves extruded for another bead: `width` × `layer` (0 keeps each). Nothing moves;

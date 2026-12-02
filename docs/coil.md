@@ -61,7 +61,11 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   the same through the band (as before 2 Dec 2026) loosened only its first layer: every layer above
   sat as far from the last as ever. **Switch early** moves the band down by that much
   path, for the pellet extruder's lag.
-- **Print:** layer height, line width, flow; the Ginger G1. **First layer** (`start`): a **flat ring**
+- **Print:** layer height, line width, flow; the Ginger G1.
+- **Start:** the brim (`brim`, `brim_lines`, `brim_width`, `brim_layer`, `brim_flow`,
+  `brim_extrusion`; each 0 is the wall's own, the layer the first layer's), the engine's `brim`
+  step: rings round the first turn, printed first, so the pellet extruder gets going on them. On
+  by default, 4 lines. **First layer** (`start`): a **flat ring**
   (default), one full turn on the bed `first_h` thick at `first_extrusion`, then the spiral, its
   opening turn climbing a layer onto the ring while the plastic ramps up at an even speed: the whole first layer at the right height and full plastic, which a pellet
   extruder's lag needs; or a **ramp**, the opening turn climbing from the bed with the plastic

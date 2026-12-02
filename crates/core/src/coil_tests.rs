@@ -32,9 +32,11 @@ fn path(e: &Evaluation) -> &Toolpath {
     &e.prints.first().expect("it prints").path
 }
 
-/// The printing moves' indices.
+/// The printing moves' indices, the coil's own: not the brim's (a print aid).
 fn printing(p: &Toolpath) -> Vec<usize> {
-    (1..p.points.len()).filter(|&i| !p.travel[i]).collect()
+    (1..p.points.len())
+        .filter(|&i| !p.travel[i] && !p.parts[usize::from(p.part[i])].aid)
+        .collect()
 }
 
 /// How far a test's rows lift a point at nominal height `z`: every layer of row j `lift(j)` further
@@ -569,4 +571,38 @@ fn the_first_layer_can_be_a_flat_ring() {
         .copied()
         .expect("the spiral");
     assert!(p.points[after][2] < 4.6);
+}
+
+#[test]
+fn the_start_has_a_brim() {
+    // By default 4 rings of the wall's bead (5.5 mm) at the first layer's height (2.5 mm),
+    // outermost first, before the coil: the innermost touching the first ring, round the stem.
+    let e = run(COIL, &[]);
+    let p = path(&e);
+    let brim: Vec<usize> = (1..p.points.len())
+        .filter(|&i| !p.travel[i] && p.parts[usize::from(p.part[i])].aid)
+        .collect();
+    assert!(!brim.is_empty());
+    let first_coil = printing(p)[0];
+    assert!(
+        brim.iter().all(|&i| i < first_coil),
+        "the brim prints first"
+    );
+    assert!(brim.iter().all(|&i| (p.points[i][2] - 2.5).abs() < 1e-9));
+    let mut radii: Vec<f64> = brim
+        .iter()
+        .map(|&i| p.points[i][0].hypot(p.points[i][1]))
+        .collect();
+    radii.sort_by(f64::total_cmp);
+    radii.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    assert_eq!(radii.len(), 4, "{radii:?}");
+    // The stem's bead middle is at 27.8 mm: rings at 27.8 + 5.5 k, k = 1..4.
+    for (k, r) in radii.iter().enumerate() {
+        let want = 27.8 + 5.5 * (k + 1) as f64;
+        assert!((r - want).abs() < 0.3, "ring {k}: {r}, not {want}");
+    }
+    // Off: no brim at all.
+    let bare = run(COIL, &[("brim", Literal::Bool(false))]);
+    let q = path(&bare);
+    assert!((1..q.points.len()).all(|i| !q.parts[usize::from(q.part[i])].aid));
 }
