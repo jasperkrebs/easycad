@@ -18,7 +18,11 @@ layer is now a flat ring by default (`start`): one full turn at `first_h` (thinn
 layers for more squish onto the bed) and `first_extrusion`, then the spiral from its top, its
 opening turn climbing a layer onto the ring while the plastic ramps up at an even speed (steady
 start, which hurries the nozzle while the bead is thin, is what left the plastic landing late);
-the old start is still there as `start = "ramp"`. Test in `coil_tests.rs`.
+the old start is still there as `start = "ramp"`. The ring's last bead width runs out to nothing
+as it closes onto its own start, and the grid test's mark goes slower by as much as its bead is
+thicker (it pushed the flow to 280 mm³/s, past the G1's 260). Checked on the owner's own test:
+its G-code starts at Z2.5, never goes over 200 mm³/s, and the bead simulation flags nothing.
+Test in `coil_tests.rs`.
 
 ## 2026-12-02: the Coil's first layer on the bed (coil-start-on-bed)
 

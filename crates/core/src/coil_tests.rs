@@ -391,6 +391,14 @@ fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
         .filter(|&i| p.flow[i] > q.flow[i] * 1.3)
         .collect();
     assert!(!marked.is_empty());
+    // It goes slower by as much, so its flow (plastic per mm × speed) stays the wall's.
+    for &i in &marked {
+        let ratio = p.flow[i] * p.speed_factor(i) / (q.flow[i] * q.speed_factor(i));
+        assert!(
+            (ratio - 1.0).abs() < 1e-6,
+            "the mark's flow is {ratio} × the wall's"
+        );
+    }
     for &i in &marked {
         let a = q.points[i][1]
             .atan2(q.points[i][0])
@@ -518,7 +526,10 @@ fn the_first_layer_can_be_a_flat_ring() {
     assert!(ring.len() > 100, "{}", ring.len());
     assert!(ring.iter().all(|&i| (p.points[i][2] - 2.0).abs() < 1e-6));
     assert!(
-        ring.iter().skip(2).all(|&i| (p.flow[i] - 1.1).abs() < 1e-6),
+        ring.iter()
+            .skip(2)
+            .take(ring.len() - 8)
+            .all(|&i| (p.flow[i] - 1.1).abs() < 1e-6),
         "{:?}",
         ring.iter().map(|&i| p.flow[i]).take(5).collect::<Vec<_>>()
     );
@@ -527,11 +538,13 @@ fn the_first_layer_can_be_a_flat_ring() {
     // hangs or ploughs into the ring.
     let (b, _) = crate::deposit::simulate(&[p], &[None], 1.0).expect("simulates");
     let bad = crate::deposit::UNSUPPORTED | crate::deposit::COLLISION;
-    // (The ring's own last moves, closing onto its start, are left out: any closed ring overlaps
-    // its start there.)
+    // The ring's last bead width runs out to nothing as it closes onto its own start; the
+    // simulation still counts the nozzle passing over that start as ploughing, so the ring is
+    // left out here: the spiral above it is what's checked.
+    let ring_ends = ring.last().copied().unwrap_or(0);
     for &i in idx
         .iter()
-        .filter(|&&i| p.points[i][2] > 2.0 + 1e-6 && p.points[i][2] < 8.0)
+        .filter(|&&i| i > ring_ends && p.points[i][2] < 8.0)
     {
         assert_eq!(
             b[0].flags[i] & bad,

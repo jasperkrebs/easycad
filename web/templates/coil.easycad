@@ -100,7 +100,9 @@ unit     = circle(1) |> resample(144)
 turns    = unit |> scale(r_mid) |> move(x: shift * cos(bend_dir), y: shift * sin(bend_dir), z: z_turn)
 spiral   = spiralize(turns, width: line, flow: flow, flat_top: false, steady_start: pick(flat, false, steady))
 # toolpath lays a curve's bead on top of it (the nozzle a layer above): the ring's curve on the bed.
-ring     = toolpath([item(turns, 0) |> move(z: -z0)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
+# Its last bead width runs out to nothing: it closes onto its own start, where the bead already is.
+ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r_stem)) * 6.2832 * r_stem / line, 0, 1)
+ring     = toolpath([item(turns, 0) |> move(z: -z0)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
 wall     = pick(flat, join([ring, spiral]), spiral)
 
 # ---- The lamp's released band, 0..1: easing in over a layer at its bottom and out at its top.
@@ -151,6 +153,8 @@ lift_max = is_lamp * release_lift * max(0, release_to - release_from) / layer + 
 lift_at  = require(lift_raw, less(lift_max, 500), "The lift adds up to more than 500 mm by the top: less lift, a shorter band or thicker layers")
 less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + is_grid * (in_lad * (1 - part_pl) - 0.4 * marked)
 
-path     = wall |> adjust(extrude: max(0.3, 1 - less_at)) |> lift(z: lift_at)
+# The mark's thicker bead goes slower by as much, so the flow stays the wall's (never past what
+# the extruder gives).
+path     = wall |> adjust(extrude: max(0.3, 1 - less_at), speed: 1 / (1 + 0.4 * is_grid * marked)) |> lift(z: lift_at)
 show path
 print path
