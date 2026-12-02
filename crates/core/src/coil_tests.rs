@@ -161,7 +161,7 @@ fn the_adhesion_ladder_steps_lift_and_extrusion_band_by_band() {
 
 #[test]
 fn every_adhesion_test_prints() {
-    for mode in ["ladder test", "switch test", "tall test"] {
+    for mode in ["ladder test", "grid test", "switch test", "tall test"] {
         let e = run(COIL, &[("piece", Literal::Text(mode.into()))]);
         assert!(e.errors().next().is_none(), "{mode}: {:?}", e.diagnostics);
         let p = path(&e);
@@ -280,5 +280,98 @@ fn a_profile_row_can_be_a_corner_or_have_its_own_tangents() {
         below(corner),
         below(smooth),
         below(full)
+    );
+}
+
+#[test]
+fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
+    let grid = |extra: &[(&str, Literal)]| {
+        let mut v = vec![("piece", Literal::Text("grid test".into()))];
+        v.extend(extra.iter().cloned());
+        run(COIL, &v)
+    };
+    let e = grid(&[]);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let plain = grid(&[
+        ("lift_from", n(0.0)),
+        ("lift_to", n(0.0)),
+        ("plastic_from", n(100.0)),
+        ("plastic_to", n(100.0)),
+        ("mark", Literal::Bool(false)),
+    ]);
+    let (p, q) = (path(&e), path(&plain));
+    assert_eq!(p.points.len(), q.points.len());
+    // The defaults: a 20 mm base, six rows of 15 mm with 10 mm bonded between, lifting 0.3 to
+    // 1.8 mm (0.3 a row); four parts round each turn at 100, 95, 90, 85 % plastic.
+    let mut seen = [false; 4];
+    for k in 0..6 {
+        let z0 = 20.0 + 25.0 * k as f64;
+        for i in printing(q) {
+            let z = q.points[i][2];
+            if !(z > z0 + 4.0 && z < z0 + 11.0) {
+                continue;
+            }
+            let dz = p.points[i][2] - z;
+            assert!((dz - (0.3 + 0.3 * k as f64)).abs() < 1e-6, "row {k}: {dz}");
+            let a = q.points[i][1]
+                .atan2(q.points[i][0])
+                .to_degrees()
+                .rem_euclid(360.0);
+            // Away from the parts' edges: part j covers j·90° to (j+1)·90° from +X.
+            if a % 90.0 > 5.0 && a % 90.0 < 85.0 {
+                let j = (a / 90.0) as usize;
+                let want = 1.0 - 0.05 * j as f64;
+                assert!(
+                    (p.flow[i] / q.flow[i] - want).abs() < 1e-6,
+                    "row {k} at {a}°: {}",
+                    p.flow[i] / q.flow[i]
+                );
+                seen[j] = true;
+            }
+        }
+        // The bonded layers between rows are neither lifted nor thinner (away from the mark).
+        for i in printing(q) {
+            let z = q.points[i][2];
+            let a = q.points[i][1]
+                .atan2(q.points[i][0])
+                .to_degrees()
+                .rem_euclid(360.0);
+            if z > z0 + 18.0 && z < z0 + 22.0 && a > 30.0 {
+                assert!((p.points[i][2] - z).abs() < 1e-9);
+                assert!((p.flow[i] - q.flow[i]).abs() < 1e-9, "at {z}, {a}°");
+            }
+        }
+    }
+    assert_eq!(seen, [true; 4]);
+    // The mark: a thicker bead in the bonded layers just after +X, not in the first layers.
+    let marked: Vec<usize> = printing(q)
+        .into_iter()
+        .filter(|&i| p.flow[i] > q.flow[i] * 1.3)
+        .collect();
+    assert!(!marked.is_empty());
+    for &i in &marked {
+        let a = q.points[i][1]
+            .atan2(q.points[i][0])
+            .to_degrees()
+            .rem_euclid(360.0);
+        assert!(
+            a < 20.0 && q.points[i][2] > 5.0,
+            "mark at {a}°, z {}",
+            q.points[i][2]
+        );
+    }
+    // Switching early moves the parts' edges back along the path: the 95 % part now starts
+    // before 90° (by 30 mm on the 27.8 mm stem, about 62°).
+    let early = grid(&[("switch_early", n(30.0)), ("mark", Literal::Bool(false))]);
+    let r = path(&early);
+    let at_70 = printing(q).into_iter().find(|&i| {
+        let a = q.points[i][1].atan2(q.points[i][0]).to_degrees();
+        q.points[i][2] > 26.0 && q.points[i][2] < 31.0 && (a - 70.0).abs() < 2.0
+    });
+    let i = at_70.expect("a point at 70° in the first row");
+    assert!(
+        (r.flow[i] / q.flow[i] - 0.95).abs() < 1e-6,
+        "{}",
+        r.flow[i] / q.flow[i]
     );
 }

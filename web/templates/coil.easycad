@@ -4,10 +4,10 @@ printer "Ginger G1"
 note "The coil lamp (docs/coil.md): a vase printed as one continuous spiral, with a band of layers printed to bond weakly so they come apart by hand after printing and the coil opens like a slinky (the uplight's head tipping over, the pendant's U). The settings window draws the shape and the band with handles and shows how the coil settles once released (Physics); the Coil Sketcher can also save this project."
 note "Each turn is a circle. The two sides can follow their own profiles (inside and outside of the bend): the circle's size is their average and its centre leans toward the wider side, so a side can bulge more than the other with no seam."
 note "Released layers bond weakly two ways at once: the nozzle rides higher there (the same bead, squeezed less onto the layer below) and each move gets less plastic. Both ease in and out over a layer. Pellet extruders react late: switch early moves the band down by that much path."
-note "Print a test instead of the lamp to find the band's settings, on a cylinder as wide as the lamp's stem. Ladder: test bands, each lifting the nozzle more and giving less plastic than the one below, fully bonded between them; find the band that prints cleanly, stands, and separates by hand without tearing. Switch: weak on one half of every turn, to see how sharp the change is and how far early to switch. Tall: one long weak section, to see whether it stays standing while printing."
+note "Print a test instead of the lamp to find the band's settings, on a cylinder as wide as the lamp's stem. Grid: rows of test bands up the height, each with the nozzle higher than the one below (from the bottom row's lift to the top row's), and each turn split into parts around, each with its own share of plastic (from the first part's to the last's), so one print tries every pair: one part with full plastic is a lift-only ladder, both lifts 0 a plastic-only one. A thicker bead in the bonded layers marks where the first part starts; switch early moves the parts back along the path for a pellet extruder that reacts late. Narrow the ranges round the pair that works and print again. Ladder: test bands, each lifting the nozzle more and giving less plastic than the one below, fully bonded between them; find the band that prints cleanly, stands, and separates by hand without tearing. Switch: weak on one half of every turn, to see how sharp the change is and how far early to switch. Tall: one long weak section, to see whether it stays standing while printing."
 note "Physics settings change only the preview of the opened coil, never the G-code."
 
-param piece = "lamp" of ["lamp", "ladder test", "switch test", "tall test"] "Print"
+param piece = "lamp" of ["lamp", "ladder test", "grid test", "switch test", "tall test"] "Print"
 
 group "Shape"
 param height   = 700 mm  in 50..2000 step 1     "Printed height"  when piece = "lamp"
@@ -20,17 +20,23 @@ param release_from = 575 mm in 0..2000 step 1   "Released from"  when piece = "l
 param release_to   = 700 mm in 0..2000 step 1   "Released to"  when piece = "lamp"
 param release_lift = 0.6 mm in 0..5 step 0.05   "Nozzle higher there"  when piece = ["lamp", "switch test", "tall test"]
 param release_extrusion = 85 % in 30..100       "Extrusion there"  when piece = ["lamp", "switch test", "tall test"]
-param switch_early = 0 mm   in 0..200 step 1    "Switch early (mm along the path)"  when piece = "lamp"
+param switch_early = 0 mm   in 0..200 step 1    "Switch early (mm along the path)"  when piece = ["lamp", "grid test"]
 
 group "Test"
-param base        = 20 mm   in 0..200 step 1      "Fully bonded base"  when piece = ["ladder test", "switch test", "tall test"]
-param bands       = 6       in 1..20 step 1       "Test bands"  when piece = "ladder test"
-param band        = 15 mm   in 3..100 step 1      "Each band's height"  when piece = "ladder test"
-param gap         = 10 mm   in 0..100 step 1      "Fully bonded between bands"  when piece = "ladder test"
+param base        = 20 mm   in 0..200 step 1      "Fully bonded base"  when piece = ["ladder test", "grid test", "switch test", "tall test"]
+param bands       = 6       in 1..20 step 1       "Test bands (rows)"  when piece = ["ladder test", "grid test"]
+param band        = 15 mm   in 3..100 step 1      "Each band's height"  when piece = ["ladder test", "grid test"]
+param gap         = 10 mm   in 0..100 step 1      "Fully bonded between bands"  when piece = ["ladder test", "grid test"]
 param lift_first  = 0.2 mm  in 0..5 step 0.05     "Nozzle higher (first band)"  when piece = "ladder test"
 param lift_step   = 0.15 mm in 0..2 step 0.05     "… more each band"  when piece = "ladder test"
 param extrusion_first = 95 % in 30..100           "Extrusion (first band)"  when piece = "ladder test"
 param extrusion_step  = 5 %  in 0..30             "… less each band"  when piece = "ladder test"
+param lift_from   = 0.3 mm  in 0..5 step 0.05     "Nozzle higher (bottom row)"  when piece = "grid test"
+param lift_to     = 1.8 mm  in 0..5 step 0.05     "Nozzle higher (top row)"  when piece = "grid test"
+param parts       = 4       in 1..8 step 1        "Parts around each turn"  when piece = "grid test"
+param plastic_from = 100 %  in 30..100            "Plastic (first part)"  when piece = "grid test"
+param plastic_to  = 85 %    in 30..100            "Plastic (last part)"  when piece = "grid test"
+param mark        = true                          "Mark the first part"  when piece = "grid test"
 param switch_h    = 60 mm   in 5..500 step 1      "Switching section's height"  when piece = "switch test"
 param tall_h      = 300 mm  in 20..1500 step 5    "Weak section's height"  when piece = "tall test"
 
@@ -55,13 +61,14 @@ param flow  = 200    in 1..400                  "Flow (mm³/s)"
 param steady = true                             "Steady start (pellets)"
 
 # ---- What to print: 1 for the chosen piece, 0 for the others (masks for the fields below).
-mode     = index_of(["lamp", "ladder test", "switch test", "tall test"], piece)
+mode     = index_of(["lamp", "ladder test", "grid test", "switch test", "tall test"], piece)
 is_lamp  = less(abs(mode), 0.5)
 is_lad   = less(abs(mode - 1), 0.5)
-is_sw    = less(abs(mode - 2), 0.5)
-is_tall  = less(abs(mode - 3), 0.5)
+is_grid  = less(abs(mode - 2), 0.5)
+is_sw    = less(abs(mode - 3), 0.5)
+is_tall  = less(abs(mode - 4), 0.5)
 period   = band + gap
-tall     = is_lamp * height + (1 - is_lamp) * (base + is_lad * bands * period + is_sw * (switch_h + 20) + is_tall * tall_h)
+tall     = is_lamp * height + (1 - is_lamp) * (base + (is_lad + is_grid) * bands * period + is_sw * (switch_h + 20) + is_tall * tall_h)
 
 # ---- The two sides: curves through each side's rows, each row smooth (level at both ends, never
 # overshooting a point), a corner, or along its own tangents (table_graph), read at every layer.
@@ -96,12 +103,21 @@ k        = floor(zz / period)
 in_lad   = greater(zz, 0) * less(mod(zz, period), band) * less(k, bands - 0.5)
 in_sw    = greater(zz, 0) * less(zz, switch_h) * greater(atan2(y, x), 0)
 in_tall  = greater(zz, 0)
+# Grid: the same rows as the ladder (in_lad), row k lifting from lift_from to lift_to; around
+# each turn `parts` equal parts, part j (from 0, from +X the way the spiral runs) with plastic
+# from plastic_from to plastic_to, moved back along the path by switch early. The mark: in the
+# bonded layers above the first, 8 mm of thicker bead where part 0 starts.
+row_lift = lift_from + (lift_to - lift_from) * k / max(1, bands - 1)
+around   = mod(atan2(y, x) / 360 + 1, 1)
+part     = min(floor(mod(around + switch_early / (6.2832 * r_stem), 1) * parts), parts - 1)
+part_pl  = plastic_from + (plastic_to - plastic_from) * part / max(1, parts - 1)
+marked   = pick(mark, 1, 0) * (1 - in_lad) * greater(z, 2 * layer) * less(around, 8 / (6.2832 * r_stem))
 ok_extr  = require(greater(greater(extrusion_first - extrusion_step * (bands - 1), 0.299) + (1 - is_lad), 0.5), greater(greater(extrusion_first - extrusion_step * (bands - 1), 0.299) + (1 - is_lad), 0.5), "The last band would extrude less than 30 %: fewer bands or smaller steps", warn: true)
 
 # ---- How much higher, and how much less plastic, at each point.
 weak     = is_lamp * released + is_sw * in_sw + is_tall * in_tall
-lift_at  = weak * release_lift + is_lad * in_lad * (lift_first + lift_step * k)
-less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k)
+lift_at  = weak * release_lift + is_lad * in_lad * (lift_first + lift_step * k) + is_grid * in_lad * row_lift
+less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + is_grid * (in_lad * (1 - part_pl) - 0.4 * marked)
 
 path     = wall |> adjust(extrude: max(0.3, 1 - less_at)) |> lift(z: lift_at)
 show path
