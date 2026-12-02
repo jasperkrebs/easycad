@@ -522,16 +522,34 @@ fn the_first_layer_can_be_a_flat_ring() {
         "{:?}",
         ring.iter().map(|&i| p.flow[i]).take(5).collect::<Vec<_>>()
     );
-    // Then the spiral, a layer (2.5 mm) up from the ring a turn later, nothing hanging.
+    // Then the spiral, a layer (2.5 mm) up from the ring a turn later, its plastic ramping up at
+    // an even speed (no steady start: no rush while the bead is thin); nothing in the first turns
+    // hangs or ploughs into the ring.
     let (b, _) = crate::deposit::simulate(&[p], &[None], 1.0).expect("simulates");
-    for &i in idx.iter().filter(|&&i| p.points[i][2] < 8.0) {
+    let bad = crate::deposit::UNSUPPORTED | crate::deposit::COLLISION;
+    // (The ring's own last moves, closing onto its start, are left out: any closed ring overlaps
+    // its start there.)
+    for &i in idx
+        .iter()
+        .filter(|&&i| p.points[i][2] > 2.0 + 1e-6 && p.points[i][2] < 8.0)
+    {
         assert_eq!(
-            b[0].flags[i] & crate::deposit::UNSUPPORTED,
+            b[0].flags[i] & bad,
             0,
-            "hangs at {:?}",
+            "flagged {} at {:?}",
+            b[0].flags[i],
             p.points[i]
         );
     }
+    let speeds: Vec<f64> = idx
+        .iter()
+        .filter(|&&i| p.points[i][2] > 2.0 + 1e-6 && p.points[i][2] < 4.5)
+        .map(|&i| p.speed_factor(i))
+        .collect();
+    let (lo, hi) = speeds
+        .iter()
+        .fold((f64::MAX, 0.0f64), |(a, b), &v| (a.min(v), b.max(v)));
+    assert!(hi - lo < 1e-6, "speeds {lo}..{hi}");
     let after = idx
         .iter()
         .find(|&&i| p.points[i][2] > 4.49)
