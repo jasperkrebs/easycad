@@ -3,7 +3,7 @@ project "Coil"
 printer "Ginger G1"
 note "The coil lamp (docs/coil.md): a vase printed as one continuous spiral, with a band of layers printed to bond weakly so they come apart by hand after printing and the coil opens like a slinky (the uplight's head tipping over, the pendant's U). The settings window draws the shape and the band with handles and shows how the coil settles once released (Physics); the Coil Sketcher can also save this project."
 note "Each turn is a circle. The two sides can follow their own profiles (inside and outside of the bend): the circle's size is their average and its centre leans toward the wider side, so a side can bulge more than the other with no seam."
-note "Released layers bond weakly two ways at once: the nozzle rides higher there (the same bead, squeezed less onto the layer below) and each move gets less plastic. Both ease in and out over a layer. Pellet extruders react late: switch early moves the band down by that much path."
+note "Released layers bond weakly two ways at once: the nozzle rides higher there, every layer that much further from the one below (the same bead, squeezed less onto it; the band's top rises by the lift times its layers), and each move gets less plastic, easing in and out over a layer. Pellet extruders react late: switch early moves the band down by that much path."
 note "Print a test instead of the lamp to find the band's settings, on a cylinder as wide as the lamp's stem. Grid: rows of test bands up the height, each with the nozzle higher than the one below (from the bottom row's lift to the top row's), and each turn split into parts around, each with its own share of plastic (from the first part's to the last's), so one print tries every pair: one part with full plastic is a lift-only ladder, both lifts 0 a plastic-only one. A thicker bead in the bonded layers marks where the first part starts; switch early moves the parts back along the path for a pellet extruder that reacts late. Narrow the ranges round the pair that works and print again. Ladder: test bands, each lifting the nozzle more and giving less plastic than the one below, fully bonded between them; find the band that prints cleanly, stands, and separates by hand without tearing. Switch: weak on one half of every turn, to see how sharp the change is and how far early to switch. Tall: one long weak section, to see whether it stays standing while printing."
 note "Physics settings change only the preview of the opened coil, never the G-code."
 
@@ -114,9 +114,24 @@ part_pl  = plastic_from + (plastic_to - plastic_from) * part / max(1, parts - 1)
 marked   = pick(mark, 1, 0) * (1 - in_lad) * greater(z, 2 * layer) * less(around, 8 / (6.2832 * r_stem))
 ok_extr  = require(greater(greater(extrusion_first - extrusion_step * (bands - 1), 0.299) + (1 - is_lad), 0.5), greater(greater(extrusion_first - extrusion_step * (bands - 1), 0.299) + (1 - is_lad), 0.5), "The last band would extrude less than 30 %: fewer bands or smaller steps", warn: true)
 
-# ---- How much higher, and how much less plastic, at each point.
+# ---- How much higher at each point. A lift that only stayed the same through a band would loosen
+# its first layer alone (each layer above it as far from the last as ever), so the lift grows by
+# the band's lift every layer: every layer of it that much further from the one below, the layers
+# above carrying on at the raised height. Rows (ladder, grid): the rows already printed, each its
+# lift times its layers, and the row being printed so far. The switch test can't stack on half a
+# turn (that half would climb away from the other), so it lifts the half by the same amount.
+in_band  = clamp(mod(zz, period) / layer, 0, band / layer)
+done     = clamp(k, 0, bands)
+in_row   = greater(zz, 0) * less(k, bands - 0.5)
+lad_lift = band / layer * (done * lift_first + lift_step * done * (done - 1) / 2) + in_row * (lift_first + lift_step * k) * in_band
+step_g   = (lift_to - lift_from) / max(1, bands - 1)
+grid_lift = band / layer * (done * lift_from + step_g * done * (done - 1) / 2) + in_row * row_lift * in_band
+lamp_lift = release_lift * clamp((z_early - release_from) / layer, 0, max(0, release_to - release_from) / layer)
+tall_lift = release_lift * clamp(zz / layer, 0, tall_h / layer)
+
+# ---- How much less plastic at each point.
 weak     = is_lamp * released + is_sw * in_sw + is_tall * in_tall
-lift_at  = weak * release_lift + is_lad * in_lad * (lift_first + lift_step * k) + is_grid * in_lad * row_lift
+lift_at  = is_lamp * lamp_lift + is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
 less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + is_grid * (in_lad * (1 - part_pl) - 0.4 * marked)
 
 path     = wall |> adjust(extrude: max(0.3, 1 - less_at)) |> lift(z: lift_at)

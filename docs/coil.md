@@ -54,9 +54,12 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   save as) or has its own tangents (`[u, r, 2, slope in, slope out, arm in, arm out]`, slopes in
   mm of radius per whole height); each turn's circle has their average radius and is shifted
   toward the wider side, in the direction `bend_dir`.
-- **Release:** between `release_from` and `release_to` the layers bond weakly two ways at once,
-  easing in and out over a layer: `lift` (the nozzle `release_lift` higher, the same bead) and
-  `adjust` (`release_extrusion` of the plastic). **Switch early** moves the band down by that much
+- **Release:** between `release_from` and `release_to` the layers bond weakly two ways at once:
+  `lift` (every layer `release_lift` further from the one below, the same bead: the lift grows by
+  that much a layer through the band, so the band's top prints its layers × the lift higher) and
+  `adjust` (`release_extrusion` of the plastic, easing in and out over a layer). A lift that stayed
+  the same through the band (as before 2 Dec 2026) loosened only its first layer: every layer above
+  sat as far from the last as ever. **Switch early** moves the band down by that much
   path, for the pellet extruder's lag.
 - **Print:** layer height, line width, flow, steady start (pellets); the Ginger G1.
 
@@ -101,7 +104,8 @@ truth:
 ## The adhesion tests
 
 **Grid** (`piece` = grid test): the ladder's rows (base, rows, each row's height, bonded between),
-each row lifting the nozzle from `lift_from` (bottom row) to `lift_to` (top row), and each turn
+every layer of each row further from the one below, from `lift_from` (bottom row) to `lift_to`
+(top row) — the rows' lift adds up, so the bonded layers above a row carry it on — and each turn
 split into `parts` equal parts round it, part by part from `plastic_from` to `plastic_to`. Part 0
 starts at +X and they follow the way the spiral runs (counter-clockwise seen from above). One print
 tries every pair; one part at 100 % is a lift-only ladder, both lifts 0 a plastic-only one. The
@@ -114,10 +118,12 @@ cleanly without showing, and print again.
 row), the same spiral:
 
 - **Ladder:** a bonded base, then test bands each lifting more and extruding less than the one
-  below (`lift_first` + k·`lift_step`, `extrusion_first` − k·`extrusion_step`), with bonded bands
-  between. Find the band that prints cleanly, stands, and separates by hand without tearing.
-- **Switch:** with the lamp's `release_lift` and `release_extrusion`, weak on the +Y half of every turn over a section: how sharp the change is, how far
-  early to switch.
+  below (every layer of band k `lift_first` + k·`lift_step` further from the one below,
+  `extrusion_first` − k·`extrusion_step`), with bonded bands between, carrying the lift on. Find the band that prints cleanly, stands, and separates by hand without tearing.
+- **Switch:** with the lamp's `release_lift` and `release_extrusion`, weak on the +Y half of every
+  turn over a section: how sharp the change is, how far early to switch. The half is lifted by the
+  same amount throughout (a lift growing a layer at a time on half a turn would climb away from
+  the other half), so after its first layer only the plastic loosens it.
 - **Tall:** with the lamp's band settings, one long weak section: does it stay standing while it prints?
 
 Then measure an opened section (does it spring back or stay; its bend under its own weight) and
@@ -126,9 +132,10 @@ fit the material in the sketcher.
 ## Tests
 
 `crates/core/src/coil_tests.rs`: the coil is one spiral with no step between turns and reaches its
-height; the band prints 0.6 mm higher with 85 % of the plastic and nothing else changes; a wider
-side shifts the circles toward it; the ladder lifts each band by its own amount and leaves the
-bands between alone; every test prints a cylinder as wide as the stem; the switch test uses the
+height; every layer of the band prints 0.6 mm further from the one below (a turn 3.1 mm above the
+last instead of 2.5, the top 30 mm higher) with 85 % of the plastic and nothing else changes; a
+wider side shifts the circles toward it; the ladder and the grid lift every layer of each band by
+its own amount and carry the total on through the bonded bands between; every test prints a cylinder as wide as the stem; the switch test uses the
 lamp's band settings; the sketcher only sets settings the template has. `scripts/coil.test.mjs`:
 the settings become the physics' own, the physics uses the engine's curve (corners and tangents
 included, against the engine's closed forms), the uplight tips and

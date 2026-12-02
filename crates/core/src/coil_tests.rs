@@ -37,6 +37,33 @@ fn printing(p: &Toolpath) -> Vec<usize> {
     (1..p.points.len()).filter(|&i| !p.travel[i]).collect()
 }
 
+/// How far a test's rows lift a point at nominal height `z`: every layer of row j `lift(j)` further
+/// from the one below, so the rows below add their lift times their layers and the row being
+/// printed adds its lift for each layer so far; the bonded layers carry the total on.
+fn rows_lift(
+    z: f64,
+    base: f64,
+    band: f64,
+    gap: f64,
+    layer: f64,
+    rows: usize,
+    lift: impl Fn(usize) -> f64,
+) -> f64 {
+    let zz = z - base;
+    if zz <= 0.0 {
+        return 0.0;
+    }
+    let period = band + gap;
+    let k = (zz / period).floor() as usize;
+    let done: f64 = (0..k.min(rows)).map(&lift).sum::<f64>() * band / layer;
+    let now = if k < rows {
+        lift(k) * ((zz - period * k as f64) / layer).clamp(0.0, band / layer)
+    } else {
+        0.0
+    };
+    done + now
+}
+
 #[test]
 fn the_coil_is_one_spiral_with_no_seam() {
     let e = run(COIL, &[("release_lift", n(0.0))]);
@@ -68,10 +95,14 @@ fn the_released_band_prints_higher_with_less_plastic() {
     for i in printing(a) {
         let z = a.points[i][2];
         let dz = b.points[i][2] - z;
-        // Well inside the band (575..700 mm, easing over a layer at each end): 0.6 mm higher and
-        // 85 % of the plastic; well below it, as before.
+        // In the band (575..700 mm): every layer 0.6 mm further from the one below, so the lift
+        // grows 0.6 mm a layer (2.5 mm), and well inside it 85 % of the plastic (easing over a
+        // layer at each end); below it, as before.
+        if z > 575.0 {
+            let want = 0.6 * ((z - 575.0) / 2.5).clamp(0.0, 50.0);
+            assert!((dz - want).abs() < 1e-9, "{dz} at {z}, not {want}");
+        }
         if z > 580.0 && z < 695.0 {
-            assert!((dz - 0.6).abs() < 1e-9, "{dz} at {z}");
             assert!(
                 (b.flow[i] / a.flow[i] - 0.85).abs() < 1e-6,
                 "flow at {z}: {} / {}",
@@ -130,7 +161,9 @@ fn the_adhesion_ladder_steps_lift_and_extrusion_band_by_band() {
     let q = path(&flat);
     assert_eq!(p.points.len(), q.points.len());
     // The defaults: a 20 mm fused base, then 6 test bands of 15 mm with 10 mm fused between,
-    // lifting 0.2, 0.35, … mm. In the middle of test band k: lift 0.2 + 0.15 k.
+    // every layer of band k 0.2 + 0.15 k mm further from the one below; the fused layers above
+    // carry the total on, each as far from the last as ever.
+    let want = |z: f64| rows_lift(z, 20.0, 15.0, 10.0, 2.5, 6, |j| 0.2 + 0.15 * j as f64);
     for k in 0..6 {
         let z0 = 20.0 + 25.0 * k as f64;
         let inside: Vec<usize> = printing(q)
@@ -139,10 +172,11 @@ fn the_adhesion_ladder_steps_lift_and_extrusion_band_by_band() {
             .collect();
         assert!(!inside.is_empty());
         for i in inside {
-            let dz = p.points[i][2] - q.points[i][2];
+            let (z, dz) = (q.points[i][2], p.points[i][2] - q.points[i][2]);
             assert!(
-                (dz - (0.2 + 0.15 * k as f64)).abs() < 1e-6,
-                "band {k}: {dz}"
+                (dz - want(z)).abs() < 1e-6,
+                "band {k} at {z}: {dz}, not {}",
+                want(z)
             );
         }
         // The fused band above it isn't lifted.
@@ -150,10 +184,13 @@ fn the_adhesion_ladder_steps_lift_and_extrusion_band_by_band() {
             .into_iter()
             .filter(|&i| q.points[i][2] > z0 + 18.0 && q.points[i][2] < z0 + 22.0)
             .collect();
+        let total = rows_lift(z0 + 15.0, 20.0, 15.0, 10.0, 2.5, 6, |j| {
+            0.2 + 0.15 * j as f64
+        });
         for i in between {
             assert!(
-                (p.points[i][2] - q.points[i][2]).abs() < 1e-9,
-                "fused band {k} lifted"
+                (p.points[i][2] - q.points[i][2] - total).abs() < 1e-9,
+                "fused band {k} not carried on at {total}"
             );
         }
     }
@@ -312,7 +349,8 @@ fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
                 continue;
             }
             let dz = p.points[i][2] - z;
-            assert!((dz - (0.3 + 0.3 * k as f64)).abs() < 1e-6, "row {k}: {dz}");
+            let want = rows_lift(z, 20.0, 15.0, 10.0, 2.5, 6, |j| 0.3 + 0.3 * j as f64);
+            assert!((dz - want).abs() < 1e-6, "row {k} at {z}: {dz}, not {want}");
             let a = q.points[i][1]
                 .atan2(q.points[i][0])
                 .to_degrees()
@@ -329,7 +367,11 @@ fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
                 seen[j] = true;
             }
         }
-        // The bonded layers between rows are neither lifted nor thinner (away from the mark).
+        // The bonded layers between rows carry the rows' total on (each as far from the last as
+        // ever) and aren't thinner (away from the mark).
+        let total = rows_lift(z0 + 15.0, 20.0, 15.0, 10.0, 2.5, 6, |j| {
+            0.3 + 0.3 * j as f64
+        });
         for i in printing(q) {
             let z = q.points[i][2];
             let a = q.points[i][1]
@@ -337,7 +379,7 @@ fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
                 .to_degrees()
                 .rem_euclid(360.0);
             if z > z0 + 18.0 && z < z0 + 22.0 && a > 30.0 {
-                assert!((p.points[i][2] - z).abs() < 1e-9);
+                assert!((p.points[i][2] - z - total).abs() < 1e-9);
                 assert!((p.flow[i] - q.flow[i]).abs() < 1e-9, "at {z}, {a}°");
             }
         }
@@ -374,4 +416,36 @@ fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
         "{}",
         r.flow[i] / q.flow[i]
     );
+}
+
+#[test]
+fn every_released_layer_sits_further_from_the_one_below() {
+    // One turn apart, in the released band, the same place round prints a layer plus the lift
+    // higher (2.5 + 0.6 mm); below the band, a layer higher; the band's top 50 layers × 0.6 higher.
+    let e = run(COIL, &[]);
+    let plain = run(COIL, &[("release_lift", n(0.0))]);
+    let (p, q) = (path(&e), path(&plain));
+    let idx = printing(q);
+    let turn_at = |z0: f64| {
+        let i = *idx
+            .iter()
+            .find(|&&i| q.points[i][2] > z0)
+            .expect("a point at that height");
+        let j = *idx
+            .iter()
+            .find(|&&j| q.points[j][2] > q.points[i][2] + 2.5 - 1e-6)
+            .expect("a turn above");
+        (
+            p.points[j][2] - p.points[i][2],
+            q.points[j][2] - q.points[i][2],
+        )
+    };
+    let (gap, plain_gap) = turn_at(620.0);
+    assert!((plain_gap - 2.5).abs() < 0.02, "{plain_gap}");
+    assert!((gap - plain_gap - 0.6).abs() < 1e-6, "{gap} vs {plain_gap}");
+    let (gap, plain_gap) = turn_at(300.0);
+    assert!((gap - plain_gap).abs() < 1e-9);
+    let top_p = idx.iter().map(|&i| p.points[i][2]).fold(0.0, f64::max);
+    let top_q = idx.iter().map(|&i| q.points[i][2]).fold(0.0, f64::max);
+    assert!((top_p - top_q - 30.0).abs() < 1e-6, "{top_p} vs {top_q}");
 }
