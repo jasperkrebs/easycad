@@ -75,7 +75,9 @@ tall     = is_lamp * height + (1 - is_lamp) * (base + (is_lad + is_grid) * bands
 # A side with no rows is a 30 mm cylinder.
 in_pts   = pick(greater(count(flatten(inside)), 0.5), inside, [[0, 30]])
 out_pts  = pick(greater(count(flatten(outside)), 0.5), outside, [[0, 30]])
-n        = max(2, round(tall / layer))
+# One curve per layer, the first on the bed: the opening turn climbs from it to the first layer
+# while the plastic ramps up (spiralize), so the first bead lies on the bed, a layer thick.
+n        = max(2, round(tall / layer)) + 1
 t        = series(0, 1, n) / max(1, n - 1)
 r_in     = table_graph(in_pts, t)
 r_out    = table_graph(out_pts, t)
@@ -84,7 +86,7 @@ r_out    = table_graph(out_pts, t)
 r_stem   = (table_graph(in_pts, 0) + table_graph(out_pts, 0)) / 2
 r_mid    = max(2, is_lamp * (r_in + r_out) / 2 + (1 - is_lamp) * r_stem)
 shift    = is_lamp * (r_in - r_out) / 2
-z_turn   = layer * (series(0, 1, n) + 1)
+z_turn   = layer * series(0, 1, n)
 unit     = circle(1) |> resample(144)
 turns    = unit |> scale(r_mid) |> move(x: shift * cos(bend_dir), y: shift * sin(bend_dir), z: z_turn)
 wall     = spiralize(turns, width: line, flow: flow, flat_top: false, steady_start: steady)
@@ -131,7 +133,10 @@ tall_lift = release_lift * clamp(zz / layer, 0, tall_h / layer)
 
 # ---- How much less plastic at each point.
 weak     = is_lamp * released + is_sw * in_sw + is_tall * in_tall
-lift_at  = is_lamp * lamp_lift + is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
+lift_raw = is_lamp * lamp_lift + is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
+# The most the lift adds up to (at the top), at most 500 mm (the lift step's limit).
+lift_max = is_lamp * release_lift * max(0, release_to - release_from) / layer + is_sw * release_lift + is_tall * release_lift * tall_h / layer + is_lad * band / layer * (bands * lift_first + lift_step * bands * (bands - 1) / 2) + is_grid * band / layer * bands * (lift_from + lift_to) / 2
+lift_at  = require(lift_raw, less(lift_max, 500), "The lift adds up to more than 500 mm by the top: less lift, a shorter band or thicker layers")
 less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + is_grid * (in_lad * (1 - part_pl) - 0.4 * marked)
 
 path     = wall |> adjust(extrude: max(0.3, 1 - less_at)) |> lift(z: lift_at)
