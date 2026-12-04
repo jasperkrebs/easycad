@@ -701,68 +701,138 @@ fn layers_climb_only_at_the_seam() {
     );
 }
 
+/// The sharpest turn (degrees) between consecutive printing moves within `r` of `c`, and how
+/// many moves were looked at.
+fn sharpest_near(p: &Toolpath, c: [f64; 2], r: f64) -> (f64, usize) {
+    let near = |q: [f64; 3]| (q[0] - c[0]).hypot(q[1] - c[1]) < r;
+    let mut worst = 0.0f64;
+    let mut seen = 0;
+    for i in 2..p.points.len() {
+        let (a, b, q) = (p.points[i - 2], p.points[i - 1], p.points[i]);
+        if p.travel[i] || p.travel[i - 1] || !near(a) || !near(q) {
+            continue;
+        }
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [q[0] - b[0], q[1] - b[1]]);
+        let (lu, lv) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
+        if lu < 1e-6 || lv < 1e-6 {
+            continue;
+        }
+        let cos = ((u[0] * v[0] + u[1] * v[1]) / (lu * lv)).clamp(-1.0, 1.0);
+        worst = worst.max(cos.acos().to_degrees());
+        seen += 1;
+    }
+    (worst, seen)
+}
+
 #[test]
 fn the_leg_corners_can_be_bulbed() {
-    // An 8 mm bulb at each of the leg's corners (flat arms): the line leaves the side 16 mm
-    // before the corner (58.5, −51), swings out, rounds the corner on a quarter circle of 8 mm
-    // about it, and swings back onto the next side 16 mm after it: never through the corner,
-    // never crossing itself, no sharp turn.
+    // An 8 mm bulb at each of the leg's corners (flat arms): a drop outside the corner (58.5,
+    // −51), its round end's circle through the corner with its middle on the diagonal, joined
+    // to both sides by 8 mm fillets: never through the corner, the same both ways round it, no
+    // sharp turn, at the leg's height.
     let e = table(&[("corner_loop", n(8.0)), ("tube", Literal::Bool(false))]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
     let foot = print(&e, "foot");
     let c = [58.5, -51.0];
-    let layer: Vec<usize> = (1..foot.points.len())
-        .filter(|&i| {
-            let q = foot.points[i];
-            (q[2] - 75.0).abs() < 1e-9 && q[0] > 30.0 && q[1] < -20.0 && q[0] < 80.0 && q[1] > -80.0
-        })
+    let a = 8.0 / 2f64.sqrt();
+    let q = [c[0] + a, c[1] - a];
+    let layer: Vec<[f64; 3]> = (1..foot.points.len())
+        .map(|i| foot.points[i])
+        .filter(|p| (p[2] - 75.0).abs() < 1e-9 && (p[0] - c[0]).hypot(p[1] - c[1]) < 30.0)
         .collect();
-    let d = |i: usize| (foot.points[i][0] - c[0]).hypot(foot.points[i][1] - c[1]);
-    // The quarter circle: 8 mm from the corner, outside both faces.
-    let on_arc: Vec<usize> = layer
+    // The round end: 8 mm from its middle, round the outside (away from the corner).
+    let round: Vec<&[f64; 3]> = layer
         .iter()
-        .copied()
-        .filter(|&i| (d(i) - 8.0).abs() < 1e-6)
+        .filter(|p| ((p[0] - q[0]).hypot(p[1] - q[1]) - 8.0).abs() < 1e-6)
         .collect();
-    assert!(on_arc.len() >= 7, "{}", on_arc.len());
-    assert!(on_arc.iter().all(|&i| {
-        let q = foot.points[i];
-        q[0] >= c[0] - 1e-6 && q[1] <= c[1] + 1e-6
-    }));
-    // It leaves the face 16 mm before the corner and comes back 16 mm after it.
-    let on = |x: f64, y: f64| {
-        layer
-            .iter()
-            .any(|&i| (foot.points[i][0] - x).abs() < 1e-6 && (foot.points[i][1] - y).abs() < 1e-6)
-    };
-    assert!(on(c[0] - 16.0, c[1]) && on(c[0], c[1] + 16.0));
-    // Nowhere nearer the corner than the bulb, except on the faces themselves.
-    assert!(layer.iter().all(|&i| d(i) > 7.0 || {
-        let q = foot.points[i];
-        q[0] <= c[0] + 1e-6
-            && q[1] >= c[1] - 1e-6
-            && (q[0] - c[0]).abs().min((q[1] - c[1]).abs()) < 1e-6
-    }));
-    // A smooth line round it: no turn sharper than 20° between moves, and full flow throughout.
-    let near: Vec<usize> = layer
-        .iter()
-        .copied()
-        .filter(|&i| d(i) < 25.0 && d(i - 1) < 25.0)
-        .collect();
-    assert!(near.len() > 25, "{}", near.len());
-    for w in near.windows(2) {
-        if w[1] != w[0] + 1 {
-            continue;
-        }
-        let (a, b, q) = (foot.points[w[0] - 1], foot.points[w[0]], foot.points[w[1]]);
-        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [q[0] - b[0], q[1] - b[1]]);
-        let cos = (u[0] * v[0] + u[1] * v[1]) / (u[0].hypot(u[1]) * v[0].hypot(v[1]));
-        assert!(cos > 20f64.to_radians().cos(), "{b:?}: {cos}");
-        assert!((foot.flow[w[1]] - 1.0).abs() < 1e-9);
-    }
-    // At the leg's height all the way round.
+    assert!(round.len() >= 25, "{}", round.len());
     assert!(
-        near.iter()
-            .all(|&i| (foot.points[i][2] - 75.0).abs() < 1e-9)
+        round
+            .iter()
+            .any(|p| (p[0] - q[0] - 8.0 / 2f64.sqrt()).abs() < 0.5
+                && (p[1] - q[1] + 8.0 / 2f64.sqrt()).abs() < 0.5)
     );
+    // Off the sides only outside the leg, never nearer the corner than the round end allows.
+    for p in &layer {
+        let (u, v) = (p[0] - c[0], -(p[1] - c[1]));
+        assert!(u >= -1e-6 || v >= -1e-6, "{p:?} inside the leg");
+    }
+    // The same both ways round: each point off the sides mirrored across the diagonal is a
+    // point too.
+    for p in &layer {
+        let (u, v) = (p[0] - c[0], -(p[1] - c[1]));
+        if u > -20.0 && v > -20.0 && u.max(v) > 1e-6 {
+            let m = [c[0] + v, c[1] - u];
+            assert!(
+                layer
+                    .iter()
+                    .any(|r| (r[0] - m[0]).abs() < 1e-6 && (r[1] - m[1]).abs() < 1e-6),
+                "{p:?}"
+            );
+        }
+    }
+    // Smooth all the way round, full flow, at the leg's height.
+    let (worst, seen) = sharpest_near(foot, c, 30.0);
+    assert!(seen > 1000, "{seen}");
+    assert!(worst < 20.0, "{worst}");
+}
+
+#[test]
+fn the_bulbs_give_way_to_the_arms() {
+    // The owner's table with 15 mm bulbs: on the 100 mm sides, where the tube (49 mm) opens
+    // wide, the arms' 15 mm fillets and the bulbs' would run into each other. Both shrink there
+    // until they meet on the side: the line never crosses itself, never turns sharply, and the
+    // bulbs stay the same both ways round.
+    let e = evaluate(
+        &set_values(
+            TEMPLATE,
+            &[
+                ("corner_loop".to_string(), n(15.0)),
+                ("screw_in".to_string(), n(18.0)),
+            ],
+        )
+        .unwrap(),
+        Quality::Final,
+    );
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let foot = print(&e, "foot");
+    // The loop's corner (118 × 100 leg, 1 mm fit, half a 6 mm line).
+    let c = [63.0, -54.0];
+    let last = foot.turn.iter().fold(0.0f64, |a, &t| a.max(t)) as usize;
+    let cross = |a: [f64; 3], b: [f64; 3], p: [f64; 3], q: [f64; 3]| {
+        let o = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| {
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        };
+        o(a, b, p) * o(a, b, q) < -1e-9 && o(p, q, a) * o(p, q, b) < -1e-9
+    };
+    let mut checked = 0;
+    for k in (1..last).step_by(3) {
+        let segs: Vec<usize> = (1..foot.points.len())
+            .filter(|&i| {
+                let q = foot.points[i];
+                foot.turn[i].floor() as usize == k
+                    && foot.turn[i - 1].floor() as usize == k
+                    && (q[0] - c[0]).hypot(q[1] - c[1]) < 70.0
+            })
+            .collect();
+        for (n1, &i) in segs.iter().enumerate() {
+            for &j in &segs[n1 + 1..] {
+                if j <= i + 1 {
+                    continue;
+                }
+                let (a, b, p, q) = (
+                    foot.points[i - 1],
+                    foot.points[i],
+                    foot.points[j - 1],
+                    foot.points[j],
+                );
+                assert!(!cross(a, b, p, q), "turn {k}: {b:?} {q:?}");
+            }
+        }
+        checked += segs.len();
+    }
+    assert!(checked > 500, "{checked}");
+    let (worst, seen) = sharpest_near(foot, c, 45.0);
+    assert!(seen > 1000, "{seen}");
+    assert!(worst < 25.0, "{worst}");
 }

@@ -51,14 +51,26 @@ old spiral, a layer a whole turn.
 ## The leg's corners
 
 The leg is square-cornered wood, so the foot's line can't round its corners; a sharp 90° turn
-drags the bead in across the corner. `Bulb round each corner` (radius, 8 mm as it ships; 0: a
-sharp turn) rounds each corner outside the wood instead: the line leaves the side `Leaves the side
-this far before the corner` (0: twice the radius) before it, swings out on an S-curve, goes round
-a quarter circle of that radius about the corner, and swings back onto the next side as far
-after it. No sharp turn, and the line never crosses itself. The corner itself is left rounded
-(the bead doesn't fill it), but both faces still lie flat on the wood, and the screws hold it.
-The bulbs stay at the leg's height (not an arm's), and the tube leaves them alone. The top mount has no such
-corners: its line leaves the sides before the leg's corners, onto the arms.
+drags the bead in across the corner. `Bulb round each corner` (8 mm as it ships; 0: a sharp
+turn) turns the line round a drop outside each corner instead, the same both ways round:
+- **The round end:** a circle of that radius through the corner, its middle on the diagonal,
+  the line going round its outside.
+- **The fillets:** one from each side into the round end, tangent to both (`Fillets into the
+  bulb`, a share of its radius, 100 % as it ships).
+
+No sharp turn, and the line never crosses itself. The corner itself is left rounded (the bead
+doesn't fill it), but both faces still lie flat on the wood, and the screws hold it.
+
+Where an arm's corner (`Corner where the arms leave the leg`, chamfer or fillet) and a bulb's
+fillet would run into each other on a side (a short side, the tube open wide), both shrink
+together, keeping their sizes to each other, until they meet on the side, tangent to it: one
+smooth curve from the arm into the bulb. As the tube opens and closes up the height this
+changes layer by layer, so the bulbs are only smaller where they have to be, and always the
+same on both sides of a corner. Only when the round end alone reaches the arm's line does a
+warning say they don't fit.
+
+The bulbs stay at the leg's height (not an arm's), and the tube leaves them alone. The top
+mount has no such corners: its line leaves the sides before the leg's corners, onto the arms.
 
 ## Tip holes
 

@@ -30,8 +30,8 @@ param foot_corner  = "fillet" of ["chamfer", "fillet"] "Corner shape"  when foot
 param foot_curve  = [[0, 0], [0.044, 0], [0.873, 1], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
 
 group "Foot: the leg's corners"
-param corner_loop  = 8 mm  in 0..30 step 0.5  "Bulb round each corner (radius; 0: a sharp turn)"
-param corner_lead  = 0 mm  in 0..40 step 0.5  "Leaves the side this far before the corner (0: twice the radius)"  when corner_loop
+param corner_loop  = 8 mm  in 0..30 step 0.5  "Bulb round each corner (its round end's radius; 0: a sharp turn)"
+param corner_fillet = 100 % in 10..300 step 1  "Fillets into the bulb (share of its radius)"  when corner_loop
 
 group "Foot: hollow arms"
 param tube        = true                "Arms open into a tube"
@@ -108,6 +108,37 @@ strand = series(1, 1, 47) / 48
 # Points round a fillet, between its ends.
 fil    = series(1, 1, 11) / 12
 
+# The leg's corners: a sharp 90° turn pulls the bead in across the corner. With a bulb the line
+# turns round a drop outside each corner instead: a round end (radius `corner_loop`, its circle
+# through the corner, its middle on the diagonal) joined to both sides by fillets (radius
+# `corner_fillet` of it), each tangent to the side and to the round end: no sharp turn and no
+# crossing; the corner itself is left rounded, both faces still flat on the wood.
+# Where an arm's corner (`foot_chamfer`) and the bulb's fillet would run into each other on the
+# side (the tube open wide, a short side), both shrink together (the share `bl_l` of their size)
+# until they meet on the side, tangent to it: one smooth curve from the arm into the bulb. That
+# changes with the tube, layer by layer (`bl_lk`, in the layers' move below).
+# In the corner's own frame (u along the front or back from its corner, v out from it; the
+# sides the same with u and v swapped): the round end's middle Q = (bl_a, bl_a); a fillet of
+# radius f has its middle at (u_f, f), u_f = a − √((R + f)² − (a − f)²), touching the side at
+# (u_f, 0) and the round end at ψ1 from the diagonal (seen from Q).
+cl_r   = max(corner_loop, h + 0.5)
+cl_on  = greater(corner_loop, 0)
+bl_a   = cl_r / sqrt(2)
+bl_RA  = cl_r ^ 2 - bl_a ^ 2
+bl_RP  = cl_r + bl_a
+bl_f   = cl_r * corner_fillet
+# The share of both corners' sizes that fits: λ c + √(R² − a² + 2 λ f (R + a)) = D, D from the
+# arm's line to the round end's middle along the shorter side (λ ≤ 1).
+bl_L   = min(la, lb)
+bl_D0  = bl_L + bl_a - h
+bl_K0  = bl_D0 ^ 2 - bl_RA
+bl_B0  = bl_D0 * foot_chamfer + bl_f * bl_RP
+bl_l   = pick(cl_on, clamp(bl_K0 / (bl_B0 + sqrt(max(0, bl_B0 ^ 2 - foot_chamfer ^ 2 * bl_K0))), 0.02, 1), 1)
+f_cb   = bl_l * foot_chamfer
+bl_fb  = bl_l * bl_f
+bl_ub  = bl_a - sqrt(bl_RA + 2 * bl_fb * bl_RP)
+bl_p1  = 135 + atan((bl_fb - bl_a) / (bl_ub - bl_a))
+
 # Foot arms.
 f_px   = f_cx + foot_arm * f_dx
 f_py   = f_cy + foot_arm * f_dy
@@ -127,10 +158,10 @@ f_uS0   = f_uK0 - foot_tip_fillet
 f_uT0   = -f_ring * cos(f_a0)
 f_wT0   = f_ring * sin(f_a0)
 f_tips = arc(f_ring, start: f_ang + 180 + f_beta + f_del, end: f_ang + 540 - f_beta - f_del, tolerance: 0.05) |> move(x: f_px, y: f_py)
-f_A    = point(f_cx - (h + foot_chamfer) * f_tx, f_cy - (h + foot_chamfer) * f_ty)
-f_B    = point(f_cx - h * f_tx + foot_chamfer * f_dx, f_cy - h * f_ty + foot_chamfer * f_dy)
-f_C    = point(f_cx + h * f_tx + foot_chamfer * f_dx, f_cy + h * f_ty + foot_chamfer * f_dy)
-f_D    = point(f_cx + (h + foot_chamfer) * f_tx, f_cy + (h + foot_chamfer) * f_ty)
+f_A    = point(f_cx - (h + f_cb) * f_tx, f_cy - (h + f_cb) * f_ty)
+f_B    = point(f_cx - h * f_tx + f_cb * f_dx, f_cy - h * f_ty + f_cb * f_dy)
+f_C    = point(f_cx + h * f_tx + f_cb * f_dx, f_cy + h * f_ty + f_cb * f_dy)
+f_D    = point(f_cx + (h + f_cb) * f_tx, f_cy + (h + f_cb) * f_ty)
 f_ch   = greater(foot_chamfer, 0)
 # A fillet instead: a curve from the chamfer's start on the side to its end on the arm's line,
 # tangent to both (a quadratic Bézier round the corner it cuts: where the side and the line meet).
@@ -194,25 +225,20 @@ f_fo3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_A, 3)) + 2 * fil * (1 - fil) *
 f_fi3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(x, item(f_J2, 3)) + fil ^ 2 * sample(x, item(f_D, 3)), y: (1 - fil) ^ 2 * sample(y, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(y, item(f_J2, 3)) + fil ^ 2 * sample(y, item(f_D, 3)))
 f_mid3 = flatten([f_out3, pick(f_tfon, flatten([[f_So3], f_to3]), []), vertices(item(f_tips, 3)), pick(f_tfon, flatten([f_ti3, [f_Si3]]), []), f_in3])
 f_arm3 = pick(f_ch, pick(f_fil, flatten([[item(f_A, 3)], f_fo3, [item(f_B, 3)], f_mid3, [item(f_C, 3)], f_fi3, [item(f_D, 3)]]), flatten([[item(f_A, 3), item(f_B, 3)], f_mid3, [item(f_C, 3), item(f_D, 3)]])), flatten([[item(f_A, 3)], f_mid3, [item(f_D, 3)]]))
-# The leg's corners: a sharp 90° turn pulls the bead in across the corner. With a bulb the line
-# leaves the side `cl_d` before the corner, swings out (an S-curve, a cubic Bézier) to `corner_loop`
-# outside the side, rounds the corner on a quarter circle of that radius about it, and swings back
-# onto the next side as far after it: no sharp turn and no crossing. The corner itself is left
-# rounded; both faces still lie flat on the wood.
-cl_r   = max(corner_loop, h + 0.5)
-cl_on  = greater(corner_loop, 0)
-cl_d   = pick(greater(corner_lead, 0), corner_lead, 2 * cl_r)
-cl_k   = cl_d / 2
-cl_u0  = series(0, 1, 12) / 12
-cl_u1  = series(1, 1, 12) / 12
-cl_psi = series(0, 15, 7)
-cl_0  = flatten([point(x: (1 - cl_u0) ^ 3 * (la + (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (la + (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (la + (-cl_k)) + cl_u0 ^ 3 * (la), y: (1 - cl_u0) ^ 3 * (-lb) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-lb) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-lb + (-cl_r)) + cl_u0 ^ 3 * (-lb + (-cl_r))), point(x: la + cl_r * sin(cl_psi), y: -lb + (-cl_r * cos(cl_psi))), point(x: (1 - cl_u1) ^ 3 * (la + cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (la + cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (la) + cl_u1 ^ 3 * (la), y: (1 - cl_u1) ^ 3 * (-lb) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-lb + cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-lb + (cl_d - cl_k)) + cl_u1 ^ 3 * (-lb + cl_d))])
+# Each corner's drop: the fillet from the side it arrives along, the round end (from ψ1 round
+# the outside to −ψ1), the fillet onto the next side.
+bl_t0  = series(0, 1, 12) / 12
+bl_t1  = (12 - series(1, 1, 12)) / 12
+bl_ps  = range(bl_p1, -bl_p1, count: 31)
+bl_ph0 = -90 + bl_t0 * (bl_p1 - 45)
+bl_ph1 = -90 + bl_t1 * (bl_p1 - 45)
+cl_0  = flatten([point(x: (la + bl_ub + bl_fb * cos(bl_ph0)), y: -(lb + bl_fb + bl_fb * sin(bl_ph0))), point(x: (la + bl_a + cl_r * cos(45 + bl_ps)), y: -(lb + bl_a + cl_r * sin(45 + bl_ps))), point(x: (la + bl_fb + bl_fb * sin(bl_ph1)), y: -(lb + bl_ub + bl_fb * cos(bl_ph1)))])
 cc_0  = pick(cl_on, cl_0, [point(la, -lb)])
-cl_1  = flatten([point(x: (1 - cl_u0) ^ 3 * (la) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (la) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (la - (-cl_r)) + cl_u0 ^ 3 * (la - (-cl_r)), y: (1 - cl_u0) ^ 3 * (lb + (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (lb + (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (lb + (-cl_k)) + cl_u0 ^ 3 * (lb)), point(x: la - (-cl_r * cos(cl_psi)), y: lb + cl_r * sin(cl_psi)), point(x: (1 - cl_u1) ^ 3 * (la) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (la - cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (la - (cl_d - cl_k)) + cl_u1 ^ 3 * (la - cl_d), y: (1 - cl_u1) ^ 3 * (lb + cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (lb + cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (lb) + cl_u1 ^ 3 * (lb))])
+cl_1  = flatten([point(x: (la + bl_fb + bl_fb * sin(bl_ph0)), y: (lb + bl_ub + bl_fb * cos(bl_ph0))), point(x: (la + bl_a + cl_r * cos(45 + (-bl_ps))), y: (lb + bl_a + cl_r * sin(45 + (-bl_ps)))), point(x: (la + bl_ub + bl_fb * cos(bl_ph1)), y: (lb + bl_fb + bl_fb * sin(bl_ph1)))])
 cc_1  = pick(cl_on, cl_1, [point(la, lb)])
-cl_2  = flatten([point(x: (1 - cl_u0) ^ 3 * (-la - (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-la - (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-la - (-cl_k)) + cl_u0 ^ 3 * (-la), y: (1 - cl_u0) ^ 3 * (lb) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (lb) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (lb - (-cl_r)) + cl_u0 ^ 3 * (lb - (-cl_r))), point(x: -la - cl_r * sin(cl_psi), y: lb - (-cl_r * cos(cl_psi))), point(x: (1 - cl_u1) ^ 3 * (-la - cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-la - cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-la) + cl_u1 ^ 3 * (-la), y: (1 - cl_u1) ^ 3 * (lb) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (lb - cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (lb - (cl_d - cl_k)) + cl_u1 ^ 3 * (lb - cl_d))])
+cl_2  = flatten([point(x: -(la + bl_ub + bl_fb * cos(bl_ph0)), y: (lb + bl_fb + bl_fb * sin(bl_ph0))), point(x: -(la + bl_a + cl_r * cos(45 + bl_ps)), y: (lb + bl_a + cl_r * sin(45 + bl_ps))), point(x: -(la + bl_fb + bl_fb * sin(bl_ph1)), y: (lb + bl_ub + bl_fb * cos(bl_ph1)))])
 cc_2  = pick(cl_on, cl_2, [point(-la, lb)])
-cl_3  = flatten([point(x: (1 - cl_u0) ^ 3 * (-la) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-la) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-la + (-cl_r)) + cl_u0 ^ 3 * (-la + (-cl_r)), y: (1 - cl_u0) ^ 3 * (-lb - (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-lb - (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-lb - (-cl_k)) + cl_u0 ^ 3 * (-lb)), point(x: -la + (-cl_r * cos(cl_psi)), y: -lb - cl_r * sin(cl_psi)), point(x: (1 - cl_u1) ^ 3 * (-la) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-la + cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-la + (cl_d - cl_k)) + cl_u1 ^ 3 * (-la + cl_d), y: (1 - cl_u1) ^ 3 * (-lb - cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-lb - cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-lb) + cl_u1 ^ 3 * (-lb))])
+cl_3  = flatten([point(x: -(la + bl_fb + bl_fb * sin(bl_ph0)), y: -(lb + bl_ub + bl_fb * cos(bl_ph0))), point(x: -(la + bl_a + cl_r * cos(45 + (-bl_ps))), y: -(lb + bl_a + cl_r * sin(45 + (-bl_ps)))), point(x: -(la + bl_ub + bl_fb * cos(bl_ph1)), y: -(lb + bl_fb + bl_fb * sin(bl_ph1)))])
 cc_3  = pick(cl_on, cl_3, [point(-la, -lb)])
 foot_loop = polyline(flatten([f_arm0, cc_0, f_arm1, cc_1, f_arm2, cc_2, f_arm3, cc_3]), closed: true)
 
@@ -313,7 +339,7 @@ mount_loop = polyline(flatten([m_arm0, m_arm1, m_arm2, m_arm3]), closed: true)
 out_d    = max(0, distance(loop_r))
 # (The foot's corner bulbs, round the leg's corners, stay at the leg's height and out of the
 # tube: they're no arm.)
-cl_zone  = less(sqrt((abs(x) - la) ^ 2 + (abs(y) - lb) ^ 2), cl_d + cl_r + 0.5) * cl_on
+cl_zone  = greater(abs(x) - la, bl_ub - 0.01) * greater(abs(y) - lb, bl_ub - 0.01) * cl_on
 f_out_d  = out_d * (1 - cl_zone)
 f_slope  = clamp(f_out_d / max(1, foot_arm - f_ring), 0, 1)
 f_map    = graph(sample(x, foot_curve), sample(y, foot_curve), f_slope, smooth: true, level: false)
@@ -422,10 +448,38 @@ f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, s
 # along it: the leg's face and the tube joined, their edge curving up the height with the tube.
 # A chamfer runs along that edge, the same size all the way up: from `foot_chamfer` before it on
 # the face to as far out along the tube.
-# (Only the arm's own points on the face: not where a corner bulb leaves it.)
-face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - cl_d * cl_on - line)
-face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - cl_d * cl_on - line)
-f_layers = seam(foot_loop, foot_seam) |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb) + f_ring_x, y: sign(y) * f_open * (arm_lr * closing + face_lr) + f_ring_y, z: f_t * f_height)
+# (Only the arm's own points on the face: not the corner bulbs'.)
+face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), pick(cl_on, la + bl_ub - 0.01, la - line))
+face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), pick(cl_on, lb + bl_ub - 0.01, lb - line))
+# The corners' share at each layer's tube (`bl_lk`, from `bl_l` at the bed): the arms' corners
+# scaled about their own corner J (where the side and the arm's line meet), the bulb's fillets
+# redrawn at their size, each point as far round as it was (its angle about its middle, as a
+# share of the fillet's), and the round end's points spread over its new span.
+bl_Dk  = bl_L + bl_a - h - f_open
+bl_Kk  = bl_Dk ^ 2 - bl_RA
+bl_Bk  = bl_Dk * foot_chamfer + bl_f * bl_RP
+bl_lk  = pick(cl_on, clamp(bl_Kk / (bl_Bk + sqrt(max(0, bl_Bk ^ 2 - foot_chamfer ^ 2 * bl_Kk))), 0.02, 1), 1)
+bl_rho = bl_lk / bl_l
+bl_fk  = bl_lk * bl_f
+bl_uk  = bl_a - sqrt(bl_RA + 2 * bl_fk * bl_RP)
+bl_p1k = 135 + atan((bl_fk - bl_a) / (bl_uk - bl_a))
+bl_U   = abs(x) - la
+bl_V   = abs(y) - lb
+bl_psi = atan2((bl_V - bl_U) / sqrt(2), (bl_U + bl_V - 2 * bl_a) / sqrt(2))
+bl_hd  = cl_zone * less(abs(bl_psi), bl_p1 + 0.001)
+bl_ffb = cl_zone * (1 - bl_hd) * greater(bl_V, bl_U)
+bl_flr = cl_zone * (1 - bl_hd) * less(bl_V, bl_U)
+bl_pn  = bl_psi * bl_p1k / bl_p1
+bl_qfb = -90 + (atan2(bl_V - bl_fb, bl_U - bl_ub) + 90) / (bl_p1 - 45) * (bl_p1k - 45)
+bl_qlr = -90 + (atan2(bl_U - bl_fb, bl_V - bl_ub) + 90) / (bl_p1 - 45) * (bl_p1k - 45)
+bl_dU  = bl_hd * (bl_a + cl_r * cos(45 + bl_pn) - bl_U) + bl_ffb * (bl_uk + bl_fk * cos(bl_qfb) - bl_U) + bl_flr * (bl_fk + bl_fk * sin(bl_qlr) - bl_U)
+bl_dV  = bl_hd * (bl_a + cl_r * sin(45 + bl_pn) - bl_V) + bl_ffb * (bl_fk + bl_fk * sin(bl_qfb) - bl_V) + bl_flr * (bl_uk + bl_fk * cos(bl_qlr) - bl_V)
+bl_afb = greater(abs(x), h - 0.01) * less(abs(x), h + f_cb + 0.01) * greater(bl_V, -0.01) * less(bl_V, f_cb + 0.01) * (1 - cl_zone)
+bl_alr = greater(abs(y), h - 0.01) * less(abs(y), h + f_cb + 0.01) * greater(bl_U, -0.01) * less(bl_U, f_cb + 0.01) * (1 - cl_zone)
+bl_dx  = sign(x) * (bl_dU + (bl_rho - 1) * (bl_afb * (abs(x) - h) + bl_alr * bl_U))
+bl_dy  = sign(y) * (bl_dV + (bl_rho - 1) * (bl_afb * bl_V + bl_alr * (abs(y) - h)))
+f_layers = seam(foot_loop, foot_seam) |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb) + f_ring_x + bl_dx, y: sign(y) * f_open * (arm_lr * closing + face_lr) + f_ring_y + bl_dy, z: f_t * f_height)
+bl_fit = require(1, 1 - cl_on * less(bl_L + bl_a - h - open_max * pick(tube, 1, 0), sqrt(bl_RA)), "The corner bulbs don't fit between the arms and the leg's corners: make them smaller, or the tube", warn: true)
 
 # ---- Screw holes through the walls into the leg: on the faces with four, the corners of the
 # face set in by `screw_in`; on the others two, half way up, as far in from the sides.
