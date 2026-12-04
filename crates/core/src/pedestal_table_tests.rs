@@ -643,3 +643,56 @@ fn layers_climb_only_at_the_seam() {
             .any(|z| (z / 3.0 - (z / 3.0).round()).abs() > 0.05)
     );
 }
+
+#[test]
+fn the_leg_corners_can_be_looped() {
+    // An 8 mm loop at each of the leg's corners (flat arms): the line runs straight through the
+    // corner (58.5, −51), round a three-quarter circle outside it (its middle 8 mm out along
+    // both sides, (66.5, −59)), and straight back through the corner along the next side. Where
+    // it crosses itself (half a line either side of the corner, both passes) it lays half.
+    let e = table(&[("corner_loop", n(8.0)), ("tube", Literal::Bool(false))]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let foot = print(&e, "foot");
+    let c = [58.5, -51.0];
+    let mid = [66.5, -59.0];
+    let layer: Vec<usize> = (1..foot.points.len())
+        .filter(|&i| {
+            let q = foot.points[i];
+            (q[2] - 75.0).abs() < 1e-9 && q[0] > 50.0 && q[1] < -40.0 && q[0] < 80.0 && q[1] > -80.0
+        })
+        .collect();
+    // The loop's points: 8 mm from its middle, all of the three quarters outside the corner.
+    let on_loop: Vec<usize> = layer
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let q = foot.points[i];
+            ((q[0] - mid[0]).hypot(q[1] - mid[1]) - 8.0).abs() < 1e-6
+        })
+        .collect();
+    assert!(on_loop.len() >= 15, "{}", on_loop.len());
+    assert!(on_loop.iter().all(|&i| {
+        let q = foot.points[i];
+        q[0] >= c[0] - 1e-6 && q[1] <= c[1] + 1e-6
+    }));
+    // Through the corner twice, both times straight on.
+    let through = layer
+        .iter()
+        .filter(|&&i| {
+            let q = foot.points[i];
+            (q[0] - c[0]).abs() < 1e-9 && (q[1] - c[1]).abs() < 1e-9
+        })
+        .count();
+    assert_eq!(through, 2);
+    // Half the plastic within half a line of the corner, the full bead on the loop.
+    let per_mm = |i: usize| foot.flow[i];
+    for &i in &layer {
+        let (a, b) = (foot.points[i - 1], foot.points[i]);
+        let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let near = (m[0] - c[0]).hypot(m[1] - c[1]) < 3.0;
+        if near {
+            assert!((per_mm(i) - 0.5).abs() < 1e-9, "{m:?}: {}", per_mm(i));
+        }
+    }
+    assert!(on_loop.iter().all(|&i| (per_mm(i) - 1.0).abs() < 1e-9));
+}

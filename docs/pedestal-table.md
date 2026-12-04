@@ -48,6 +48,18 @@ out over the ramp as the climb under it faded in (not a whole extra turn). The s
 seam`, `Top mount's seam`, a share of the loop from its start, the front arm's root). 0 mm: the
 old spiral, a layer a whole turn.
 
+## The leg's corners
+
+The leg is square-cornered wood, so the foot's line can't round its corners; a sharp 90° turn
+drags the bead in across the corner. `Loop round each corner` (radius, 0 as it ships: a sharp
+turn) runs the line straight on through each corner, round a three-quarter circle outside it
+(tangent to both sides), and straight back through the corner along the next side: the bead's
+inside traces the leg's corner exactly, and the turning happens out in the loop, at that radius.
+Where the line crosses itself (half a line either side of the corner, on both passes) it lays
+`Extrusion where the loop crosses itself` (50 %), so the two beads there make one. The loops stay
+at the leg's height (not an arm's), and the tube leaves them alone. The top mount has no such
+corners: its line leaves the sides before the leg's corners, onto the arms.
+
 ## Tip holes
 
 Each tip's hole (`Tip hole`, for a heat-set insert or a screw) is drilled from the flat side:
