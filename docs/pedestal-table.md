@@ -57,6 +57,11 @@ this far before the corner` (0: twice the radius) before it, swings out on an S-
 a quarter circle of that radius about the corner, and swings back onto the next side as far
 after it. No sharp turn, and the line never crosses itself. The corner itself is left rounded
 (the bead doesn't fill it), but both faces still lie flat on the wood, and the screws hold it.
+On each side the bulb never leaves the face nearer the arm than a line from where the arm's
+corner (chamfer or fillet) leaves it with the tube at its widest: on a short side, or with a
+wide tube, it leaves later than set (the front and back and the sides each their own), so the
+bulb and the arm's corner never cross. When that's shorter than the radius (a tight swing) a
+warning says so.
 The bulbs stay at the leg's height (not an arm's), and the tube leaves them alone. The top mount has no such
 corners: its line leaves the sides before the leg's corners, onto the arms.
 

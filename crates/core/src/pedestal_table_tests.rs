@@ -766,3 +766,66 @@ fn the_leg_corners_can_be_bulbed() {
             .all(|&i| (foot.points[i][2] - 75.0).abs() < 1e-9)
     );
 }
+
+#[test]
+fn the_bulbs_give_way_to_the_arms() {
+    // The owner's table with 15 mm bulbs: on the 100 mm sides the tube (49 mm) and the arms'
+    // fillets (15 mm) leave too little face for the bulb's 30 mm lead, so it leaves the side
+    // later there, and says so. No layer's line crosses itself round a corner.
+    let e = evaluate(
+        &set_values(
+            TEMPLATE,
+            &[
+                ("corner_loop".to_string(), n(15.0)),
+                ("screw_in".to_string(), n(29.0)),
+            ],
+        )
+        .unwrap(),
+        Quality::Final,
+    );
+    // (The screws 29 mm in also warn: the owner's file.)
+    assert!(
+        e.diagnostics
+            .iter()
+            .any(|d| d.message.contains("corner bulbs")),
+        "{:?}",
+        e.diagnostics
+    );
+    let foot = print(&e, "foot");
+    // The loop's corner (118 × 100 leg, 1 mm fit, half a 6 mm line).
+    let c = [63.0, -54.0];
+    let last = foot.turn.iter().fold(0.0f64, |a, &t| a.max(t)) as usize;
+    let cross = |a: [f64; 3], b: [f64; 3], p: [f64; 3], q: [f64; 3]| {
+        let o = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| {
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        };
+        o(a, b, p) * o(a, b, q) < -1e-9 && o(p, q, a) * o(p, q, b) < -1e-9
+    };
+    let mut checked = 0;
+    for k in (1..last).step_by(3) {
+        let segs: Vec<usize> = (1..foot.points.len())
+            .filter(|&i| {
+                let q = foot.points[i];
+                foot.turn[i].floor() as usize == k
+                    && foot.turn[i - 1].floor() as usize == k
+                    && (q[0] - c[0]).hypot(q[1] - c[1]) < 70.0
+            })
+            .collect();
+        for (n1, &i) in segs.iter().enumerate() {
+            for &j in &segs[n1 + 1..] {
+                if j <= i + 1 {
+                    continue;
+                }
+                let (a, b, p, q) = (
+                    foot.points[i - 1],
+                    foot.points[i],
+                    foot.points[j - 1],
+                    foot.points[j],
+                );
+                assert!(!cross(a, b, p, q), "turn {k}: {b:?} {q:?}");
+            }
+        }
+        checked += segs.len();
+    }
+    assert!(checked > 500, "{checked}");
+}

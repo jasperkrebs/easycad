@@ -160,6 +160,16 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-12-05: pedestal table: the corner bulbs give way to the arms (recipe-developer)
+
+The owner's pd3 (15 mm bulbs) crossed the arms' fillets: on the 100 mm sides the 49 mm tube and
+the 15 mm fillets left 17.5 mm of face, less than the bulb's 30 mm lead. The lead is now capped
+on each side (front/back and sides separately) to a line short of the arm's corner with the tube
+at its widest, the bulb's own region (for the arms' masks) is the stretch past where it leaves
+each side (not a circle, which had caught the fillets), and a warning says when the lead had to
+be shorter than the radius. Test: `the_bulbs_give_way_to_the_arms` (no layer crosses itself
+round a corner; it failed before).
+
 ## 2026-12-05: pedestal table ships the owner's table (recipe-developer)
 
 The template's defaults are now the owner's project file pd2 (118 × 100 leg, 1 mm fit, lower
