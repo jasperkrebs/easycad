@@ -1082,11 +1082,20 @@ pub fn spiralize(
     }
     // Closing turn: flat on the top layer while extrusion ramps back to zero, ending on the seam
     // (or, for an open top, just the move up onto the top layer's seam).
-    for j in 0..=(if flat_top { m } else { 0 }) {
+    // With a seam ramp the last turn already runs level on the top layer after its climb, so
+    // the closing stretch only covers the climb: level over the ramp, its plastic fading out as
+    // the climb under it faded in (the wedge filled), and no further.
+    let closing = match &climb {
+        Some(up) if flat_top => up.iter().take_while(|c| **c < 1.0 - 1e-12).count(),
+        _ if flat_top => m,
+        _ => 0,
+    };
+    for j in 0..=closing.min(m) {
         let u = j as f64 / steps;
         let flow = match j {
-            0 if ramp && n == 1 => ramp_up(m, steps),
+            0 if ramp && n == 1 && climb.is_none() => ramp_up(m, steps),
             0 => 1.0,
+            _ if climb.is_some() => 1.0 - (rise(j - 1) + rise(j)) / 2.0,
             _ => ramp_down(j, steps),
         };
         moves.push((ring(n, j % m), flow, n as f64 + u, height(n, j % m)));

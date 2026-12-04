@@ -42,7 +42,9 @@ the set flow, a faster move. The part rises flat from the bed and leans more the
 Each part is one continuous line, but not a spiral climbing all the way round: every layer runs
 level, and the line climbs to the next only over `Climb to the next layer over` (60 mm as it
 ships) after the seam, along an S-curve (it leaves and arrives level), its moves cut finely
-there (`spiralize(seam_ramp: …)`). The seam can sit anywhere round each part's loop (`Foot's
+there (`spiralize(seam_ramp: …)`). The top closes the same way: after the last climb the line
+runs level on the top layer, and the closing stretch only covers the climb, its plastic fading
+out over the ramp as the climb under it faded in (not a whole extra turn). The seam can sit anywhere round each part's loop (`Foot's
 seam`, `Top mount's seam`, a share of the loop from its start, the front arm's root). 0 mm: the
 old spiral, a layer a whole turn.
 
