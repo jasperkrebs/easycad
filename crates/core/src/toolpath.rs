@@ -899,6 +899,7 @@ pub struct SpiralInfo {
 /// point (curves made from one another by tweens and moves are). Without `ramp`, the spiral
 /// carries on from something printed before (EasyGCode's flat bottom rounding into a wall): the
 /// opening turn blends the bottom layer into the next like every other turn, at full extrusion.
+#[allow(clippy::too_many_arguments)]
 pub fn spiralize(
     layers: &[&Curve],
     width: f64,
@@ -906,10 +907,16 @@ pub fn spiralize(
     flow: f64,
     flat_top: bool,
     ramp: bool,
+    seam_ramp: f64,
     max_points: usize,
 ) -> Result<(Toolpath, SpiralInfo), String> {
     if layers.len() < 2 {
         return Err("needs at least 2 layer curves: the bottom one and one above it".into());
+    }
+    if !(seam_ramp.is_finite() && seam_ramp >= 0.0) {
+        return Err(format!(
+            "`seam_ramp` must be 0 (the whole turn) or more mm, got {seam_ramp}"
+        ));
     }
     if let Some(i) = layers.iter().position(|c| !c.closed) {
         return Err(format!(
@@ -920,21 +927,79 @@ pub fn spiralize(
     if let Some(i) = layers.iter().position(|c| c.points.len() < 3) {
         return Err(format!("layer {} has fewer than 3 points", i + 1));
     }
-    let m = layers.iter().map(|c| c.points.len()).max().unwrap_or(0);
+    let m0 = layers.iter().map(|c| c.points.len()).max().unwrap_or(0);
     let n = layers.len() - 1;
-    let needed = (n + 1).saturating_mul(m).saturating_add(1);
-    too_many(needed, max_points, "use fewer layers or simpler curves")?;
-    let resampled = layers.iter().any(|c| c.points.len() != m);
-    let rings: Vec<Vec<P3>> = layers
+    too_many(
+        (n + 1).saturating_mul(m0).saturating_add(1),
+        max_points,
+        "use fewer layers or simpler curves",
+    )?;
+    let resampled = layers.iter().any(|c| c.points.len() != m0);
+    let mut rings: Vec<Vec<P3>> = layers
         .iter()
         .map(|c| {
-            if c.points.len() == m {
+            if c.points.len() == m0 {
                 c.points.clone()
             } else {
-                c.resample(m).points
+                c.resample(m0).points
             }
         })
         .collect();
+    // With a seam ramp, each turn climbs only over its first `seam_ramp` mm (along layer 1, from
+    // the seam), along an S-curve, and runs level the rest of the way; the moves there are cut
+    // into pieces of at most a sixteenth of it (the same cuts in every layer, so points still
+    // match), so the climb is smooth.
+    let mut climb: Option<Vec<f64>> = None;
+    if seam_ramp > 0.0 {
+        let base = rings.get(1).cloned().unwrap_or_default();
+        let mut cuts: Vec<(usize, f64)> = Vec::new();
+        let mut along = 0.0;
+        for j in 0..m0 {
+            let (a, b) = (base[j], base[(j + 1) % m0]);
+            let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+            cuts.push((j, 0.0));
+            if along < seam_ramp && len > 0.0 {
+                let inside = (seam_ramp - along).min(len);
+                let pieces = (inside / (seam_ramp / 16.0)).ceil() as usize;
+                for k in 1..pieces {
+                    cuts.push((j, inside * k as f64 / pieces as f64 / len));
+                }
+                if inside < len - 1e-9 {
+                    cuts.push((j, inside / len));
+                }
+            }
+            along += len;
+        }
+        rings = rings
+            .iter()
+            .map(|r| {
+                cuts.iter()
+                    .map(|&(j, f)| lerp3(r[j], r[(j + 1) % m0], f))
+                    .collect()
+            })
+            .collect();
+        // How far up each point is, from the seam: an S-curve over the ramp, then level.
+        let base = rings.get(1).cloned().unwrap_or_default();
+        let mut s = 0.0;
+        let mut up = Vec::with_capacity(base.len());
+        for (j, p) in base.iter().enumerate() {
+            if j > 0 {
+                let q = base[j - 1];
+                s += ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt();
+            }
+            let t = (s / seam_ramp).clamp(0.0, 1.0);
+            up.push(t * t * (3.0 - 2.0 * t));
+        }
+        climb = Some(up);
+    }
+    let m = rings.first().map_or(0, Vec::len);
+    let needed = (n + 1).saturating_mul(m).saturating_add(1);
+    too_many(needed, max_points, "use fewer layers or simpler curves")?;
+    // How far a turn has climbed at its point j: its share of the turn, or the ramp's S-curve.
+    let rise = |j: usize| match &climb {
+        Some(up) => up.get(j).copied().unwrap_or(1.0),
+        None => j as f64 / m as f64,
+    };
 
     // Local layer heights: how far layer k sits above layer k − 1 at each point.
     let mut h = vec![vec![0.0; m]; n + 1];
@@ -981,25 +1046,37 @@ pub fn spiralize(
     for j in 0..m {
         let u = j as f64 / steps;
         let (a, b) = (ring(0, j), ring(1, j));
+        let c = rise(j);
         if ramp {
-            let p = [b[0], b[1], a[2] + (b[2] - a[2]) * u];
-            moves.push((p, ramp_up(j, steps), u, height(1, j)));
+            let p = [b[0], b[1], a[2] + (b[2] - a[2]) * c];
+            // With a seam ramp the bead grows as the nozzle climbs (full once it's up).
+            let flow = if climb.is_some() {
+                (rise(j.saturating_sub(1)) + c) / 2.0
+            } else {
+                ramp_up(j, steps)
+            };
+            moves.push((p, flow, u, height(1, j)));
         } else {
-            moves.push((lerp3(a, b, u), 1.0, u, height(1, j)));
+            moves.push((lerp3(a, b, c), 1.0, u, height(1, j)));
         }
     }
     // The spiral: each turn blends one layer into the next.
     for k in 1..n {
         for j in 0..m {
             let u = j as f64 / steps;
-            let p = lerp3(ring(k, j), ring(k + 1, j), u);
+            let c = rise(j);
+            let p = lerp3(ring(k, j), ring(k + 1, j), c);
             // The move into the first point of turn 1 still finishes the ramp.
             let flow = if ramp && k == 1 && j == 0 {
-                ramp_up(m, steps)
+                if climb.is_some() {
+                    1.0
+                } else {
+                    ramp_up(m, steps)
+                }
             } else {
                 1.0
             };
-            let local = height(k, j) + (height(k + 1, j) - height(k, j)) * u;
+            let local = height(k, j) + (height(k + 1, j) - height(k, j)) * c;
             moves.push((p, flow, k as f64 + u, local));
         }
     }

@@ -528,6 +528,7 @@ pub(super) fn spiralize(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
         super::flow(a, 3)?,
         a.flag(4)?,
         a.flag(5)?,
+        a.num(7)?,
         ctx.remaining().min(MAX_PATH_POINTS),
     )?;
     if a.flag(6)? {

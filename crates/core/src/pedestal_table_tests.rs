@@ -398,7 +398,7 @@ fn the_layers_run_smoothly_along_the_arms() {
     // height curve) each layer climbs evenly, never stepping between neighbouring moves, also
     // where the tube closes.
     for end in [52.0, 75.0, 90.0] {
-        let e = table(&[("tube_end", n(end))]);
+        let e = table(&[("tube_end", n(end)), ("seam_ramp", n(0.0))]);
         let p = print(&e, "foot");
         let q = &p.points;
         let mut worst: f64 = 0.0;
@@ -609,4 +609,37 @@ fn the_lines_can_meet_the_tip_ring_with_a_fillet() {
         .fold(f64::MIN, f64::max);
     // (Within the ring's chord tolerance, 0.05 mm: its points needn't land on the far tip.)
     assert!((far - 8.0).abs() < 0.06, "{far}");
+}
+
+#[test]
+fn layers_climb_only_at_the_seam() {
+    // As it ships: each layer runs level (flat arms: every point on the leg's back face, far
+    // from the seam, at a whole number of 3 mm layers) and climbs to the next over 60 mm after
+    // the seam; with a ramp of 0 it spirals the whole way round (the back face's points in
+    // between).
+    let on_back = |p: &Toolpath| -> Vec<f64> {
+        printed(p)
+            .iter()
+            .map(|m| p.points[m.0])
+            .filter(|q| {
+                (q[1] - 51.0).abs() < 0.01 && q[0].abs() < 30.0 && q[2] > 5.0 && q[2] < 140.0
+            })
+            .map(|q| q[2])
+            .collect()
+    };
+    let level = table(&[("tube", Literal::Bool(false))]);
+    assert!(level.diagnostics.is_empty(), "{:?}", level.diagnostics);
+    let zs = on_back(print(&level, "foot"));
+    assert!(!zs.is_empty());
+    assert!(
+        zs.iter()
+            .all(|z| (z / 3.0 - (z / 3.0).round()).abs() < 1e-6),
+        "{zs:?}"
+    );
+    let spiral = table(&[("tube", Literal::Bool(false)), ("seam_ramp", n(0.0))]);
+    let zs = on_back(print(&spiral, "foot"));
+    assert!(
+        zs.iter()
+            .any(|z| (z / 3.0 - (z / 3.0).round()).abs() > 0.05)
+    );
 }

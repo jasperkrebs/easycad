@@ -507,3 +507,58 @@ fn the_lampshade_explains_a_bell_or_dome_wider_than_it_is_tall() {
     let e = lampshade_with(&[]);
     assert!(e.errors().next().is_none() && e.print.is_some());
 }
+
+/// A seam ramp: each turn climbs to the next layer over the first 20 mm after the seam, along an
+/// S-curve (its moves cut finely there), and runs level the rest of the turn, every move
+/// extruded for a whole layer.
+#[test]
+fn spiralize_can_climb_at_the_seam_only() {
+    let v = run("base = rectangle(100, 60)
+layers = base |> move(z: [0, 1, 2, 3, 4])
+path = spiralize(layers, width: 2, flow: 6, seam_ramp: 20)");
+    let Some(Value::Toolpath(path)) = v.get("path") else {
+        panic!("not a toolpath")
+    };
+    // Turn 2 (from layer 2 to 3): from its seam point on.
+    let pts = &path.points;
+    let start = pts
+        .iter()
+        .position(|q| (q[2] - 2.0).abs() < 1e-9 && (q[0] - 50.0).abs() < 1e-9 && q[1].abs() < 1e-9)
+        .expect("turn 2's seam");
+    let mut along = 0.0;
+    let mut last_z = 2.0;
+    let mut ramp_points = 0;
+    for k in start + 1..pts.len() {
+        let (a, b) = (pts[k - 1], pts[k]);
+        along += (b[0] - a[0]).hypot(b[1] - a[1]);
+        if along > 319.0 {
+            break;
+        }
+        assert!(b[2] >= last_z - 1e-12, "never down");
+        if along < 20.0 - 1e-9 {
+            ramp_points += 1;
+            let t: f64 = along / 20.0;
+            let s = t * t * (3.0 - 2.0 * t);
+            assert!((b[2] - (2.0 + s)).abs() < 1e-9, "{along}: {}", b[2]);
+        } else {
+            assert!(
+                (b[2] - 3.0).abs() < 1e-9,
+                "level after the ramp: {along} {}",
+                b[2]
+            );
+        }
+        last_z = b[2];
+    }
+    assert!(ramp_points >= 15, "{ramp_points}");
+    // Every move a whole layer (1 mm) under it, but the first turn and the closing one.
+    let inner: Vec<f64> = path.height[path.layer_starts[0]..]
+        .iter()
+        .copied()
+        .filter(|h| *h > 0.0)
+        .collect();
+    assert!(inner.iter().all(|h| (h - 1.0).abs() < 1e-9));
+    assert!(
+        error("p = spiralize(rectangle(10, 10) |> move(z: [0, 1]), width: 1, seam_ramp: -1)")
+            .contains("seam_ramp")
+    );
+}

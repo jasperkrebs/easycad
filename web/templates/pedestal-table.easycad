@@ -61,6 +61,9 @@ group "Print"
 param layer = 3 mm   in 0.5..8          "Layer height at the leg (snaps to the height)"
 param line  = 6 mm   in 1..15           "Line width"
 param flow  = 150    in 1..400          "Flow (mm³/s)"
+param seam_ramp  = 60 mm in 0..1000 step 1 "Climb to the next layer over (mm after the seam; 0: a spiral the whole way round)"
+param foot_seam  = 0 %  in 0..100 step 0.5 "Foot's seam (along its loop)"  when seam_ramp
+param mount_seam = 0 %  in 0..100 step 0.5 "Top mount's seam (along its loop)"  when seam_ramp
 
 # ---- Round the leg: the line's middle one line width (half a line each side) out from it.
 h      = line / 2
@@ -362,7 +365,7 @@ fz_m     = greater(m_r, m_ring + 0.01) * less(m_r, m_rS0 + 0.01) * less(abs(m_v)
 s_m      = clamp(((m_u - m_uS0) * (m_uT0 - m_uS0) + (abs(m_v) - h) * (m_wT0 - h)) / max(m_chord, 0.000001), 0, 1)
 m_du     = ring_m * (m_R * cos(th_m * m_turn) - m_u) + fz_m * ((1 - s_m) ^ 2 * m_uS + 2 * s_m * (1 - s_m) * m_uK + s_m ^ 2 * m_uT - m_u)
 m_dv     = ring_m * (m_R * sin(th_m * m_turn) - m_v) + fz_m * sign(m_v) * ((1 - s_m ^ 2) * h + s_m ^ 2 * m_wT - abs(m_v))
-m_layers = mount_loop |> move(x: m_du * m_ux - m_dv * m_uy, y: m_du * m_uy + m_dv * m_ux, z: m_t * m_height)
+m_layers = seam(mount_loop, mount_seam) |> move(x: m_du * m_ux - m_dv * m_uy, y: m_du * m_uy + m_dv * m_ux, z: m_t * m_height)
 
 # The foot's arms open into a tube: the two lines of each arm move apart, each to its own side,
 # as far as the tube curve says at that height (touching on the bed and at the top), fully along
@@ -393,7 +396,7 @@ f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, s
 # the face to as far out along the tube.
 face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - 0.01)
 face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - 0.01)
-f_layers = foot_loop |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb) + f_ring_x, y: sign(y) * f_open * (arm_lr * closing + face_lr) + f_ring_y, z: f_t * f_height)
+f_layers = seam(foot_loop, foot_seam) |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb) + f_ring_x, y: sign(y) * f_open * (arm_lr * closing + face_lr) + f_ring_y, z: f_t * f_height)
 
 # ---- Screw holes through the walls into the leg: on the faces with four, the corners of the
 # face set in by `screw_in`; on the others two, half way up, as far in from the sides.
@@ -426,8 +429,8 @@ gap_lr   = line + pick(four_x, open_2, open_4) + foot_chamfer
 tube_ok  = require(1, pick(screws, less(gap_fb, fb_in - sr) * less(gap_lr, lr_in - sr), 1), "The foot's tube opens the leg's face over a screw hole: make the tube narrower, move the screws further out (less far in) or switch the faces with four", warn: true)
 
 # ---- The two prints, each on the bed's centre, flat on the bed.
-foot  = spiralize(f_layers, width: line, flow: flow) |> skip(foot_holes) |> place(z: 0)
-mount = spiralize(m_layers, width: line, flow: flow) |> skip(mount_holes) |> place(z: height - top_thick, flip: true)
+foot  = spiralize(f_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> skip(foot_holes) |> place(z: 0)
+mount = spiralize(m_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> skip(mount_holes) |> place(z: height - top_thick, flip: true)
 
 # ---- The wood, shown in place: the leg from the floor up to the tabletop, the tabletop with a
 # hole over each of the top mount's tips.
