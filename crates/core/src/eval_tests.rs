@@ -754,3 +754,60 @@ fn layer_counts_for_hand_built_spirals_and_brims() {
         bad.diagnostics
     );
 }
+
+/// A port outside any component (the project's own, as the lamp's socket could be): listed with
+/// no part, its value a step parts can be mounted on; `input` still only goes in a component.
+#[test]
+fn the_project_can_have_its_own_ports() {
+    let src = r#"easycad 0.1
+port socket = [20, 0, 1, 50, 1, 1] "Socket"
+
+component ring "Ring"
+  input mount = socket "Mounted on"
+  r = item(mount, 0)
+  port out = [r + 6, 0] "Outside"
+  print toolpath(circle(r) |> move(z: 0.6), width: 0.6, layer: 0.6)
+end
+
+part a = ring()
+"#;
+    let e = evaluate(src, Quality::Final);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let socket = e.ports.iter().find(|p| p.name == "socket").unwrap();
+    assert_eq!(socket.part, "");
+    assert_eq!(socket.label, "Socket");
+    assert_eq!(socket.value, [20.0, 0.0, 1.0, 50.0, 1.0, 1.0]);
+    let out = e.ports.iter().find(|p| p.name == "a.out").unwrap();
+    assert_eq!(out.value, [26.0, 0.0]);
+    let bad = evaluate("easycad 0.1\ninput x = 1 \"X\"\n", Quality::Final);
+    assert!(bad.errors().next().is_some());
+}
+
+/// Two parts that only touch, one shown turned over onto the other: the beads' middles (half a
+/// layer under the nozzle as each prints) are a layer apart, so they pass; pushed half a layer
+/// into each other, they're reported.
+#[test]
+fn turned_over_parts_that_only_touch_pass() {
+    let placed = |lift: f64| {
+        let src = format!(
+            r#"easycad 0.1
+a = toolpath(circle(20), width: 4, layer: 2)
+b = toolpath(circle(20), width: 4, layer: 2)
+print place(a, z: 0)
+print place(b, z: {lift}, flip: true)
+"#
+        );
+        let e = evaluate(&src, Quality::Final);
+        assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+        let parts: Vec<(String, std::rc::Rc<crate::toolpath::Toolpath>)> = e
+            .prints
+            .iter()
+            .map(|p| (p.name.clone(), p.path.clone()))
+            .collect();
+        crate::assembly::collisions(&parts)
+    };
+    // a's bead fills 0..2; b turned over, its nozzle at 4 − 2 = 2 and its bead 2..4: touching.
+    assert!(placed(4.0).is_empty(), "{:?}", placed(4.0));
+    // Lowered by a layer: b's bead 1..3 runs into a's.
+    assert_eq!(placed(3.0).len(), 1);
+}

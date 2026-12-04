@@ -177,6 +177,20 @@ The lamp builder is a new template, **Lamp**.
   start's thread, a pitch a turn on the thread; the step from the disc onto the wall is
   printed (`join(link: true)`), no hop. Shown where it threads; its closed end has no ports;
   the disc and its fillet are marks in the Plan.
+- **Closed start** (4 Dec 2026, the owner's standing lamp: a tube bulb in the straight section,
+  the cable out of the top): `start_closed`, the start's end shut by a flat disc with a hole
+  for the cable (`cable_hole`, 0: none). Printed first, on the bed: a spiral from the hole out
+  to where the shade's first turn starts (at the seam), a pitch high and a line wide; then the
+  shade as it always prints, a pitch up, the step from the disc into the wall printed
+  (`join(link: true)`). In the lamp the disc lies past the start's end, over the end of the
+  shade it's screwed onto (they touch; the collision check compares beads' middles, half their
+  height under the nozzle as printed, so a part shown turned over passes when it only touches).
+  Not with a closed end, wide edge down or wings. Ports unchanged.
+- **The socket as a port** (open, 4 Dec): a project's own `port` (outside any component) is
+  listed with no part, and the Plan offers add buttons on its free stretch, so a shade could
+  slide along the socket and another screw onto the rest of it. The template doesn't make the
+  socket a port yet: the view fits the lampholder to the first shade's throat, so the socket's
+  position (which end is its face, how far its thread runs) has to be pinned down first.
 - **Prints** (next to Plan, for a project of several parts): every part laid as it prints, each
   on its own bed outline (the printer's bed, its origin where the printer puts it), side by
   side, like a slicer's plates; a card per part: which way up (Flip: its wide edge down, or

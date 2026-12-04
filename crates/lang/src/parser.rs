@@ -171,7 +171,7 @@ impl Parser<'_> {
                             ),
                         ));
                     }
-                    "input" | "port" if top => {
+                    "input" if top => {
                         return Err(ParseError::at(
                             span,
                             format!(
