@@ -8,12 +8,69 @@ use easycad_lang::{Literal, set_values};
 
 const TEMPLATE: &str = include_str!("../../../web/templates/pedestal-table.easycad");
 
+/// The table these tests measure: the template's settings before it shipped the owner's own
+/// (a 110 × 95 leg, plain arms), so their numbers stay put when the defaults change.
+fn base() -> Vec<(String, Literal)> {
+    let t = |s: &str| Literal::Text(s.into());
+    let curve = |pts: &[[f64; 2]]| {
+        Literal::List(
+            pts.iter()
+                .map(|p| Literal::List(vec![n(p[0]), n(p[1])]))
+                .collect(),
+        )
+    };
+    [
+        ("leg_width", n(110.0)),
+        ("leg_depth", n(95.0)),
+        ("fit", n(0.5)),
+        ("foot_h", n(150.0)),
+        ("foot_tip_h", n(112.0)),
+        ("foot_arm", n(280.0)),
+        ("foot_insert", n(10.0)),
+        ("foot_hole_depth", n(30.0)),
+        ("foot_tip_fillet", n(0.0)),
+        ("foot_chamfer", n(0.0)),
+        ("foot_corner", t("chamfer")),
+        ("foot_curve", curve(&[[0.0, 0.0], [1.0, 1.0]])),
+        ("corner_loop", n(0.0)),
+        ("tube_width", n(60.0)),
+        ("tube_curve", curve(&[[0.0, 0.0], [0.5, 1.0], [1.0, 0.0]])),
+        ("tube_end", n(50.0)),
+        ("mount_h", n(80.0)),
+        ("mount_tip_h", n(60.0)),
+        ("mount_arm", n(250.0)),
+        ("mount_insert", n(10.0)),
+        ("mount_hole_depth", n(30.0)),
+        ("mount_tip_fillet", n(0.0)),
+        ("mount_corner", t("chamfer")),
+        ("same_curve", Literal::Bool(true)),
+        ("mount_curve", curve(&[[0.0, 0.0], [1.0, 1.0]])),
+        ("screw_d", n(5.0)),
+        ("screw_in", n(20.0)),
+        ("flow", n(150.0)),
+        ("seam_ramp", n(60.0)),
+        ("foot_seam", n(0.0)),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect()
+}
+
 fn table(values: &[(&str, Literal)]) -> Evaluation {
-    let v: Vec<(String, Literal)> = values
-        .iter()
-        .map(|(k, x)| (k.to_string(), x.clone()))
-        .collect();
+    let mut v = base();
+    v.retain(|(k, _)| values.iter().all(|(o, _)| o != k));
+    v.extend(values.iter().map(|(k, x)| (k.to_string(), x.clone())));
     evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+}
+
+#[test]
+fn the_shipped_table_prints_clean() {
+    // As it ships: the owner's table (a 118 × 100 leg) with bulbs round the leg's corners.
+    let e = evaluate(TEMPLATE, Quality::Final);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let names: Vec<&str> = e.prints.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["foot", "mount"]);
+    assert!(e.prints.iter().all(|p| p.path.points.len() > 1000));
 }
 
 fn n(x: f64) -> Literal {
@@ -641,5 +698,71 @@ fn layers_climb_only_at_the_seam() {
     assert!(
         zs.iter()
             .any(|z| (z / 3.0 - (z / 3.0).round()).abs() > 0.05)
+    );
+}
+
+#[test]
+fn the_leg_corners_can_be_bulbed() {
+    // An 8 mm bulb at each of the leg's corners (flat arms): the line leaves the side 16 mm
+    // before the corner (58.5, −51), swings out, rounds the corner on a quarter circle of 8 mm
+    // about it, and swings back onto the next side 16 mm after it: never through the corner,
+    // never crossing itself, no sharp turn.
+    let e = table(&[("corner_loop", n(8.0)), ("tube", Literal::Bool(false))]);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let foot = print(&e, "foot");
+    let c = [58.5, -51.0];
+    let layer: Vec<usize> = (1..foot.points.len())
+        .filter(|&i| {
+            let q = foot.points[i];
+            (q[2] - 75.0).abs() < 1e-9 && q[0] > 30.0 && q[1] < -20.0 && q[0] < 80.0 && q[1] > -80.0
+        })
+        .collect();
+    let d = |i: usize| (foot.points[i][0] - c[0]).hypot(foot.points[i][1] - c[1]);
+    // The quarter circle: 8 mm from the corner, outside both faces.
+    let on_arc: Vec<usize> = layer
+        .iter()
+        .copied()
+        .filter(|&i| (d(i) - 8.0).abs() < 1e-6)
+        .collect();
+    assert!(on_arc.len() >= 7, "{}", on_arc.len());
+    assert!(on_arc.iter().all(|&i| {
+        let q = foot.points[i];
+        q[0] >= c[0] - 1e-6 && q[1] <= c[1] + 1e-6
+    }));
+    // It leaves the face 16 mm before the corner and comes back 16 mm after it.
+    let on = |x: f64, y: f64| {
+        layer
+            .iter()
+            .any(|&i| (foot.points[i][0] - x).abs() < 1e-6 && (foot.points[i][1] - y).abs() < 1e-6)
+    };
+    assert!(on(c[0] - 16.0, c[1]) && on(c[0], c[1] + 16.0));
+    // Nowhere nearer the corner than the bulb, except on the faces themselves.
+    assert!(layer.iter().all(|&i| d(i) > 7.0 || {
+        let q = foot.points[i];
+        q[0] <= c[0] + 1e-6
+            && q[1] >= c[1] - 1e-6
+            && (q[0] - c[0]).abs().min((q[1] - c[1]).abs()) < 1e-6
+    }));
+    // A smooth line round it: no turn sharper than 20° between moves, and full flow throughout.
+    let near: Vec<usize> = layer
+        .iter()
+        .copied()
+        .filter(|&i| d(i) < 25.0 && d(i - 1) < 25.0)
+        .collect();
+    assert!(near.len() > 25, "{}", near.len());
+    for w in near.windows(2) {
+        if w[1] != w[0] + 1 {
+            continue;
+        }
+        let (a, b, q) = (foot.points[w[0] - 1], foot.points[w[0]], foot.points[w[1]]);
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [q[0] - b[0], q[1] - b[1]]);
+        let cos = (u[0] * v[0] + u[1] * v[1]) / (u[0].hypot(u[1]) * v[0].hypot(v[1]));
+        assert!(cos > 20f64.to_radians().cos(), "{b:?}: {cos}");
+        assert!((foot.flow[w[1]] - 1.0).abs() < 1e-9);
+    }
+    // At the leg's height all the way round.
+    assert!(
+        near.iter()
+            .all(|&i| (foot.points[i][2] - 75.0).abs() < 1e-9)
     );
 }

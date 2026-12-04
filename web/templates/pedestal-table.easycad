@@ -12,57 +12,61 @@ param top_width  = 800 mm in 200..2000  "Tabletop width (X)"
 param top_length = 800 mm in 200..2000  "Tabletop length (Y)"
 param top_thick  = 15 mm  in 5..80      "Tabletop thickness"
 param height     = 750 mm in 200..1200  "Table height"
-param leg_width  = 110 mm in 20..400    "Leg width (X)"
-param leg_depth  = 95 mm  in 20..400    "Leg depth (Y)"
-param fit        = 0.5 mm in -2..5 step 0.05 "Fit round the leg, each side (+ looser, − tighter)"
+param leg_width  = 118 mm in 20..400    "Leg width (X)"
+param leg_depth  = 100 mm  in 20..400    "Leg depth (Y)"
+param fit        = 1 mm in -2..5 step 0.05 "Fit round the leg, each side (+ looser, − tighter)"
 param table_hole = 9 mm   in 1..30      "Tabletop holes"
 
 group "Foot"
-param foot_h      = 150 mm in 10..600   "Height at the leg"
-param foot_tip_h  = 112 mm in 5..600    "Height at the arms' tips"
-param foot_arm    = 280 mm in 20..800   "Arm length (leg's side to the tip's middle)"
-param foot_insert = 10 mm  in 1..60     "Tip hole (heat-set insert)"
-param foot_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
+param foot_h      = 100 mm in 10..600   "Height at the leg"
+param foot_tip_h  = 85 mm in 5..600    "Height at the arms' tips"
+param foot_arm    = 275 mm in 20..800   "Arm length (leg's side to the tip's middle)"
+param foot_insert = 8 mm  in 1..60     "Tip hole (heat-set insert)"
+param foot_hole_depth = 20 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
 param foot_hole_through = false         "Tip hole all the way through"
-param foot_tip_fillet = 0 mm in 0..30   "Fillet where the lines meet the tip ring (0: sharp)"
-param foot_chamfer = 0 mm in 0..100     "Corner where the arms leave the leg, size (0: square)"
-param foot_corner  = "chamfer" of ["chamfer", "fillet"] "Corner shape"  when foot_chamfer
-param foot_curve  = [[0, 0], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
+param foot_tip_fillet = 8 mm in 0..30   "Fillet where the lines meet the tip ring (0: sharp)"
+param foot_chamfer = 15 mm in 0..100     "Corner where the arms leave the leg, size (0: square)"
+param foot_corner  = "fillet" of ["chamfer", "fillet"] "Corner shape"  when foot_chamfer
+param foot_curve  = [[0, 0], [0.044, 0], [0.873, 1], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
+
+group "Foot: the leg's corners"
+param corner_loop  = 8 mm  in 0..30 step 0.5  "Bulb round each corner (radius; 0: a sharp turn)"
+param corner_lead  = 0 mm  in 0..40 step 0.5  "Leaves the side this far before the corner (0: twice the radius)"  when corner_loop
 
 group "Foot: hollow arms"
 param tube        = true                "Arms open into a tube"
-param tube_width  = 60 mm in 15..300    "Widest across an arm (outside)"  when tube
-param tube_curve  = [[0, 0], [0.5, 1], [1, 0]] "How far open (0 to 1) at heights from the bed (0) to the top (1)"  when tube
-param tube_end    = 50 % in 0..100      "Full tube along the arm until (then closing into the tip)"  when tube
+param tube_width  = 49 mm in 15..300    "Widest across an arm (outside)"  when tube
+param tube_curve  = [[0, 0], [0.106, 0], [0.5, 1], [0.919, 0], [1, 0]] "How far open (0 to 1) at heights from the bed (0) to the top (1)"  when tube
+param tube_end    = 25 % in 0..100      "Full tube along the arm until (then closing into the tip)"  when tube
 param pace        = 86 % in 0..100      "Closer layers on overhangs"  when tube
 param steep       = 0.85 in 0..4 step 0.1 "Steep curve (0: even; more: less when shallow, more when steep)"  when tube
 param pivot       = 73 deg in 5..85 step 1 "Steep curve pivot (as set at this lean)"  when tube
 
 group "Top mount"
-param mount_h      = 80 mm  in 10..600  "Height at the leg"
-param mount_tip_h  = 60 mm  in 5..600   "Height at the arms' tips"
-param mount_arm    = 250 mm in 20..800  "Arm length (leg's corner to the tip's middle)"
-param mount_insert = 10 mm  in 1..60    "Tip hole (heat-set insert)"
-param mount_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
+param mount_h      = 65 mm  in 10..600  "Height at the leg"
+param mount_tip_h  = 50 mm  in 5..600   "Height at the arms' tips"
+param mount_arm    = 200 mm in 20..800  "Arm length (leg's corner to the tip's middle)"
+param mount_insert = 8 mm  in 1..60    "Tip hole (heat-set insert)"
+param mount_hole_depth = 15 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
 param mount_hole_through = false        "Tip hole all the way through"
-param mount_tip_fillet = 0 mm in 0..30  "Fillet where the lines meet the tip ring (0: sharp)"
+param mount_tip_fillet = 8 mm in 0..30  "Fillet where the lines meet the tip ring (0: sharp)"
 param mount_chamfer = 15 mm in 0..100   "Corner where the arms leave the leg, size (0: square)"
-param mount_corner  = "chamfer" of ["chamfer", "fillet"] "Corner shape"  when mount_chamfer
-param same_curve    = true              "Height along the arm as the foot's"
-param mount_curve   = [[0, 0], [1, 1]]  "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"  when not same_curve
+param mount_corner  = "fillet" of ["chamfer", "fillet"] "Corner shape"  when mount_chamfer
+param same_curve    = false              "Height along the arm as the foot's"
+param mount_curve   = [[0, 0], [0.407, 0.743], [1, 1]]  "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"  when not same_curve
 
 group "Screws into the leg"
 param screws    = true                  "Screw holes"
-param screw_d   = 5 mm  in 1..20        "Hole diameter"  when screws
-param screw_in  = 20 mm in 3..200       "In from the face's edges"  when screws
+param screw_d   = 10 mm  in 1..20        "Hole diameter"  when screws
+param screw_in  = 18 mm in 3..200       "In from the face's edges"  when screws
 param four_on   = "left and right" of ["front and back", "left and right"] "Four holes on"  when screws
 
 group "Print"
 param layer = 3 mm   in 0.5..8          "Layer height at the leg (snaps to the height)"
 param line  = 6 mm   in 1..15           "Line width"
-param flow  = 150    in 1..400          "Flow (mm³/s)"
-param seam_ramp  = 60 mm in 0..1000 step 1 "Climb to the next layer over (mm after the seam; 0: a spiral the whole way round)"
-param foot_seam  = 0 %  in 0..100 step 0.5 "Foot's seam (along its loop)"  when seam_ramp
+param flow  = 250    in 1..400          "Flow (mm³/s)"
+param seam_ramp  = 90 mm in 0..1000 step 1 "Climb to the next layer over (mm after the seam; 0: a spiral the whole way round)"
+param foot_seam  = 2 %  in 0..100 step 0.5 "Foot's seam (along its loop)"  when seam_ramp
 param mount_seam = 0 %  in 0..100 step 0.5 "Top mount's seam (along its loop)"  when seam_ramp
 
 # ---- Round the leg: the line's middle one line width (half a line each side) out from it.
@@ -190,7 +194,27 @@ f_fo3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_A, 3)) + 2 * fil * (1 - fil) *
 f_fi3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(x, item(f_J2, 3)) + fil ^ 2 * sample(x, item(f_D, 3)), y: (1 - fil) ^ 2 * sample(y, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(y, item(f_J2, 3)) + fil ^ 2 * sample(y, item(f_D, 3)))
 f_mid3 = flatten([f_out3, pick(f_tfon, flatten([[f_So3], f_to3]), []), vertices(item(f_tips, 3)), pick(f_tfon, flatten([f_ti3, [f_Si3]]), []), f_in3])
 f_arm3 = pick(f_ch, pick(f_fil, flatten([[item(f_A, 3)], f_fo3, [item(f_B, 3)], f_mid3, [item(f_C, 3)], f_fi3, [item(f_D, 3)]]), flatten([[item(f_A, 3), item(f_B, 3)], f_mid3, [item(f_C, 3), item(f_D, 3)]])), flatten([[item(f_A, 3)], f_mid3, [item(f_D, 3)]]))
-foot_loop = polyline(flatten([f_arm0, [point(la, -lb)], f_arm1, [point(la, lb)], f_arm2, [point(-la, lb)], f_arm3, [point(-la, -lb)]]), closed: true)
+# The leg's corners: a sharp 90° turn pulls the bead in across the corner. With a bulb the line
+# leaves the side `cl_d` before the corner, swings out (an S-curve, a cubic Bézier) to `corner_loop`
+# outside the side, rounds the corner on a quarter circle of that radius about it, and swings back
+# onto the next side as far after it: no sharp turn and no crossing. The corner itself is left
+# rounded; both faces still lie flat on the wood.
+cl_r   = max(corner_loop, h + 0.5)
+cl_on  = greater(corner_loop, 0)
+cl_d   = pick(greater(corner_lead, 0), corner_lead, 2 * cl_r)
+cl_k   = cl_d / 2
+cl_u0  = series(0, 1, 12) / 12
+cl_u1  = series(1, 1, 12) / 12
+cl_psi = series(0, 15, 7)
+cl_0  = flatten([point(x: (1 - cl_u0) ^ 3 * (la + (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (la + (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (la + (-cl_k)) + cl_u0 ^ 3 * (la), y: (1 - cl_u0) ^ 3 * (-lb) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-lb) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-lb + (-cl_r)) + cl_u0 ^ 3 * (-lb + (-cl_r))), point(x: la + cl_r * sin(cl_psi), y: -lb + (-cl_r * cos(cl_psi))), point(x: (1 - cl_u1) ^ 3 * (la + cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (la + cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (la) + cl_u1 ^ 3 * (la), y: (1 - cl_u1) ^ 3 * (-lb) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-lb + cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-lb + (cl_d - cl_k)) + cl_u1 ^ 3 * (-lb + cl_d))])
+cc_0  = pick(cl_on, cl_0, [point(la, -lb)])
+cl_1  = flatten([point(x: (1 - cl_u0) ^ 3 * (la) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (la) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (la - (-cl_r)) + cl_u0 ^ 3 * (la - (-cl_r)), y: (1 - cl_u0) ^ 3 * (lb + (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (lb + (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (lb + (-cl_k)) + cl_u0 ^ 3 * (lb)), point(x: la - (-cl_r * cos(cl_psi)), y: lb + cl_r * sin(cl_psi)), point(x: (1 - cl_u1) ^ 3 * (la) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (la - cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (la - (cl_d - cl_k)) + cl_u1 ^ 3 * (la - cl_d), y: (1 - cl_u1) ^ 3 * (lb + cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (lb + cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (lb) + cl_u1 ^ 3 * (lb))])
+cc_1  = pick(cl_on, cl_1, [point(la, lb)])
+cl_2  = flatten([point(x: (1 - cl_u0) ^ 3 * (-la - (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-la - (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-la - (-cl_k)) + cl_u0 ^ 3 * (-la), y: (1 - cl_u0) ^ 3 * (lb) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (lb) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (lb - (-cl_r)) + cl_u0 ^ 3 * (lb - (-cl_r))), point(x: -la - cl_r * sin(cl_psi), y: lb - (-cl_r * cos(cl_psi))), point(x: (1 - cl_u1) ^ 3 * (-la - cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-la - cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-la) + cl_u1 ^ 3 * (-la), y: (1 - cl_u1) ^ 3 * (lb) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (lb - cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (lb - (cl_d - cl_k)) + cl_u1 ^ 3 * (lb - cl_d))])
+cc_2  = pick(cl_on, cl_2, [point(-la, lb)])
+cl_3  = flatten([point(x: (1 - cl_u0) ^ 3 * (-la) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-la) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-la + (-cl_r)) + cl_u0 ^ 3 * (-la + (-cl_r)), y: (1 - cl_u0) ^ 3 * (-lb - (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-lb - (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-lb - (-cl_k)) + cl_u0 ^ 3 * (-lb)), point(x: -la + (-cl_r * cos(cl_psi)), y: -lb - cl_r * sin(cl_psi)), point(x: (1 - cl_u1) ^ 3 * (-la) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-la + cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-la + (cl_d - cl_k)) + cl_u1 ^ 3 * (-la + cl_d), y: (1 - cl_u1) ^ 3 * (-lb - cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-lb - cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-lb) + cl_u1 ^ 3 * (-lb))])
+cc_3  = pick(cl_on, cl_3, [point(-la, -lb)])
+foot_loop = polyline(flatten([f_arm0, cc_0, f_arm1, cc_1, f_arm2, cc_2, f_arm3, cc_3]), closed: true)
 
 # Top mount arms: where each line meets its side (the side and the line solved together).
 m_qx   = -m_dy
@@ -287,7 +311,11 @@ mount_loop = polyline(flatten([m_arm0, m_arm1, m_arm2, m_arm3]), closed: true)
 # the curve drawn for it (read as the graph shows it), reached at the tip ring's near side; every
 # layer follows it, each move extruded for its own layer height.
 out_d    = max(0, distance(loop_r))
-f_slope  = clamp(out_d / max(1, foot_arm - f_ring), 0, 1)
+# (The foot's corner bulbs, round the leg's corners, stay at the leg's height and out of the
+# tube: they're no arm.)
+cl_zone  = less(sqrt((abs(x) - la) ^ 2 + (abs(y) - lb) ^ 2), cl_d + cl_r + 0.5) * cl_on
+f_out_d  = out_d * (1 - cl_zone)
+f_slope  = clamp(f_out_d / max(1, foot_arm - f_ring), 0, 1)
 f_map    = graph(sample(x, foot_curve), sample(y, foot_curve), f_slope, smooth: true, level: false)
 f_height = foot_h + (foot_tip_h - foot_h) * f_map
 m_pts    = pick(same_curve, foot_curve, mount_curve)
@@ -374,8 +402,8 @@ m_layers = seam(mount_loop, mount_seam) |> move(x: m_du * m_ux - m_dv * m_uy, y:
 open_max = max(0, tube_width / 2 - line)
 f_run    = max(1, foot_arm - f_ring)
 closing  = 1 - smoothstep(clamp((clamp((max(abs(x) - la, abs(y) - lb)) / f_run, 0, 1) - tube_end) / max(0.001, 1 - tube_end), 0, 1))
-arm_fb   = greater(abs(y), lb + 0.01) * less(abs(x), la - 0.01)
-arm_lr   = greater(abs(x), la + 0.01) * less(abs(y), lb - 0.01)
+arm_fb   = greater(abs(y), lb + 0.01) * less(abs(x), la - 0.01) * (1 - cl_zone)
+arm_lr   = greater(abs(x), la + 0.01) * less(abs(y), lb - 0.01) * (1 - cl_zone)
 # Where each layer sits: the same share of the way up on every line of the wall (so the layers
 # run smoothly along the arms, never stepping between neighbouring lines), closer where the tube
 # leans most at that height: its widest part, where it's fully open, on the lowest arm (the
@@ -394,8 +422,9 @@ f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, s
 # along it: the leg's face and the tube joined, their edge curving up the height with the tube.
 # A chamfer runs along that edge, the same size all the way up: from `foot_chamfer` before it on
 # the face to as far out along the tube.
-face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - 0.01)
-face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - 0.01)
+# (Only the arm's own points on the face: not where a corner bulb leaves it.)
+face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - cl_d * cl_on - line)
+face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - cl_d * cl_on - line)
 f_layers = seam(foot_loop, foot_seam) |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb) + f_ring_x, y: sign(y) * f_open * (arm_lr * closing + face_lr) + f_ring_y, z: f_t * f_height)
 
 # ---- Screw holes through the walls into the leg: on the faces with four, the corners of the

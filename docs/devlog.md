@@ -160,6 +160,25 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-12-05: pedestal table ships the owner's table (recipe-developer)
+
+The template's defaults are now the owner's project file pd2 (118 × 100 leg, 1 mm fit, lower
+foot and top mount, drawn height and tube curves, fillets, 10 mm screws, 250 mm³/s, a 90 mm
+seam climb) with 8 mm corner bulbs. One change from the file: screws 18 mm in, not 20, where the
+49 mm tube opened the faces over them (the template's warning). The tests keep measuring the
+earlier table, set in their `base()`; a new `the_shipped_table_prints_clean`. Open: a print.
+
+## 2026-12-05: pedestal table: bulbs round the leg's corners (recipe-developer)
+
+The owner's prints dragged the bead in at the leg's corners (a sharp 90° turn), and the wood
+can't take a fillet. "Bulb round each corner" (radius, 0: off): the line leaves the side before
+the corner ("Leaves the side this far before the corner", 0: twice the radius), swings out on
+an S-curve, rounds the corner on a quarter circle of that radius about it and swings back onto
+the next side: no sharp turn, no crossing (the owner's drawing; it replaces a crossing
+three-quarter loop that came first). The corner is left rounded; the faces still lie on the
+wood. The bulbs stay at the leg's height and out of the tube's way. Test:
+`the_leg_corners_can_be_bulbed`. Open: a print to set the radius and lead.
+
 ## 2026-12-04: pedestal table: layers that climb only at the seam (recipe-developer)
 
 `spiralize(seam_ramp: mm)`: each turn level, climbing to the next layer only over that stretch
