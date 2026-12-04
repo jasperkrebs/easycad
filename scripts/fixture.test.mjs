@@ -61,6 +61,30 @@ test('a shade that already goes down hangs as it is', () => {
   assert.equal(fx.face, -20);
 });
 
+test("on the socket, the first shade's `along` moves the holder back inside its start", () => {
+  // A standing lamp's stem: 150 mm of straight start going down from z 150 (the bell below).
+  const parts = shade(17, 150, -1, 150);
+  const at = (along) => fixtureOf(params({ socket: 'E14', 'main.mount': 'on_socket', 'main.along': along }), parts, 'down');
+  // Where the start opens out (z 0), the bulb below it, as before.
+  assert.equal(at(0).face, 0);
+  // 109 mm back: the 41 mm thread at the top of the stem, the bulb hanging down inside it.
+  assert.equal(at(109).face, 109);
+  assert.equal(at(109).up, 1);
+  // A shade on another shade is no holder: its `along` doesn't move the fittings.
+  const other = fixtureOf(params({ socket: 'E14', 'main.mount': 'cone.start_out', 'main.along': 50 }), parts, 'down');
+  assert.equal(other.face, 0);
+});
+
+test("the shade's own straight start (its port) places the holder, whatever else lies at its radius", () => {
+  // The stem as above, and a closed end's disc at the bottom passing the body's radius.
+  const parts = shade(17, 150, -1, 150);
+  parts.get('main').points.push([17, -90], [16, -90], [18, -90]);
+  const ports = [{ name: 'main.start_out', value: [23, 150, -1, 150, 0, 1] }];
+  const fx = (along) => fixtureOf(params({ socket: 'E14', 'main.mount': 'on_socket', 'main.along': along }), parts, 'down', ports);
+  assert.equal(fx(0).face, 0, 'where the stem opens out, not at the disc');
+  assert.equal(fx(109).face, 109);
+});
+
 test('another shade further out on the start is not taken for the throat', () => {
   const parts = shade(23, 20);
   // A second shade screwed onto the first one's outside, a line and a half further out.

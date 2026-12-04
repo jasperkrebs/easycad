@@ -522,9 +522,9 @@ async function saveFrom(page, selector) {
       await ready();
       await page.click('#viewPlan');
       // One shade: its add buttons show, up and down at every free face (start outside, end
-      // inside and outside), each with its arrow.
+      // inside and outside, and the holder's thread past the start's end), each with its arrow.
       const ways = await page.locator('#plan .plan-add-btn').evaluateAll((b) => b.map((x) => `${x.dataset.port}:${x.dataset.way}`).sort().join());
-      if (ways !== 'main.end_in:down,main.end_in:up,main.end_out:down,main.end_out:up,main.start_out:down,main.start_out:up') failures.push(`${name}: the plan's add buttons: ${ways}`);
+      if (ways !== 'main.end_in:down,main.end_in:up,main.end_out:down,main.end_out:up,main.socket_out:down,main.socket_out:up,main.start_out:down,main.start_out:up') failures.push(`${name}: the plan's add buttons: ${ways}`);
       // Measured once the plan has settled (it draws again when its size settles; the buttons of
       // a drawing just replaced measure 0).
       const tooSmall = () => [...document.querySelectorAll('#plan .plan-add-btn')].filter((x) => x.getBoundingClientRect().width < 40 || x.getBoundingClientRect().height < 40).length;

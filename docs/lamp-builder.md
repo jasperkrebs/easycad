@@ -186,11 +186,17 @@ The lamp builder is a new template, **Lamp**.
   shade it's screwed onto (they touch; the collision check compares beads' middles, half their
   height under the nozzle as printed, so a part shown turned over passes when it only touches).
   Not with a closed end, wide edge down or wings. Ports unchanged.
-- **The socket as a port** (open, 4 Dec): a project's own `port` (outside any component) is
-  listed with no part, and the Plan offers add buttons on its free stretch, so a shade could
-  slide along the socket and another screw onto the rest of it. The template doesn't make the
-  socket a port yet: the view fits the lampholder to the first shade's throat, so the socket's
-  position (which end is its face, how far its thread runs) has to be pinned down first.
+- **The holder along the first shade's start** (4 Dec, the owner's standing lamp: holder at
+  the top of the stem, the bulb hanging down inside it): on the socket, the first shade's
+  `along` moves the holder, not the shade: its face goes that far back from where the straight
+  start opens out, towards the start's other end (the view: `fixtureOf` takes the shade's own
+  `start_out` port for the straight start, exact even with a closed end's disc at the same
+  radius). The socket's port carries the holder's thread length as a seventh number (E27 51 mm,
+  E14 41 mm, custom `thread_len`), which marks it as the socket itself. Where the thread
+  reaches past the start's end, the first shade's `socket_out` port ("Socket, past the start")
+  takes another shade at the socket's radius, flush with the thread's end. A project's own
+  `port` (outside any component) is also possible now, listed with no part; the Plan offers add
+  buttons on such ports too.
 - **Prints** (next to Plan, for a project of several parts): every part laid as it prints, each
   on its own bed outline (the printer's bed, its origin where the printer puts it), side by
   side, like a slicer's plates; a card per part: which way up (Flip: its wide edge down, or

@@ -1414,7 +1414,7 @@ async function openSketcher(data, name) {
 function fixtureFor(result, ctx = null) {
   if (!result) return null;
   const parts = sections(result);
-  const fx = fixtureOf(result.params, parts, ctx ? ctx.colors.hang : customColors().hang);
+  const fx = fixtureOf(result.params, parts, ctx ? ctx.colors.hang : customColors().hang, result.ports || []);
   const steps = ctx ? assemblySteps(result) : assembly.steps;
   const u = ctx ? ctx.u : assembly.u;
   if (!fx || !steps.length || !(u > 0)) return fx;

@@ -10,6 +10,7 @@ param socket       = "E27" of ["E27", "E14", "custom"] "Socket (custom: a thread
 param fit          = 0 mm    in -2..2 step 0.1      "Socket fit (− is tighter)"
 param thread_d     = 40 mm   in 5..300 step 0.1     "Custom thread diameter"  when socket = "custom"
 param thread_pitch = 2.5 mm  in 0.5..5 step 0.1     "Custom thread pitch (the layer height)"  when socket = "custom"
+param thread_len   = 50 mm   in 5..1000 step 1      "Custom thread length"  when socket = "custom"
 
 group "Joints"
 param joint_fit  = 0 mm    in -2..2 step 0.05       "Thread fit between shades (+ looser, − tighter)"
@@ -48,8 +49,12 @@ param brim_extrusion = 100 % in 10..300           "Brim extrusion"  when brim
 row   = index_of(["E27", "E14", "custom"], socket)
 pitch = item([2.5, 2, thread_pitch], row)
 # The socket as a port (see the shade's ports): the first shade's start runs half a line
-# outside the socket's thread; the socket fills its inside.
-on_socket = [(item([40, 28, thread_d], row) + fit + line) / 2, 0, 1, 100000, less(row, 1.5), 1]
+# outside the socket's thread; the socket fills its inside. Its seventh number, the holder's
+# thread length (E27 51 mm, E14 41 mm: the body less its bevelled edges), marks it as the socket
+# itself: the first shade's `along` then moves the holder inside its straight start (from where
+# the start opens out, back towards the cable), and thread left past the start's end takes
+# another shade (its `socket_out` port).
+on_socket = [(item([40, 28, thread_d], row) + fit + line) / 2, 0, 1, 100000, less(row, 1.5), 1, item([51, 41, thread_len], row)]
 
 # ---- A shade. Where it's mounted comes in as a port: [the radius its straight start runs at,
 # the height where that straight section ends, which way the section runs from there (+1 up),
@@ -58,7 +63,7 @@ component shade "Shade"
   group "Mount"
   input mount = on_socket "Mounted on"
   param direction  = "up" of ["up", "down"]          "Goes"  @ask
-  param along      = 0 mm    in 0..1000 step 1       "How far along the section it sits"
+  param along      = 0 mm    in 0..1000 step 1       "How far along the section it sits (on the socket: how far back the holder sits from where the start opens out)"
 
   group "Shape"
   param shape      = "cone" of ["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube"] "Shape"  @ask
@@ -937,8 +942,12 @@ component shade "Shade"
   # ---- Where it goes: its straight start along the mount's section (`along` further in), the
   # rest going up or down from there. Its own z runs from its start; in the lamp, z0 + s · z.
   hold     = pick(plain, min(start_eff, length), start_eff)
-  z_a      = m_z + m_in * along
-  z_b      = m_z + m_in * (along + hold)
+  # On the socket itself (its port has a seventh number, the holder's thread length), `along`
+  # moves the holder, not the shade.
+  m_root   = greater(count(mount), 6.5)
+  along_at = along * (1 - m_root)
+  z_a      = m_z + m_in * along_at
+  z_b      = m_z + m_in * (along_at + hold)
   up       = less(abs(index_of(["up", "down"], direction)), 0.5)
   s        = pick(up, 1, -1)
   z0       = pick(up, min(z_a, z_b), max(z_a, z_b))
@@ -963,6 +972,10 @@ component shade "Shade"
   port start_out = [r_t + line + joint_fit, z0, s, pick(less(m_side, 0) * (1 - plain), 0, start_at), 0, 1] "Start, outside"
   port start_in  = [r_t - line - joint_fit, z0, s, pick(m_socket, 0, pick(greater(m_side, 0) * (1 - plain), 0, start_at)), 0, -1] "Start, inside"
   port end_out   = [r_end + line + joint_fit, z0 + s * top_z, -s, end_len_at, 0, 1] "End, outside"
+  # The holder's thread past the start's end (on the socket, the holder moved back that far):
+  # another shade screws on there, at the socket's own radius, flush with the thread's end.
+  sock_len = m_root * max(0, along + item(mount, 6) - hold)
+  port socket_out = [m_r, z0 - s * sock_len, s, sock_len, m_socket, 1] "Socket, past the start"
   port end_in    = [r_end - line - joint_fit, z0 + s * top_z, -s, end_len_at, 0, -1] "End, inside"
   # A tube with wings, along its full wings (between the fade-in and the fade-out): a face takes
   # a thread only where it rises exactly a pitch a turn. Rising along the tube wall, the wall's
