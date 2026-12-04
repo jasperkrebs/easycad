@@ -160,15 +160,20 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
-## 2026-12-05: pedestal table: the corner bulbs give way to the arms (recipe-developer)
+## 2026-12-05: pedestal table: corner bulbs as drops, blending into the arms (recipe-developer)
 
-The owner's pd3 (15 mm bulbs) crossed the arms' fillets: on the 100 mm sides the 49 mm tube and
-the 15 mm fillets left 17.5 mm of face, less than the bulb's 30 mm lead. The lead is now capped
-on each side (front/back and sides separately) to a line short of the arm's corner with the tube
-at its widest, the bulb's own region (for the arms' masks) is the stretch past where it leaves
-each side (not a circle, which had caught the fillets), and a warning says when the lead had to
-be shorter than the radius. Test: `the_bulbs_give_way_to_the_arms` (no layer crosses itself
-round a corner; it failed before).
+The owner wanted the corner bulbs symmetric and shaped like a drop, and where they run into the
+arms' fillets, the two blended smoothly instead (it replaces a version that cut the bulb's lead
+on the short sides). Each bulb is now a round end (`corner_loop`, its circle through the corner,
+middle on the diagonal) with fillets into both sides (`corner_fillet`, a share of its radius,
+100 %), all arcs tangent to each other. Where an arm's corner and a bulb's fillet would overlap,
+both shrink by the same share λ until they meet on the side (λ c + √(R² − a² + 2 λ f (R + a)) =
+D, solved in closed form), worked out per layer from the tube's opening: the base loop is drawn
+at the bed's λ and the layers' `move` redraws the corners (the arms' scaled about their own
+corner, the bulbs' points kept at their share of the way round). Tests:
+`the_leg_corners_can_be_bulbed` (a symmetric drop, no turn over 20°),
+`the_bulbs_give_way_to_the_arms` (the owner's pd3: no crossings, no turn over 25°, every
+layer). Open: a print.
 
 ## 2026-12-05: pedestal table ships the owner's table (recipe-developer)
 
