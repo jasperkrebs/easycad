@@ -557,6 +557,26 @@ path = spiralize(layers, width: 2, flow: 6, seam_ramp: 20)");
         .filter(|h| *h > 0.0)
         .collect();
     assert!(inner.iter().all(|h| (h - 1.0).abs() < 1e-9));
+    // The closing stretch: level on the top layer (z 4), only over the ramp (20 mm from the
+    // seam), its plastic fading from full to none as the climb under it faded in; the line
+    // ends there.
+    let top_seam = pts
+        .iter()
+        .position(|q| (q[2] - 4.0).abs() < 1e-9 && (q[0] - 50.0).abs() < 1e-9 && q[1].abs() < 1e-9)
+        .expect("the top's seam");
+    let last = pts.len() - 1;
+    let (a, b) = (pts[top_seam], pts[last]);
+    let run: f64 = (top_seam + 1..=last)
+        .map(|k| (pts[k][0] - pts[k - 1][0]).hypot(pts[k][1] - pts[k - 1][1]))
+        .sum();
+    assert!((run - 20.0).abs() < 1e-6, "{run} from {a:?} to {b:?}");
+    assert!(pts[top_seam..].iter().all(|q| (q[2] - 4.0).abs() < 1e-9));
+    let fading: Vec<f64> = path.flow[top_seam + 1..].to_vec();
+    assert!(fading.windows(2).all(|w| w[1] <= w[0] + 1e-12));
+    assert!(
+        fading[0] > 0.9 && *fading.last().unwrap() < 0.1,
+        "{fading:?}"
+    );
     assert!(
         error("p = spiralize(rectangle(10, 10) |> move(z: [0, 1]), width: 1, seam_ramp: -1)")
             .contains("seam_ramp")

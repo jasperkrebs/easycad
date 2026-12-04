@@ -164,7 +164,9 @@ worker; no automated test of its own.
 
 `spiralize(seam_ramp: mm)`: each turn level, climbing to the next layer only over that stretch
 after the seam, along an S-curve (the moves there cut into sixteenths of it, the same cuts in
-every layer). The pedestal table uses it (60 mm), each part's seam movable round its loop. Tests:
+every layer). The pedestal table uses it (60 mm), each part's seam movable round its loop. The
+closing stretch, too, only covers the ramp, its plastic fading out over it (the owner saw the
+top ramp down over a whole turn). Tests:
 `spiralize_can_climb_at_the_seam_only`, `layers_climb_only_at_the_seam`.
 
 ## 2026-12-04: lamp: a shade closed at its start; the project's own ports (recipe-developer)
