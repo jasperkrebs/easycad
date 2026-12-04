@@ -1483,3 +1483,52 @@ fn a_shade_can_be_closed_at_its_start() {
     let top = dome.points.iter().map(|q| q[2]).fold(0.0, f64::max);
     assert!(top > 50.0);
 }
+
+/// On the socket, `along` moves the holder inside the shade's straight start, not the shade;
+/// where the holder's thread reaches past the start's end, another shade screws on there (the
+/// `socket_out` port), at the socket's radius.
+#[test]
+fn the_holder_slides_inside_the_first_shades_start() {
+    let base = set_values(
+        LAMP,
+        &[
+            ("socket".into(), Literal::Text("E14".into())),
+            ("main.direction".into(), Literal::Text("down".into())),
+            ("main.start_len".into(), Literal::Number(150.0)),
+        ],
+    )
+    .unwrap();
+    let e = run(&base);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let start = port(&e, "main.start_out").to_vec();
+    assert_eq!(
+        port(&e, "main.socket_out")[3],
+        0.0,
+        "the holder inside the start"
+    );
+    // The holder 130 mm back: its 41 mm thread reaches 21 mm past the start's end (z 150).
+    let moved = set_values(&base, &[("main.along".into(), Literal::Number(130.0))]).unwrap();
+    let e = run(&moved);
+    assert_eq!(port(&e, "main.start_out"), &start[..], "the shade stays");
+    let rest = port(&e, "main.socket_out");
+    // E14: (28 + 6) / 2 = 17 mm; the thread's end 21 mm above the start's end, running down.
+    assert!(
+        close(rest[0], 17.0) && close(rest[1], 171.0) && rest[2] == -1.0 && close(rest[3], 21.0),
+        "{rest:?}"
+    );
+    // A shade screwed on there sits on the socket's thread past main's start.
+    let two = with_part(
+        &moved,
+        "cap",
+        &[
+            ("mount", Literal::Text("main.socket_out".into())),
+            ("direction", Literal::Text("up".into())),
+            ("shape", Literal::Text("tube".into())),
+            ("start_len", Literal::Number(15.0)),
+            ("length", Literal::Number(15.0)),
+        ],
+    );
+    let e = run(&two);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    assert_eq!(e.prints.len(), 2);
+}

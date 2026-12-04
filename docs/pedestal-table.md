@@ -37,6 +37,15 @@ itself is level.
 Each move is extruded for its own layer height, so a thinner layer gets less plastic and, at
 the set flow, a faster move. The part rises flat from the bed and leans more the higher it goes.
 
+## Layer by layer, a short climb at the seam
+
+Each part is one continuous line, but not a spiral climbing all the way round: every layer runs
+level, and the line climbs to the next only over `Climb to the next layer over` (60 mm as it
+ships) after the seam, along an S-curve (it leaves and arrives level), its moves cut finely
+there (`spiralize(seam_ramp: …)`). The seam can sit anywhere round each part's loop (`Foot's
+seam`, `Top mount's seam`, a share of the loop from its start, the front arm's root). 0 mm: the
+old spiral, a layer a whole turn.
+
 ## Tip holes
 
 Each tip's hole (`Tip hole`, for a heat-set insert or a screw) is drilled from the flat side:

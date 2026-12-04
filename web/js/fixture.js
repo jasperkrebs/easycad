@@ -54,11 +54,13 @@ export function socketOf(params) {
  * @param {Map<string, { points: number[][], width: number }>} parts each part's (radius, height)
  *   points and bead width, as the plan has them (parts.js `sections`)
  * @param {'down' | 'up'} [hang]
+ * @param {{ name: string, value: number[] }[]} [ports] the recipe's ports: a part's `start_out`
+ *   gives its straight start exactly
  * @returns {null | ReturnType<typeof socketOf> & { face: number, up: number, flipped: boolean, part: string | null }}
  *   `face`: the socket face's height in the recipe's z; `up`: which way the body rises in the
  *   recipe's z (+1 or -1)
  */
-export function fixtureOf(params, parts, hang = 'down') {
+export function fixtureOf(params, parts, hang = 'down', ports = []) {
   const socket = socketOf(params);
   if (!socket) return null;
   const r0 = socket.body / 2;
@@ -74,7 +76,15 @@ export function fixtureOf(params, parts, hang = 'down') {
   }
   let [a, b] = [0, 0];
   let shadesUp = true;
-  if (best.zs.length) {
+  // The shade's own straight start, where the recipe gives it (its `start_out` port: where it
+  // ends, which way it runs into the shade, how long): exact, even where other points of the
+  // part lie at the body's radius (a closed end's disc).
+  const start = best.part ? ports.find((p) => p.name === `${best.part}.start_out`)?.value : null;
+  if (start && start.length >= 4 && start[3] > 0) {
+    const [, z0, inward, len] = start;
+    [a, b] = [Math.min(z0, z0 + inward * len), Math.max(z0, z0 + inward * len)];
+    shadesUp = inward > 0;
+  } else if (best.zs.length) {
     a = Math.min(...best.zs);
     b = Math.max(...best.zs);
     // The shade leaves the section on the side where the rest of the part is.
@@ -84,7 +94,13 @@ export function fixtureOf(params, parts, hang = 'down') {
   }
   // Hanging down: the shades below the socket face. Turned over, the recipe's +z points down.
   const flipped = hang === 'up' ? !shadesUp : shadesUp;
-  return { ...socket, face: flipped ? b : a, up: flipped ? -1 : 1, flipped, part: best.part, throat: b - a, shadesBelow: hang !== 'up' };
+  // The face sits where the straight start opens out; on the socket the first shade's `along`
+  // moves the holder back from there towards the start's other end (the lamp's recipe keeps the
+  // shade in place and moves the holder).
+  const value = (name) => params.find((p) => p.name === name)?.value;
+  const back = best.part && value(`${best.part}.mount`) === 'on_socket' && hang !== 'up' ? Number(value(`${best.part}.along`)) || 0 : 0;
+  const face = (flipped ? b : a) - (shadesUp ? 1 : -1) * Math.max(0, back);
+  return { ...socket, face, up: flipped ? -1 : 1, flipped, part: best.part, throat: b - a, shadesBelow: hang !== 'up' };
 }
 
 /**

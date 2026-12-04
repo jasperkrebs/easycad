@@ -1805,9 +1805,15 @@ pub static NODES: &[Node] = &[
                 0.0,
                 "true: the extruder runs at the set flow from the start; the first turn moves faster where its bead is thin (each move's speed ÷ its share of a full bead), never faster than the printer's travel speed. For pellet extruders, which can't follow a ramp quickly",
             ),
+            opt(
+                "seam_ramp",
+                "Length",
+                0.0,
+                "mm over which each turn climbs to the next layer, from the seam, along an S-curve, running level the rest of the turn (0: climbing evenly the whole turn)",
+            ),
         ],
         output: "Toolpath",
-        doc: "Vase mode through any stack of layers, flat or tilted: one continuous spiral that blends each layer into the next, each move extruded for its own local layer height (thin where layers are close, thick where they're apart). Same start ramp (and `steady_start`) and closing turn as vase_spiral; flat, evenly spaced layers print exactly like it. `bead(path, layer: …)` extrudes it for one layer height throughout instead (EasyGCode's squeeze, where layers come closer on overhangs).",
+        doc: "Vase mode through any stack of layers, flat or tilted: `seam_ramp` (mm) climbs from layer to layer only over that stretch after the seam (an S-curve, its moves cut finely), each turn level after it, so a part that shouldn't spiral prints layer by layer with a short smooth step at the seam (move the seam with `seam`). Without it: one continuous spiral that blends each layer into the next, each move extruded for its own local layer height (thin where layers are close, thick where they're apart). Same start ramp (and `steady_start`) and closing turn as vase_spiral; flat, evenly spaced layers print exactly like it. `bead(path, layer: …)` extrudes it for one layer height throughout instead (EasyGCode's squeeze, where layers come closer on overhangs).",
         run: Run::Op(toolbox::spiralize),
     },
     Node {

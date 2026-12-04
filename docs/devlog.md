@@ -160,6 +160,13 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-12-04: pedestal table: layers that climb only at the seam (recipe-developer)
+
+`spiralize(seam_ramp: mm)`: each turn level, climbing to the next layer only over that stretch
+after the seam, along an S-curve (the moves there cut into sixteenths of it, the same cuts in
+every layer). The pedestal table uses it (60 mm), each part's seam movable round its loop. Tests:
+`spiralize_can_climb_at_the_seam_only`, `layers_climb_only_at_the_seam`.
+
 ## 2026-12-04: lamp: a shade closed at its start; the project's own ports (recipe-developer)
 
 - `start_closed` and `cable_hole` on the shade: a disc over the start's end, printed first, a
@@ -171,9 +178,11 @@ worker; no automated test of its own.
   printed, a first turn's as thin as the nozzle is high), so parts shown turned over that only
   touch pass. Test: `turned_over_parts_that_only_touch_pass`.
 - Removed `crates/core/.0.gcode` and `.1.gcode`, scratch output committed by mistake on 30 Nov.
-- Open: the socket as a port (sliding the first shade along it, a second shade on its free
-  stretch) waits on how the socket is pinned down: the view fits the holder to the first
-  shade's throat today.
+- Then, the owner's answer (holder at the top, bulb hanging down): on the socket, the first
+  shade's `along` moves the holder back inside its straight start (the shade stays); thread
+  past the start's end is the `socket_out` port for another shade. The view places the holder
+  from the shade's own `start_out` port. Tests: `the_holder_slides_inside_the_first_shades_start`,
+  fixture tests for the holder's place.
 
 ## 2026-12-01: coat hanger: rounded hooks (recipe-developer)
 
