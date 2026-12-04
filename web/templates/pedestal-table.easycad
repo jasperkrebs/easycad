@@ -12,61 +12,61 @@ param top_width  = 800 mm in 200..2000  "Tabletop width (X)"
 param top_length = 800 mm in 200..2000  "Tabletop length (Y)"
 param top_thick  = 15 mm  in 5..80      "Tabletop thickness"
 param height     = 750 mm in 200..1200  "Table height"
-param leg_width  = 110 mm in 20..400    "Leg width (X)"
-param leg_depth  = 95 mm  in 20..400    "Leg depth (Y)"
-param fit        = 0.5 mm in -2..5 step 0.05 "Fit round the leg, each side (+ looser, − tighter)"
+param leg_width  = 118 mm in 20..400    "Leg width (X)"
+param leg_depth  = 100 mm  in 20..400    "Leg depth (Y)"
+param fit        = 1 mm in -2..5 step 0.05 "Fit round the leg, each side (+ looser, − tighter)"
 param table_hole = 9 mm   in 1..30      "Tabletop holes"
 
 group "Foot"
-param foot_h      = 150 mm in 10..600   "Height at the leg"
-param foot_tip_h  = 112 mm in 5..600    "Height at the arms' tips"
-param foot_arm    = 280 mm in 20..800   "Arm length (leg's side to the tip's middle)"
-param foot_insert = 10 mm  in 1..60     "Tip hole (heat-set insert)"
-param foot_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
+param foot_h      = 100 mm in 10..600   "Height at the leg"
+param foot_tip_h  = 85 mm in 5..600    "Height at the arms' tips"
+param foot_arm    = 275 mm in 20..800   "Arm length (leg's side to the tip's middle)"
+param foot_insert = 8 mm  in 1..60     "Tip hole (heat-set insert)"
+param foot_hole_depth = 20 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
 param foot_hole_through = false         "Tip hole all the way through"
-param foot_tip_fillet = 0 mm in 0..30   "Fillet where the lines meet the tip ring (0: sharp)"
-param foot_chamfer = 0 mm in 0..100     "Corner where the arms leave the leg, size (0: square)"
-param foot_corner  = "chamfer" of ["chamfer", "fillet"] "Corner shape"  when foot_chamfer
-param foot_curve  = [[0, 0], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
+param foot_tip_fillet = 8 mm in 0..30   "Fillet where the lines meet the tip ring (0: sharp)"
+param foot_chamfer = 15 mm in 0..100     "Corner where the arms leave the leg, size (0: square)"
+param foot_corner  = "fillet" of ["chamfer", "fillet"] "Corner shape"  when foot_chamfer
+param foot_curve  = [[0, 0], [0.044, 0], [0.873, 1], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
 
 group "Foot: the leg's corners"
-param corner_loop  = 0 mm  in 0..30 step 0.5  "Bulb round each corner (radius; 0: a sharp turn)"
+param corner_loop  = 8 mm  in 0..30 step 0.5  "Bulb round each corner (radius; 0: a sharp turn)"
 param corner_lead  = 0 mm  in 0..40 step 0.5  "Leaves the side this far before the corner (0: twice the radius)"  when corner_loop
 
 group "Foot: hollow arms"
 param tube        = true                "Arms open into a tube"
-param tube_width  = 60 mm in 15..300    "Widest across an arm (outside)"  when tube
-param tube_curve  = [[0, 0], [0.5, 1], [1, 0]] "How far open (0 to 1) at heights from the bed (0) to the top (1)"  when tube
-param tube_end    = 50 % in 0..100      "Full tube along the arm until (then closing into the tip)"  when tube
+param tube_width  = 49 mm in 15..300    "Widest across an arm (outside)"  when tube
+param tube_curve  = [[0, 0], [0.106, 0], [0.5, 1], [0.919, 0], [1, 0]] "How far open (0 to 1) at heights from the bed (0) to the top (1)"  when tube
+param tube_end    = 25 % in 0..100      "Full tube along the arm until (then closing into the tip)"  when tube
 param pace        = 86 % in 0..100      "Closer layers on overhangs"  when tube
 param steep       = 0.85 in 0..4 step 0.1 "Steep curve (0: even; more: less when shallow, more when steep)"  when tube
 param pivot       = 73 deg in 5..85 step 1 "Steep curve pivot (as set at this lean)"  when tube
 
 group "Top mount"
-param mount_h      = 80 mm  in 10..600  "Height at the leg"
-param mount_tip_h  = 60 mm  in 5..600   "Height at the arms' tips"
-param mount_arm    = 250 mm in 20..800  "Arm length (leg's corner to the tip's middle)"
-param mount_insert = 10 mm  in 1..60    "Tip hole (heat-set insert)"
-param mount_hole_depth = 30 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
+param mount_h      = 65 mm  in 10..600  "Height at the leg"
+param mount_tip_h  = 50 mm  in 5..600   "Height at the arms' tips"
+param mount_arm    = 200 mm in 20..800  "Arm length (leg's corner to the tip's middle)"
+param mount_insert = 8 mm  in 1..60    "Tip hole (heat-set insert)"
+param mount_hole_depth = 15 mm in 1..600 "Tip hole depth from the flat side (then closing smoothly)"
 param mount_hole_through = false        "Tip hole all the way through"
-param mount_tip_fillet = 0 mm in 0..30  "Fillet where the lines meet the tip ring (0: sharp)"
+param mount_tip_fillet = 8 mm in 0..30  "Fillet where the lines meet the tip ring (0: sharp)"
 param mount_chamfer = 15 mm in 0..100   "Corner where the arms leave the leg, size (0: square)"
-param mount_corner  = "chamfer" of ["chamfer", "fillet"] "Corner shape"  when mount_chamfer
-param same_curve    = true              "Height along the arm as the foot's"
-param mount_curve   = [[0, 0], [1, 1]]  "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"  when not same_curve
+param mount_corner  = "fillet" of ["chamfer", "fillet"] "Corner shape"  when mount_chamfer
+param same_curve    = false              "Height along the arm as the foot's"
+param mount_curve   = [[0, 0], [0.407, 0.743], [1, 1]]  "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"  when not same_curve
 
 group "Screws into the leg"
 param screws    = true                  "Screw holes"
-param screw_d   = 5 mm  in 1..20        "Hole diameter"  when screws
-param screw_in  = 20 mm in 3..200       "In from the face's edges"  when screws
+param screw_d   = 10 mm  in 1..20        "Hole diameter"  when screws
+param screw_in  = 18 mm in 3..200       "In from the face's edges"  when screws
 param four_on   = "left and right" of ["front and back", "left and right"] "Four holes on"  when screws
 
 group "Print"
 param layer = 3 mm   in 0.5..8          "Layer height at the leg (snaps to the height)"
 param line  = 6 mm   in 1..15           "Line width"
-param flow  = 150    in 1..400          "Flow (mm³/s)"
-param seam_ramp  = 60 mm in 0..1000 step 1 "Climb to the next layer over (mm after the seam; 0: a spiral the whole way round)"
-param foot_seam  = 0 %  in 0..100 step 0.5 "Foot's seam (along its loop)"  when seam_ramp
+param flow  = 250    in 1..400          "Flow (mm³/s)"
+param seam_ramp  = 90 mm in 0..1000 step 1 "Climb to the next layer over (mm after the seam; 0: a spiral the whole way round)"
+param foot_seam  = 2 %  in 0..100 step 0.5 "Foot's seam (along its loop)"  when seam_ramp
 param mount_seam = 0 %  in 0..100 step 0.5 "Top mount's seam (along its loop)"  when seam_ramp
 
 # ---- Round the leg: the line's middle one line width (half a line each side) out from it.

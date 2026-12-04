@@ -160,6 +160,14 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
+## 2026-12-05: pedestal table ships the owner's table (recipe-developer)
+
+The template's defaults are now the owner's project file pd2 (118 × 100 leg, 1 mm fit, lower
+foot and top mount, drawn height and tube curves, fillets, 10 mm screws, 250 mm³/s, a 90 mm
+seam climb) with 8 mm corner bulbs. One change from the file: screws 18 mm in, not 20, where the
+49 mm tube opened the faces over them (the template's warning). The tests keep measuring the
+earlier table, set in their `base()`; a new `the_shipped_table_prints_clean`. Open: a print.
+
 ## 2026-12-05: pedestal table: bulbs round the leg's corners (recipe-developer)
 
 The owner's prints dragged the bead in at the leg's corners (a sharp 90° turn), and the wood

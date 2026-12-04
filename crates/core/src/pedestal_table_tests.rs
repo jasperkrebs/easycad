@@ -8,12 +8,69 @@ use easycad_lang::{Literal, set_values};
 
 const TEMPLATE: &str = include_str!("../../../web/templates/pedestal-table.easycad");
 
+/// The table these tests measure: the template's settings before it shipped the owner's own
+/// (a 110 × 95 leg, plain arms), so their numbers stay put when the defaults change.
+fn base() -> Vec<(String, Literal)> {
+    let t = |s: &str| Literal::Text(s.into());
+    let curve = |pts: &[[f64; 2]]| {
+        Literal::List(
+            pts.iter()
+                .map(|p| Literal::List(vec![n(p[0]), n(p[1])]))
+                .collect(),
+        )
+    };
+    [
+        ("leg_width", n(110.0)),
+        ("leg_depth", n(95.0)),
+        ("fit", n(0.5)),
+        ("foot_h", n(150.0)),
+        ("foot_tip_h", n(112.0)),
+        ("foot_arm", n(280.0)),
+        ("foot_insert", n(10.0)),
+        ("foot_hole_depth", n(30.0)),
+        ("foot_tip_fillet", n(0.0)),
+        ("foot_chamfer", n(0.0)),
+        ("foot_corner", t("chamfer")),
+        ("foot_curve", curve(&[[0.0, 0.0], [1.0, 1.0]])),
+        ("corner_loop", n(0.0)),
+        ("tube_width", n(60.0)),
+        ("tube_curve", curve(&[[0.0, 0.0], [0.5, 1.0], [1.0, 0.0]])),
+        ("tube_end", n(50.0)),
+        ("mount_h", n(80.0)),
+        ("mount_tip_h", n(60.0)),
+        ("mount_arm", n(250.0)),
+        ("mount_insert", n(10.0)),
+        ("mount_hole_depth", n(30.0)),
+        ("mount_tip_fillet", n(0.0)),
+        ("mount_corner", t("chamfer")),
+        ("same_curve", Literal::Bool(true)),
+        ("mount_curve", curve(&[[0.0, 0.0], [1.0, 1.0]])),
+        ("screw_d", n(5.0)),
+        ("screw_in", n(20.0)),
+        ("flow", n(150.0)),
+        ("seam_ramp", n(60.0)),
+        ("foot_seam", n(0.0)),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect()
+}
+
 fn table(values: &[(&str, Literal)]) -> Evaluation {
-    let v: Vec<(String, Literal)> = values
-        .iter()
-        .map(|(k, x)| (k.to_string(), x.clone()))
-        .collect();
+    let mut v = base();
+    v.retain(|(k, _)| values.iter().all(|(o, _)| o != k));
+    v.extend(values.iter().map(|(k, x)| (k.to_string(), x.clone())));
     evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+}
+
+#[test]
+fn the_shipped_table_prints_clean() {
+    // As it ships: the owner's table (a 118 × 100 leg) with bulbs round the leg's corners.
+    let e = evaluate(TEMPLATE, Quality::Final);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    let names: Vec<&str> = e.prints.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["foot", "mount"]);
+    assert!(e.prints.iter().all(|p| p.path.points.len() > 1000));
 }
 
 fn n(x: f64) -> Literal {

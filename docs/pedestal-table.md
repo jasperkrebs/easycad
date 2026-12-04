@@ -40,7 +40,7 @@ the set flow, a faster move. The part rises flat from the bed and leans more the
 ## Layer by layer, a short climb at the seam
 
 Each part is one continuous line, but not a spiral climbing all the way round: every layer runs
-level, and the line climbs to the next only over `Climb to the next layer over` (60 mm as it
+level, and the line climbs to the next only over `Climb to the next layer over` (90 mm as it
 ships) after the seam, along an S-curve (it leaves and arrives level), its moves cut finely
 there (`spiralize(seam_ramp: …)`). The top closes the same way: after the last climb the line
 runs level on the top layer, and the closing stretch only covers the climb, its plastic fading
@@ -51,8 +51,8 @@ old spiral, a layer a whole turn.
 ## The leg's corners
 
 The leg is square-cornered wood, so the foot's line can't round its corners; a sharp 90° turn
-drags the bead in across the corner. `Bulb round each corner` (radius, 0 as it ships: a sharp
-turn) rounds each corner outside the wood instead: the line leaves the side `Leaves the side
+drags the bead in across the corner. `Bulb round each corner` (radius, 8 mm as it ships; 0: a
+sharp turn) rounds each corner outside the wood instead: the line leaves the side `Leaves the side
 this far before the corner` (0: twice the radius) before it, swings out on an S-curve, goes round
 a quarter circle of that radius about the corner, and swings back onto the next side as far
 after it. No sharp turn, and the line never crosses itself. The corner itself is left rounded
@@ -64,7 +64,7 @@ corners: its line leaves the sides before the leg's corners, onto the arms.
 
 Each tip's hole (`Tip hole`, for a heat-set insert or a screw) is drilled from the flat side:
 under the foot (feet screwed in from the floor) and against the tabletop for the top mount. So
-it needs to go only so deep: `Tip hole depth from the flat side` (30 mm as it ships, its own for
+it needs to go only so deep: `Tip hole depth from the flat side` (20 mm on the foot and 15 on the top mount as it ships, its own for
 each part). From there it closes smoothly (an S-curve) until the top of the tip, where the ring
 has become a solid round end (the lines out and back joined by a half circle). `Tip hole all
 the way through` keeps it open to the top (to drill the tabletop from below too).
@@ -72,7 +72,7 @@ the way through` keeps it open to the top (to drill the tabletop from below too)
 Each layer's ring is redrawn round the same middle at its own size, its ends always half a line
 either side of the arm's axis, where the lines out and back meet it.
 
-`Fillet where the lines meet the tip ring` (0 as it ships: a sharp corner, about 62°) rounds that
+`Fillet where the lines meet the tip ring` (8 mm as it ships; 0: a sharp corner, about 62°) rounds that
 corner: its corner point K sits on the line where the tangent from it to the ring is the fillet's
 size long, and the fillet runs from that far before K on the line to where the tangent touches the
 ring (a quadratic Bézier through K, 12 pieces, tangent to both). Redrawn each layer for that
@@ -85,21 +85,21 @@ from the leg (0) to the tip ring (1) along the arm, from the leg's height (0) to
 `[[0, 0], [1, 1]]` is a straight slope; a point near the start makes it drop fast and flatten.
 The engine reads it exactly as the graph draws it (`graph(…, smooth: true, level: false)`, the
 editor's curve). The top mount has its own, or uses the foot's (`Height along the arm as the
-foot's`, on as it ships). Each line out and back in carries 47 points along it, so the curve
+foot's`, off as it ships). Each line out and back in carries 47 points along it, so the curve
 (and the tube) can bend it.
 
 ## The foot's hollow arms
 
 The foot's arms open into a tube, stiffer against twisting than a flat strip. The two lines of
 each arm move apart, each to its own side:
-- **How far:** up to `Widest across an arm` (outside, 60 mm as it ships), times the tube curve
-  at that height (0 on the bed, 1 half way, 0 at the top as it ships: the lines touch on the bed
-  and at the top).
-- **Along the arm:** fully open up to `Full tube along the arm until` (50 %), then closing
+- **How far:** up to `Widest across an arm` (outside, 49 mm as it ships), times the tube curve
+  at that height (as it ships: closed for the bottom tenth, 1 half way, closed again from nine
+  tenths up; the lines touch on the bed and at the top).
+- **Along the arm:** fully open up to `Full tube along the arm until` (25 % as it ships), then closing
   smoothly (an S-curve) into the tip ring.
 - **At the leg:** the line runs along the leg's face out to the tube, then turns straight out
   along it, as if the face and the tube were joined: their edge curves up the height with the
-  tube. A corner (0 as it ships: square) runs along that edge, the same size all the way up,
+  tube. A corner (a 15 mm fillet as it ships; 0: square) runs along that edge, the same size all the way up,
   from that far before it on the face to as far out along the tube: a chamfer (straight across)
   or a fillet (`Corner shape`: a curve tangent to the face and the arm's line, a quadratic Bézier
   round the corner it cuts, 12 pieces). The top mount has the same choice. Where the tube (and its
@@ -155,11 +155,16 @@ The template warns about anything that doesn't fit:
 
 ## Open
 
-The defaults are guesses to print and correct:
-- foot: 150 mm at the leg, 112 at the tips, 280 mm arms;
-- top mount: 80 and 60 mm, 250 mm arms;
-- 10 mm insert holes, 9 mm tabletop holes;
-- 5 mm screw holes, 20 mm in;
-- printing: 3 mm layers, a 6 mm line, 150 mm³/s.
+The defaults are the owner's own table (their project file pd2, 4 Dec 2026), with 8 mm bulbs
+round the leg's corners added; not yet printed:
+- leg: 118 × 100 mm, a 1 mm fit;
+- foot: 100 mm at the leg, 85 at the tips, 275 mm arms, its own drawn height curve;
+- top mount: 65 and 50 mm, 200 mm arms, its own height curve;
+- 8 mm insert holes (20 mm deep in the foot, 15 in the top mount), 8 mm fillets at the tips,
+  15 mm fillets where the arms leave the leg, 9 mm tabletop holes;
+- 10 mm screw holes, 18 mm in (20 in the owner's file, where the tube opened a face over them);
+- printing: 3 mm layers, a 6 mm line, 250 mm³/s, the seam's climb over 90 mm.
+
+The tests measure the earlier defaults (a 110 × 95 leg, plain arms), set in their `base()`.
 
 Tests: `crates/core/src/pedestal_table_tests.rs`.
