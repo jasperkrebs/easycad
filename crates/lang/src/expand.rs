@@ -53,6 +53,7 @@ pub struct InputInfo {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortInfo {
+    /// The part it belongs to; empty for the project's own (a port outside any component).
     pub part: String,
     /// `main.end_out`: the step holding its value, and what an input names to mount there.
     pub name: String,
@@ -75,11 +76,27 @@ pub fn expand(program: &Program) -> Expanded {
         },
         ..Expanded::default()
     };
+    // The project's own ports (outside any component: the lamp's socket), each a step, its part
+    // empty.
+    for port in &program.ports {
+        out.ports.push(PortInfo {
+            part: String::new(),
+            name: port.name.clone(),
+            label: port.label.clone(),
+            span: port.span,
+        });
+        out.program.bindings.push(Binding {
+            name: port.name.clone(),
+            expr: port.expr.clone(),
+            span: port.span,
+        });
+    }
     let shared: HashSet<&str> = program
         .params
         .iter()
         .map(|p| p.name.as_str())
         .chain(program.bindings.iter().map(|b| b.name.as_str()))
+        .chain(program.ports.iter().map(|p| p.name.as_str()))
         .collect();
     let mut names: HashSet<&str> = HashSet::new();
     for c in &program.components {

@@ -1433,3 +1433,53 @@ fn a_shape_with_wings_is_a_shade_too() {
     let shade = &e.prints[1].path;
     assert!(close(radius(&shade.points[5]), end[0]));
 }
+
+/// A shade closed at its start (a standing lamp's top, the cable out through the hole): a disc
+/// printed first, from the hole out to where the shade starts, a pitch high; then the shade, a
+/// pitch up. In the lamp the disc sits past the start's end, over the end of what it's on, so
+/// the two only touch.
+#[test]
+fn a_shade_can_be_closed_at_its_start() {
+    let src = with_part(
+        &set_values(
+            LAMP,
+            &[
+                ("main.direction".into(), Literal::Text("down".into())),
+                ("main.shape".into(), Literal::Text("bell".into())),
+                ("main.start_len".into(), Literal::Number(150.0)),
+            ],
+        )
+        .unwrap(),
+        "dome",
+        &[
+            ("mount", Literal::Text("main.start_out".into())),
+            ("direction", Literal::Text("down".into())),
+            ("shape", Literal::Text("bell".into())),
+            ("start_len", Literal::Number(11.0)),
+            ("start_closed", Literal::Bool(true)),
+            ("cable_hole", Literal::Number(10.0)),
+        ],
+    );
+    let e = run(&src);
+    assert!(warnings(&e).is_empty(), "{:?}", e.diagnostics);
+    let dome = &e.prints.iter().find(|p| p.name == "dome").unwrap().path;
+    // The disc: the first layer, all at one pitch (E27: 2.5 mm), from 5 mm (the hole) plus half
+    // a line out to the dome's start, a line outside main's (the port: 23 + 6 = 29 mm).
+    let first = dome.points[1..]
+        .iter()
+        .take_while(|q| (q[2] - 2.5).abs() < 1e-9)
+        .map(|q| q[0].hypot(q[1]))
+        .collect::<Vec<_>>();
+    assert!(first.len() > 20);
+    let (lo, hi) = first
+        .iter()
+        .fold((f64::MAX, f64::MIN), |m, &r| (m.0.min(r), m.1.max(r)));
+    assert!(
+        (lo - 8.0).abs() < 0.3 && (hi - 29.0).abs() < 0.3,
+        "{lo} {hi}"
+    );
+    // Then the wall, on top of it.
+    assert!(dome.points.iter().all(|q| q[2] >= 2.5 - 1e-9));
+    let top = dome.points.iter().map(|q| q[2]).fold(0.0, f64::max);
+    assert!(top > 50.0);
+}

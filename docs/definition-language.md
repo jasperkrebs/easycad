@@ -429,7 +429,8 @@ part tube = shade(mount: main.end_out, shape: "tube", height: 300 mm)
 - Inside a component: `param`, `group`, steps, `show`, `print`, `export`, and two statements of
   its own: `input name = expression "Label"` (a value from outside, by default the expression;
   a part's line can give another part's port instead) and `port name = expression "Label"` (a
-  place other parts can be mounted). It ends with `end`.
+  place other parts can be mounted). It ends with `end`. A `port` outside any component is the
+  project's own (a socket), listed with no part, for parts to mount on.
 - `part name = component(setting: value, …)` makes a copy. Every name inside the component is
   the part's own, `part.name` from outside (`tube.shape`, `main.end_out`); names from outside
   the component (`line`) are shared. Settings the line doesn't give keep the component's

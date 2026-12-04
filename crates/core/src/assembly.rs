@@ -35,7 +35,9 @@ pub fn collisions(parts: &[(String, Rc<Toolpath>)]) -> Vec<String> {
     out
 }
 
-/// A printed move where it's shown: from, to, its width and layer height.
+/// A printed move where it's shown: from, to (the bead's middle, half its height under the
+/// nozzle as printed, so a part shown turned over has its beads on the right side of the
+/// nozzle), its width and height.
 #[derive(Clone, Copy)]
 struct Bead {
     a: P3,
@@ -45,17 +47,25 @@ struct Bead {
 }
 
 fn beads(p: &Toolpath) -> Vec<Bead> {
-    let at = |i: usize| match &p.view {
-        Some(x) => x.apply(p.points[i]),
-        None => p.points[i],
+    // A bead lies under its nozzle as printed, never below the bed: a first turn's is as thin
+    // as the nozzle is high. Its middle, then placed where the part is shown.
+    let at = |i: usize, h: f64| {
+        let q = p.points[i];
+        let mid = [q[0], q[1], q[2] - h / 2.0];
+        match &p.view {
+            Some(x) => x.apply(mid),
+            None => mid,
+        }
     };
     (1..p.points.len())
         .filter(|&i| !p.travel.get(i).copied().unwrap_or(false) && !p.is_aid(i))
         .map(|i| {
-            let (w, h) = p.bead_of(i);
+            let (w, layer) = p.bead_of(i);
+            let low = p.points[i - 1][2].min(p.points[i][2]).max(0.0);
+            let h = layer.min(low).max(1e-6);
             Bead {
-                a: at(i - 1),
-                b: at(i),
+                a: at(i - 1, h),
+                b: at(i, h),
                 w,
                 h,
             }

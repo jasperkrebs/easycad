@@ -715,14 +715,17 @@ function paint() {
     const za = z + inward * along;
     const ax = X(r);
     const ay = Y(za + inward * Math.min(4, port.value[3] / 4));
-    if (port.part !== active) {
+    // The project's own ports (the socket: no part) always take a shade.
+    if (port.part !== active && port.part !== '') {
       dots.push([ax, ay]);
       continue;
     }
     const h = ways.length * BUTTON + (ways.length - 1) * 2;
     pills.push({ port, along, ways, ax, ay, x: ax + side * (14 + BUTTON / 2), y: ay, w: BUTTON, h, side });
   }
-  if (empty) {
+  // With no shade yet, the socket's own buttons are the first (or, a project without the socket
+  // as a port, one button there).
+  if (empty && !pills.some((p) => p.port && p.port.part === '')) {
     const ways0 = dirAsk ? [String(dirAsk.value)] : [''];
     pills.push({ port: null, along: 0, ways: ways0, ax: X(0), ay: Y(0), x: X(0) + 14 + BUTTON / 2, y: Y(0) - BUTTON / 2, w: BUTTON, h: BUTTON, side: 1 });
   }
@@ -742,7 +745,7 @@ function paint() {
     host.append(stems);
   }
   for (const p of pills) {
-    const where = p.port ? `${p.port.part} · ${p.port.label}` : 'first';
+    const where = p.port ? (p.port.part ? `${p.port.part} · ${p.port.label}` : p.port.label) : 'first';
     const group = el('div', { className: `plan-add${p.side < 0 ? ' inside' : ''}`, role: 'group', 'aria-label': `Add ${String(component?.label || 'part').toLowerCase()}: ${where}` });
     group.style.left = `${p.x - p.w / 2}px`;
     group.style.top = `${p.y - p.h / 2}px`;

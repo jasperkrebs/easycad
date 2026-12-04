@@ -29,8 +29,8 @@ pub struct Program {
     /// `input name = expression "Label"` (only inside a component): a setting whose value is
     /// another part's port, or any expression.
     pub inputs: Vec<Input>,
-    /// `port name = expression "Label"` (only inside a component): a place another part can be
-    /// mounted.
+    /// `port name = expression "Label"`: a place a part can be mounted (inside a component, every
+    /// part's own; outside, the project's: the lamp's socket).
     pub ports: Vec<Port>,
     /// `component name "Label" … end`: recipes within the recipe, made into parts.
     pub components: Vec<Component>,

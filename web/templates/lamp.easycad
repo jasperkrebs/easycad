@@ -81,6 +81,8 @@ component shade "Shade"
   param closed     = false                           "Closed end (a flat disc, printed first)"
   param closed_fillet = 10 mm in 0..100 step 1       "Closed end's fillet"  when closed
   param closed_layer = 0 mm  in 0..10 step 0.1       "Disc layer height (0: the shade's)"  when closed
+  param start_closed = false                         "Closed start (a disc over the start's end, printed first)"  when not closed and not wide_down and not wings_on
+  param cable_hole   = 10 mm in 0..100 step 0.5      "Hole in it (for the cable; 0: none)"  when start_closed
   param end_straight = false                         "Straight end (more shades screw on there)"  when not closed
   param end_len    = 20 mm   in 1..200 step 1        "Straight end length"  when end_straight
   param lip_fillet = 0 mm    in 0..100 step 1        "End fillet (0: the start's)"  when end_straight
@@ -501,7 +503,18 @@ component shade "Shade"
   # A tube with wings: its straight start, then the wings; or printed wide edge down, end first
   # from the bed (any brim round it), its straight start last.
   wings_bed = pick(brim, join(flatten([aid(brim_path), [wing_path]]), clear: 2 * brim_layer), wing_path)
-  path     = pick(is_closed, cap_path, pick(wing_on, pick(w_bedp, wings_bed, join([open_path, wing_path])), open_path))
+  # ---- A closed start: a flat disc over the start's end (past where it screws on, over the end
+  # of what it's on), a hole in its middle for the cable. Printed first, on the bed: a spiral
+  # from the hole out to where the shade's first turn starts (at the seam, so the nozzle runs on
+  # into the wall with no step), a pitch high and a line wide; the shade then starts on it as
+  # it would on the bed, a pitch up.
+  start_cl = pick(start_closed, 1, 0) * (1 - is_closed) * (1 - pick(wide_down, 1, 0)) * (1 - wing_on)
+  sd_r0    = clamp(cable_hole / 2 + line / 2, 0, max(0, r_first - line))
+  sd_t     = max(0.25, (r_first - sd_r0) / line)
+  sd_disc  = spiral(spacing: line, turns: sd_t, start: sd_r0, tolerance: tolerance) |> rotate(90 - 360 * sd_t)
+  sd_shade = join([toolpath(sd_disc, width: line, layer: pitch, flow: flow), shade |> move(z: pitch)], link: true)
+  sd_path  = pick(brim, join(flatten([aid(brim_path), [sd_shade]]), clear: 2 * brim_layer), sd_shade)
+  path     = pick(start_cl, sd_path, pick(is_closed, cap_path, pick(wing_on, pick(w_bedp, wings_bed, join([open_path, wing_path])), open_path)))
 
   # ---- Tube with wings (docs/tube-with-wings.md): above its straight start, each layer
   # turns back on itself at its seams, so it's longer (more time to cool) while the tube stays as
@@ -933,10 +946,11 @@ component shade "Shade"
   # closed one's print starts the disc's layer below its end.
   turned_over = pick(is_closed, 1, pick(wide_down, 1, 0))
   turned   = greater(abs(1 - up - turned_over), 0.5)
-  shown    = place(path, z: pick(is_closed, z0 + s * (top_z + cap_dl), pick(wide_down, z0 + s * top_z, z0)), flip: turned)
+  shown    = place(path, z: pick(is_closed, z0 + s * (top_z + cap_dl), pick(wide_down, z0 + s * top_z, z0 - s * pitch * start_cl)), flip: turned)
   open_wall = revolve(polyline(point(full_r, 0, full_z))) |> place(z: z0, flip: 1 - up)
   cap_shape = revolve(polyline(point(flatten([[0], cap_r]), 0, flatten([[cap_dl / 2], cap_z])))) |> place(z: z0 + s * (top_z + cap_dl), flip: up)
-  wall     = pick(is_closed, cap_shape, pick(wing_on, wing_wall, open_wall))
+  sd_shape = revolve(polyline(point([sd_r0, r_t], 0, [-pitch / 2, -pitch / 2]))) |> place(z: z0, flip: 1 - up)
+  wall     = pick(is_closed, cap_shape, pick(wing_on, wing_wall, pick(start_cl, [open_wall, sd_shape], open_wall)))
 
   # ---- Ports: where more shades go. A shade outside runs a line plus the fit further out, one
   # inside as far in. The start's inside is the socket's; the end is there with a straight end.
@@ -996,6 +1010,8 @@ component shade "Shade"
   mark_cap     = polyline(point([0, cap_cr], 0, [top_z + cap_dl / 2, top_z + cap_dl / 2])) |> place(z: z0, flip: 1 - up)
   mark_cap_arc = polyline(point(cap_ar, 0, top_z - cap_az)) |> place(z: z0, flip: 1 - up)
   mark pick(is_closed, mark_cap, []) for closed, closed_layer "Closed end"
+  mark_sd      = polyline(point([sd_r0, r_t], 0, [-pitch / 2, -pitch / 2])) |> place(z: z0, flip: 1 - up)
+  mark pick(start_cl, mark_sd, []) for start_closed, cable_hole "Closed start"
   mark pick(is_closed * greater(cap_f, 0), mark_cap_arc, []) for closed_fillet "Closed end's fillet"
   # The pattern: beside each section it's on, leading to its settings.
   pat_marks = flatten([pick(item(pat_secs, 0), [mark_start], []), pick(item(pat_secs, 1) * not_tube, [mark_fillet], []), pick(item(pat_secs, 2) * not_tube, [mark_shade], []), pick(item(pat_secs, 3) * lip_on * lip_arc, [mark_end_arc], []), pick(item(pat_secs, 4) * lip_on * lip_long, [mark_end], [])])
