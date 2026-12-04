@@ -645,54 +645,67 @@ fn layers_climb_only_at_the_seam() {
 }
 
 #[test]
-fn the_leg_corners_can_be_looped() {
-    // An 8 mm loop at each of the leg's corners (flat arms): the line runs straight through the
-    // corner (58.5, −51), round a three-quarter circle outside it (its middle 8 mm out along
-    // both sides, (66.5, −59)), and straight back through the corner along the next side. Where
-    // it crosses itself (half a line either side of the corner, both passes) it lays half.
+fn the_leg_corners_can_be_bulbed() {
+    // An 8 mm bulb at each of the leg's corners (flat arms): the line leaves the side 16 mm
+    // before the corner (58.5, −51), swings out, rounds the corner on a quarter circle of 8 mm
+    // about it, and swings back onto the next side 16 mm after it: never through the corner,
+    // never crossing itself, no sharp turn.
     let e = table(&[("corner_loop", n(8.0)), ("tube", Literal::Bool(false))]);
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
     let foot = print(&e, "foot");
     let c = [58.5, -51.0];
-    let mid = [66.5, -59.0];
     let layer: Vec<usize> = (1..foot.points.len())
         .filter(|&i| {
             let q = foot.points[i];
-            (q[2] - 75.0).abs() < 1e-9 && q[0] > 50.0 && q[1] < -40.0 && q[0] < 80.0 && q[1] > -80.0
+            (q[2] - 75.0).abs() < 1e-9 && q[0] > 30.0 && q[1] < -20.0 && q[0] < 80.0 && q[1] > -80.0
         })
         .collect();
-    // The loop's points: 8 mm from its middle, all of the three quarters outside the corner.
-    let on_loop: Vec<usize> = layer
+    let d = |i: usize| (foot.points[i][0] - c[0]).hypot(foot.points[i][1] - c[1]);
+    // The quarter circle: 8 mm from the corner, outside both faces.
+    let on_arc: Vec<usize> = layer
         .iter()
         .copied()
-        .filter(|&i| {
-            let q = foot.points[i];
-            ((q[0] - mid[0]).hypot(q[1] - mid[1]) - 8.0).abs() < 1e-6
-        })
+        .filter(|&i| (d(i) - 8.0).abs() < 1e-6)
         .collect();
-    assert!(on_loop.len() >= 15, "{}", on_loop.len());
-    assert!(on_loop.iter().all(|&i| {
+    assert!(on_arc.len() >= 7, "{}", on_arc.len());
+    assert!(on_arc.iter().all(|&i| {
         let q = foot.points[i];
         q[0] >= c[0] - 1e-6 && q[1] <= c[1] + 1e-6
     }));
-    // Through the corner twice, both times straight on.
-    let through = layer
+    // It leaves the face 16 mm before the corner and comes back 16 mm after it.
+    let on = |x: f64, y: f64| {
+        layer
+            .iter()
+            .any(|&i| (foot.points[i][0] - x).abs() < 1e-6 && (foot.points[i][1] - y).abs() < 1e-6)
+    };
+    assert!(on(c[0] - 16.0, c[1]) && on(c[0], c[1] + 16.0));
+    // Nowhere nearer the corner than the bulb, except on the faces themselves.
+    assert!(layer.iter().all(|&i| d(i) > 7.0 || {
+        let q = foot.points[i];
+        q[0] <= c[0] + 1e-6
+            && q[1] >= c[1] - 1e-6
+            && (q[0] - c[0]).abs().min((q[1] - c[1]).abs()) < 1e-6
+    }));
+    // A smooth line round it: no turn sharper than 20° between moves, and full flow throughout.
+    let near: Vec<usize> = layer
         .iter()
-        .filter(|&&i| {
-            let q = foot.points[i];
-            (q[0] - c[0]).abs() < 1e-9 && (q[1] - c[1]).abs() < 1e-9
-        })
-        .count();
-    assert_eq!(through, 2);
-    // Half the plastic within half a line of the corner, the full bead on the loop.
-    let per_mm = |i: usize| foot.flow[i];
-    for &i in &layer {
-        let (a, b) = (foot.points[i - 1], foot.points[i]);
-        let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-        let near = (m[0] - c[0]).hypot(m[1] - c[1]) < 3.0;
-        if near {
-            assert!((per_mm(i) - 0.5).abs() < 1e-9, "{m:?}: {}", per_mm(i));
+        .copied()
+        .filter(|&i| d(i) < 25.0 && d(i - 1) < 25.0)
+        .collect();
+    assert!(near.len() > 25, "{}", near.len());
+    for w in near.windows(2) {
+        if w[1] != w[0] + 1 {
+            continue;
         }
+        let (a, b, q) = (foot.points[w[0] - 1], foot.points[w[0]], foot.points[w[1]]);
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [q[0] - b[0], q[1] - b[1]]);
+        let cos = (u[0] * v[0] + u[1] * v[1]) / (u[0].hypot(u[1]) * v[0].hypot(v[1]));
+        assert!(cos > 20f64.to_radians().cos(), "{b:?}: {cos}");
+        assert!((foot.flow[w[1]] - 1.0).abs() < 1e-9);
     }
-    assert!(on_loop.iter().all(|&i| (per_mm(i) - 1.0).abs() < 1e-9));
+    // At the leg's height all the way round.
+    assert!(
+        near.iter()
+            .all(|&i| (foot.points[i][2] - 75.0).abs() < 1e-9)
+    );
 }

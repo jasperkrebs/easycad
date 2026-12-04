@@ -30,8 +30,8 @@ param foot_corner  = "chamfer" of ["chamfer", "fillet"] "Corner shape"  when foo
 param foot_curve  = [[0, 0], [1, 1]]    "Height along the arm: from the leg (0) to the tip (1), from the leg's height (0) to the tip's (1)"
 
 group "Foot: the leg's corners"
-param corner_loop  = 0 mm  in 0..30 step 0.5  "Loop round each corner (radius; 0: a sharp turn)"
-param corner_cross = 50 %  in 10..100 step 1  "Extrusion where the loop crosses itself"  when corner_loop
+param corner_loop  = 0 mm  in 0..30 step 0.5  "Bulb round each corner (radius; 0: a sharp turn)"
+param corner_lead  = 0 mm  in 0..40 step 0.5  "Leaves the side this far before the corner (0: twice the radius)"  when corner_loop
 
 group "Foot: hollow arms"
 param tube        = true                "Arms open into a tube"
@@ -194,22 +194,25 @@ f_fo3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_A, 3)) + 2 * fil * (1 - fil) *
 f_fi3 = point(x: (1 - fil) ^ 2 * sample(x, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(x, item(f_J2, 3)) + fil ^ 2 * sample(x, item(f_D, 3)), y: (1 - fil) ^ 2 * sample(y, item(f_C, 3)) + 2 * fil * (1 - fil) * sample(y, item(f_J2, 3)) + fil ^ 2 * sample(y, item(f_D, 3)))
 f_mid3 = flatten([f_out3, pick(f_tfon, flatten([[f_So3], f_to3]), []), vertices(item(f_tips, 3)), pick(f_tfon, flatten([f_ti3, [f_Si3]]), []), f_in3])
 f_arm3 = pick(f_ch, pick(f_fil, flatten([[item(f_A, 3)], f_fo3, [item(f_B, 3)], f_mid3, [item(f_C, 3)], f_fi3, [item(f_D, 3)]]), flatten([[item(f_A, 3), item(f_B, 3)], f_mid3, [item(f_C, 3), item(f_D, 3)]])), flatten([[item(f_A, 3)], f_mid3, [item(f_D, 3)]]))
-# The leg's corners: a sharp 90° turn pulls the bead in across the corner. With a loop the line
-# runs straight on through the corner, turns a three-quarter circle outside it (tangent to both
-# sides, radius `corner_loop`), and comes back straight through the corner along the next side:
-# the bead's inside traces the leg's corner exactly, and the turning happens out in the loop.
-# Half a line before and after the corner on each pass are points of their own, so the square
-# where the line crosses itself can be extruded less (`corner_cross`).
+# The leg's corners: a sharp 90° turn pulls the bead in across the corner. With a bulb the line
+# leaves the side `cl_d` before the corner, swings out (an S-curve, a cubic Bézier) to `corner_loop`
+# outside the side, rounds the corner on a quarter circle of that radius about it, and swings back
+# onto the next side as far after it: no sharp turn and no crossing. The corner itself is left
+# rounded; both faces still lie flat on the wood.
 cl_r   = max(corner_loop, h + 0.5)
 cl_on  = greater(corner_loop, 0)
-cl_phi = series(0, 15, 19)
-cl_0  = flatten([[point(la - h * 1, -lb - h * 0), point(la, -lb), point(la + h * 1, -lb + h * 0)], point(x: la + cl_r * 1 - cl_r * 0 + cl_r * cos(cl_phi) * 0 + cl_r * sin(cl_phi) * 1, y: -lb + cl_r * 0 - cl_r * 1 + cl_r * cos(cl_phi) * 1 + cl_r * sin(cl_phi) * 0), [point(la - h * 0, -lb - h * 1), point(la, -lb), point(la + h * 0, -lb + h * 1)]])
+cl_d   = pick(greater(corner_lead, 0), corner_lead, 2 * cl_r)
+cl_k   = cl_d / 2
+cl_u0  = series(0, 1, 12) / 12
+cl_u1  = series(1, 1, 12) / 12
+cl_psi = series(0, 15, 7)
+cl_0  = flatten([point(x: (1 - cl_u0) ^ 3 * (la + (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (la + (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (la + (-cl_k)) + cl_u0 ^ 3 * (la), y: (1 - cl_u0) ^ 3 * (-lb) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-lb) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-lb + (-cl_r)) + cl_u0 ^ 3 * (-lb + (-cl_r))), point(x: la + cl_r * sin(cl_psi), y: -lb + (-cl_r * cos(cl_psi))), point(x: (1 - cl_u1) ^ 3 * (la + cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (la + cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (la) + cl_u1 ^ 3 * (la), y: (1 - cl_u1) ^ 3 * (-lb) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-lb + cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-lb + (cl_d - cl_k)) + cl_u1 ^ 3 * (-lb + cl_d))])
 cc_0  = pick(cl_on, cl_0, [point(la, -lb)])
-cl_1  = flatten([[point(la - h * 0, lb - h * 1), point(la, lb), point(la + h * 0, lb + h * 1)], point(x: la + cl_r * 0 - cl_r * -1 + cl_r * cos(cl_phi) * -1 + cl_r * sin(cl_phi) * 0, y: lb + cl_r * 1 - cl_r * 0 + cl_r * cos(cl_phi) * 0 + cl_r * sin(cl_phi) * 1), [point(la - h * -1, lb - h * 0), point(la, lb), point(la + h * -1, lb + h * 0)]])
+cl_1  = flatten([point(x: (1 - cl_u0) ^ 3 * (la) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (la) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (la - (-cl_r)) + cl_u0 ^ 3 * (la - (-cl_r)), y: (1 - cl_u0) ^ 3 * (lb + (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (lb + (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (lb + (-cl_k)) + cl_u0 ^ 3 * (lb)), point(x: la - (-cl_r * cos(cl_psi)), y: lb + cl_r * sin(cl_psi)), point(x: (1 - cl_u1) ^ 3 * (la) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (la - cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (la - (cl_d - cl_k)) + cl_u1 ^ 3 * (la - cl_d), y: (1 - cl_u1) ^ 3 * (lb + cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (lb + cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (lb) + cl_u1 ^ 3 * (lb))])
 cc_1  = pick(cl_on, cl_1, [point(la, lb)])
-cl_2  = flatten([[point(-la - h * -1, lb - h * 0), point(-la, lb), point(-la + h * -1, lb + h * 0)], point(x: -la + cl_r * -1 - cl_r * 0 + cl_r * cos(cl_phi) * 0 + cl_r * sin(cl_phi) * -1, y: lb + cl_r * 0 - cl_r * -1 + cl_r * cos(cl_phi) * -1 + cl_r * sin(cl_phi) * 0), [point(-la - h * 0, lb - h * -1), point(-la, lb), point(-la + h * 0, lb + h * -1)]])
+cl_2  = flatten([point(x: (1 - cl_u0) ^ 3 * (-la - (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-la - (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-la - (-cl_k)) + cl_u0 ^ 3 * (-la), y: (1 - cl_u0) ^ 3 * (lb) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (lb) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (lb - (-cl_r)) + cl_u0 ^ 3 * (lb - (-cl_r))), point(x: -la - cl_r * sin(cl_psi), y: lb - (-cl_r * cos(cl_psi))), point(x: (1 - cl_u1) ^ 3 * (-la - cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-la - cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-la) + cl_u1 ^ 3 * (-la), y: (1 - cl_u1) ^ 3 * (lb) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (lb - cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (lb - (cl_d - cl_k)) + cl_u1 ^ 3 * (lb - cl_d))])
 cc_2  = pick(cl_on, cl_2, [point(-la, lb)])
-cl_3  = flatten([[point(-la - h * 0, -lb - h * -1), point(-la, -lb), point(-la + h * 0, -lb + h * -1)], point(x: -la + cl_r * 0 - cl_r * 1 + cl_r * cos(cl_phi) * 1 + cl_r * sin(cl_phi) * 0, y: -lb + cl_r * -1 - cl_r * 0 + cl_r * cos(cl_phi) * 0 + cl_r * sin(cl_phi) * -1), [point(-la - h * 1, -lb - h * 0), point(-la, -lb), point(-la + h * 1, -lb + h * 0)]])
+cl_3  = flatten([point(x: (1 - cl_u0) ^ 3 * (-la) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-la) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-la + (-cl_r)) + cl_u0 ^ 3 * (-la + (-cl_r)), y: (1 - cl_u0) ^ 3 * (-lb - (-cl_d)) + 3 * cl_u0 * (1 - cl_u0) ^ 2 * (-lb - (cl_k - cl_d)) + 3 * cl_u0 ^ 2 * (1 - cl_u0) * (-lb - (-cl_k)) + cl_u0 ^ 3 * (-lb)), point(x: -la + (-cl_r * cos(cl_psi)), y: -lb - cl_r * sin(cl_psi)), point(x: (1 - cl_u1) ^ 3 * (-la) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-la + cl_k) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-la + (cl_d - cl_k)) + cl_u1 ^ 3 * (-la + cl_d), y: (1 - cl_u1) ^ 3 * (-lb - cl_r) + 3 * cl_u1 * (1 - cl_u1) ^ 2 * (-lb - cl_r) + 3 * cl_u1 ^ 2 * (1 - cl_u1) * (-lb) + cl_u1 ^ 3 * (-lb))])
 cc_3  = pick(cl_on, cl_3, [point(-la, -lb)])
 foot_loop = polyline(flatten([f_arm0, cc_0, f_arm1, cc_1, f_arm2, cc_2, f_arm3, cc_3]), closed: true)
 
@@ -308,9 +311,10 @@ mount_loop = polyline(flatten([m_arm0, m_arm1, m_arm2, m_arm3]), closed: true)
 # the curve drawn for it (read as the graph shows it), reached at the tip ring's near side; every
 # layer follows it, each move extruded for its own layer height.
 out_d    = max(0, distance(loop_r))
-# (The foot's corner loops, beyond both of the leg's faces, stay at the leg's height: they're no
-# arm.)
-f_out_d  = out_d * (1 - greater(abs(x), la + 0.01) * greater(abs(y), lb + 0.01))
+# (The foot's corner bulbs, round the leg's corners, stay at the leg's height and out of the
+# tube: they're no arm.)
+cl_zone  = less(sqrt((abs(x) - la) ^ 2 + (abs(y) - lb) ^ 2), cl_d + cl_r + 0.5) * cl_on
+f_out_d  = out_d * (1 - cl_zone)
 f_slope  = clamp(f_out_d / max(1, foot_arm - f_ring), 0, 1)
 f_map    = graph(sample(x, foot_curve), sample(y, foot_curve), f_slope, smooth: true, level: false)
 f_height = foot_h + (foot_tip_h - foot_h) * f_map
@@ -398,8 +402,8 @@ m_layers = seam(mount_loop, mount_seam) |> move(x: m_du * m_ux - m_dv * m_uy, y:
 open_max = max(0, tube_width / 2 - line)
 f_run    = max(1, foot_arm - f_ring)
 closing  = 1 - smoothstep(clamp((clamp((max(abs(x) - la, abs(y) - lb)) / f_run, 0, 1) - tube_end) / max(0.001, 1 - tube_end), 0, 1))
-arm_fb   = greater(abs(y), lb + 0.01) * less(abs(x), la - 0.01)
-arm_lr   = greater(abs(x), la + 0.01) * less(abs(y), lb - 0.01)
+arm_fb   = greater(abs(y), lb + 0.01) * less(abs(x), la - 0.01) * (1 - cl_zone)
+arm_lr   = greater(abs(x), la + 0.01) * less(abs(y), lb - 0.01) * (1 - cl_zone)
 # Where each layer sits: the same share of the way up on every line of the wall (so the layers
 # run smoothly along the arms, never stepping between neighbouring lines), closer where the tube
 # leans most at that height: its widest part, where it's fully open, on the lowest arm (the
@@ -418,9 +422,9 @@ f_open   = open_max * graph(sample(x, tube_curve), sample(y, tube_curve), f_t, s
 # along it: the leg's face and the tube joined, their edge curving up the height with the tube.
 # A chamfer runs along that edge, the same size all the way up: from `foot_chamfer` before it on
 # the face to as far out along the tube.
-# (Only the arm's own points on the face: not those of a corner loop, a line from the corner.)
-face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - line)
-face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - line)
+# (Only the arm's own points on the face: not where a corner bulb leaves it.)
+face_fb  = less(abs(abs(y) - lb), 0.01) * less(abs(x), la - cl_d * cl_on - line)
+face_lr  = less(abs(abs(x) - la), 0.01) * less(abs(y), lb - cl_d * cl_on - line)
 f_layers = seam(foot_loop, foot_seam) |> move(x: sign(x) * f_open * (arm_fb * closing + face_fb) + f_ring_x, y: sign(y) * f_open * (arm_lr * closing + face_lr) + f_ring_y, z: f_t * f_height)
 
 # ---- Screw holes through the walls into the leg: on the faces with four, the corners of the
@@ -454,10 +458,7 @@ gap_lr   = line + pick(four_x, open_2, open_4) + foot_chamfer
 tube_ok  = require(1, pick(screws, less(gap_fb, fb_in - sr) * less(gap_lr, lr_in - sr), 1), "The foot's tube opens the leg's face over a screw hole: make the tube narrower, move the screws further out (less far in) or switch the faces with four", warn: true)
 
 # ---- The two prints, each on the bed's centre, flat on the bed.
-# Where the corner loop crosses itself (within half a line of a corner, on both passes): less
-# plastic, so the two beads laid over each other there make one.
-cl_near = less(sqrt((abs(x) - la) ^ 2 + (abs(y) - lb) ^ 2), h + 0.01) * cl_on
-foot  = spiralize(f_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> adjust(extrude: 1 - (1 - corner_cross) * cl_near) |> skip(foot_holes) |> place(z: 0)
+foot  = spiralize(f_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> skip(foot_holes) |> place(z: 0)
 mount = spiralize(m_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> skip(mount_holes) |> place(z: height - top_thick, flip: true)
 
 # ---- The wood, shown in place: the leg from the floor up to the tabletop, the tabletop with a

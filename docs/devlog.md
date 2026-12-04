@@ -160,15 +160,16 @@ against the vendored three.js 0.186: all three lamp types build, settings and ex
 (zip about 24 MB for the default pendant). Open: not linked from the app or cached by the service
 worker; no automated test of its own.
 
-## 2026-12-05: pedestal table: loops round the leg's corners (recipe-developer)
+## 2026-12-05: pedestal table: bulbs round the leg's corners (recipe-developer)
 
 The owner's prints dragged the bead in at the leg's corners (a sharp 90° turn), and the wood
-can't take a fillet. "Loop round each corner" (radius, 0: off): straight on through the corner,
-a three-quarter circle outside it tangent to both sides, straight back through the corner along
-the next side; half the extrusion where the line crosses itself (setting, 50 %). The loops stay
-at the leg's height and out of the tube's way. Test: `the_leg_corners_can_be_looped`. Open: a
-print to set the radius; slower corners (`slow_bends`) or a dwell are the other ways if loops
-show too much.
+can't take a fillet. "Bulb round each corner" (radius, 0: off): the line leaves the side before
+the corner ("Leaves the side this far before the corner", 0: twice the radius), swings out on
+an S-curve, rounds the corner on a quarter circle of that radius about it and swings back onto
+the next side: no sharp turn, no crossing (the owner's drawing; it replaces a crossing
+three-quarter loop that came first). The corner is left rounded; the faces still lie on the
+wood. The bulbs stay at the leg's height and out of the tube's way. Test:
+`the_leg_corners_can_be_bulbed`. Open: a print to set the radius and lead.
 
 ## 2026-12-04: pedestal table: layers that climb only at the seam (recipe-developer)
 

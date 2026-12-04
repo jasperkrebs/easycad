@@ -51,13 +51,13 @@ old spiral, a layer a whole turn.
 ## The leg's corners
 
 The leg is square-cornered wood, so the foot's line can't round its corners; a sharp 90° turn
-drags the bead in across the corner. `Loop round each corner` (radius, 0 as it ships: a sharp
-turn) runs the line straight on through each corner, round a three-quarter circle outside it
-(tangent to both sides), and straight back through the corner along the next side: the bead's
-inside traces the leg's corner exactly, and the turning happens out in the loop, at that radius.
-Where the line crosses itself (half a line either side of the corner, on both passes) it lays
-`Extrusion where the loop crosses itself` (50 %), so the two beads there make one. The loops stay
-at the leg's height (not an arm's), and the tube leaves them alone. The top mount has no such
+drags the bead in across the corner. `Bulb round each corner` (radius, 0 as it ships: a sharp
+turn) rounds each corner outside the wood instead: the line leaves the side `Leaves the side
+this far before the corner` (0: twice the radius) before it, swings out on an S-curve, goes round
+a quarter circle of that radius about the corner, and swings back onto the next side as far
+after it. No sharp turn, and the line never crosses itself. The corner itself is left rounded
+(the bead doesn't fill it), but both faces still lie flat on the wood, and the screws hold it.
+The bulbs stay at the leg's height (not an arm's), and the tube leaves them alone. The top mount has no such
 corners: its line leaves the sides before the leg's corners, onto the arms.
 
 ## Tip holes
