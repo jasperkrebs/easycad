@@ -684,8 +684,15 @@ fn parts_explain_what_is_wrong() {
     // A port outside a component is the project's own (a socket); a part's own name can't
     // clash with it.
     assert!(parse("easycad 0.1\nport p = 1\n").is_ok());
-    let src = RINGS.replace("part b = ring(mount: a.out, r: 40 mm)", "port a = 1\npart b = ring()");
-    assert!(errors(&src).iter().any(|e| e.contains("`a` is defined twice")));
+    let src = RINGS.replace(
+        "part b = ring(mount: a.out, r: 40 mm)",
+        "port a = 1\npart b = ring()",
+    );
+    assert!(
+        errors(&src)
+            .iter()
+            .any(|e| e.contains("`a` is defined twice"))
+    );
     assert!(parse("easycad 0.1\ncomponent c\n  x = 1\n").is_err());
     assert!(parse("easycad 0.1\na.b = 1\n").is_err());
 }
