@@ -476,7 +476,7 @@ conversation {                               # optional; the engine ignores it
   and everything else stay exactly as they were. Saving the project saves that text.
 - **Choosing a preset** (later) changes only the values.
 - A saved project file may also hold the 3D view's custom colours, in a comment line
-  `#~ colors {…}` before the recipe (each part's colour and opacity, the light). The engine
+  `#~ colors {…}` before the recipe (each part's colour and opacity, the light, the bulb). The engine
   ignores it as any comment; the app reads it when the file opens.
 - **The printer's settings belong to the project** (23 Nov 2026): the file keeps them in a
   comment line `#~ printer {"printer": "p1p", "settings": {"filament.nozzle": 215, …}}`, every

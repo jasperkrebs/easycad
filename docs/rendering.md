@@ -19,6 +19,26 @@ device).
 | E14 | 28 × 45 mm | 2 mm | P45 (round) | 45 mm | 58 mm (about 80 mm with the cap) |
 | custom | the recipe's thread (`thread_d` or `socket_d`) × `socket_h` (else 55) | `thread_pitch` or `socket_pitch` | A60, P45 under 34 mm | | |
 
+**Bulbs** (5 Dec 2026): each socket also takes tube bulbs, slimmer than its pear, so a shade can
+come closer to the bulb or end nearer its socket. All frosted (opal). Chosen in the Plan's light
+bar, kept with the project's colours (so in its file), the same bulb in the 3D view, the Plan and
+the render (`BULBS`, `withBulb` in `fixture.js`):
+
+| Socket | Bulb | Glass Ø × overall length | From |
+|---|---|---|---|
+| E27 | A60 (pear, the default) | 60 × 108 mm | IEC 60064 |
+| E27 | T30 | 30 × 130 mm | T30 E27 tubes (filament ones are sold at this size) |
+| E27 | T38 | 38 × 126 mm | Airam TUB37 opal |
+| E27 | T45 | 45 × 152 mm | Airam TUB45 opal |
+| E14 | P45 (round, the default) | 45 × 80 mm | IEC 60064 |
+| E14 | T20 | 20 × 115 mm | T20 E14 tubes |
+| E14 | T25 | 25 × 85 mm | T25 E14 opal |
+| E14 | T20, long | 20 × 210 mm | the frosted E14 "Tube 210" |
+
+A tube is drawn with a short shoulder from the cap out to its diameter, straight down and a round
+end. Makers' lengths vary by a few millimetres: check the bulb you buy. In the render the light
+is still a ball at the bulb's middle, as wide as the glass.
+
 The holder sizes are the ones the recipes already use (the shade's thread on the body, the
 Petal's body heights); the bulbs are the IEC 60064 shapes, sizes as manufacturers
 list them (worth checking against a datasheet before designing to the millimetre). The cable

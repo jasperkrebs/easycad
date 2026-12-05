@@ -9,6 +9,21 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-05: light in the Plan; tube bulbs (claude/stoic-rubin-a9kl9m)
+
+- **Light in the Plan** (the rays button): the bulb's light traced through the shades in the
+  section, a ray splitting at each shade: through it in its colour (1 − how solid), back off it
+  mirrored (dashed), the rest taken by dark colours; the socket and cap take what reaches them.
+  Chips show direct light and light after 1, 2, 3+ walls; the bar gives where it goes (down,
+  sideways, up, taken), each ray counted by the ring it lights round the axis. 180 rays, four
+  walls deep, about 550 lines for the Lamp; traced again only when the parts, looks or bulb change.
+  `web/js/light2d.js`, tests in `scripts/light.test.mjs`.
+- **Tube bulbs:** E27 T30, T38, T45; E14 T20, T25, T20 long, besides the A60 and P45, frosted,
+  sizes from makers' datasheets ([rendering.md](rendering.md)). Chosen in the light's bar, kept
+  with the project's colours (in its file), shown in the 3D view, the Plan and the render.
+- Open: bounces are mirrored (a printed wall scatters them); 2D only; the render's light is a ball
+  at a tube's middle, not along it.
+
 ## 2026-12-02: a brim for any print, the Coil's Start group, every template's start checked (start-group)
 
 The owner wanted to tune a print's start himself, in the app, the way other projects allow. Five
