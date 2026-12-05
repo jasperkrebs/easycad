@@ -73,7 +73,7 @@ component shade "Shade"
   param direction  = "up" of ["up", "down"]          "Goes"  @ask
   param along      = 0 mm    in 0..1000 step 1       "How far along the section it sits (on the socket: how far back the holder sits from where the start opens out)"
   param between    = 0       in 0..30 step 1         "Shades in between (each threaded on the one inside it, blending from the shade it's on into this one)"
-  param blend      = 0.5     in 0..1 step 0.001      "Blend (0: the shade it blends from, 1: the one it blends into)"  @hidden
+  param blend      = 0.5     in 0..1 step 0.001      "Blend (0: the shade it blends from, 1: the one it blends into)"  when shape = "blend"
 
   group "Shape"
   param shape      = "cone" of ["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube", "blend"] "Shape"  @ask
@@ -93,6 +93,9 @@ component shade "Shade"
   param flatness   = 0.5     in 0.05..1 step 0.05    "Flatness (height ÷ width)"  when shape = "flat sphere"
   param own_at     = 50 %    in 5..95                "Middle point's height"  when shape = "own"
   param own_r      = 50 mm   in 5..250               "Middle point's radius"  when shape = "own"
+  param bl_wider   = 0 mm    in -200..200 step 0.5   "Opening wider by (diameter; the throat stays)"  when shape = "blend"
+  param bl_taller  = 0 mm    in -200..200 step 0.5   "Taller by"  when shape = "blend"
+  param bl_bulge   = 0 mm    in -100..100 step 0.5   "Bulge (out in the middle; − in)"  when shape = "blend"
   param closed     = false                           "Closed end (a flat disc, printed first)"
   param closed_fillet = 10 mm in 0..100 step 1       "Closed end's fillet"  when closed
   param closed_layer = 0 mm  in 0..10 step 0.1       "Disc layer height (0: the shade's)"  when closed
@@ -282,8 +285,10 @@ component shade "Shade"
   bl_bf    = bl_bs / max(item(bl_bs, bl_bn - 1), 0.000000001)
   bl_t     = clamp(blend, 0, 1)
   bl_r0    = graph(bl_af, bl_ar, bl_u) + bl_t * (graph(bl_bf, bl_br, bl_u) - graph(bl_af, bl_ar, bl_u))
-  blend_r  = bl_r0 - item(bl_r0, 0) + r_t
-  blend_z  = graph(bl_af, bl_az, bl_u) + bl_t * (graph(bl_bf, bl_bz, bl_u) - graph(bl_af, bl_az, bl_u))
+  # Its own fine tuning on top: the opening wider (growing along the curve), taller, and a
+  # bulge in the middle; the throat stays where it is.
+  blend_r  = bl_r0 - item(bl_r0, 0) + r_t + bl_wider / 2 * bl_u + bl_bulge * sin(180 * bl_u)
+  blend_z  = graph(bl_af, bl_az, bl_u) + bl_t * (graph(bl_bf, bl_bz, bl_u) - graph(bl_af, bl_az, bl_u)) + bl_taller * bl_u
   bl_i     = series(0, 1, 97)
   bl_next  = min(bl_i + 1, 96)
   bl_prev  = max(bl_i - 1, 0)

@@ -498,8 +498,16 @@ pub fn set_between(src: &str, outer: &str, count: usize) -> Result<String, Strin
             format!("blend_to: {outer}.shape_curve"),
             format!("blend: {}", format_number((t * 1000.0).round() / 1000.0)),
         ];
+        // The same shade in between before (by name): its own fine tuning stays.
+        let before = old.iter().find(|q| q.name == *name);
         for q in &c.body.params {
             if NOT_BLENDED.contains(&q.name.as_str()) || !for_blends(q) {
+                continue;
+            }
+            if only_blends(q) {
+                if let Some(v) = before.and_then(|b| text(b, &q.name)) {
+                    args.push(format!("{}: {v}", q.name));
+                }
                 continue;
             }
             let given = p.args.iter().any(|a| a.name == q.name)
@@ -570,6 +578,15 @@ pub fn set_between(src: &str, outer: &str, count: usize) -> Result<String, Strin
 }
 
 /// Whether a setting applies to a blend: not one only for other shapes (`when shape = "cone"`).
+/// A setting only a blend has (`when shape = "blend"`): a shade in between's own fine tuning,
+/// kept when the shades in between are written again.
+fn only_blends(q: &crate::ast::Param) -> bool {
+    q.when.as_ref().is_some_and(|w| {
+        w.parts()
+            .any(|c| c.name == "shape" && !c.not && c.values == [Literal::Text("blend".into())])
+    })
+}
+
 fn for_blends(q: &crate::ast::Param) -> bool {
     q.when.as_ref().is_none_or(|w| {
         w.parts().filter(|c| c.name == "shape").all(|c| {

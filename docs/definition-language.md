@@ -453,7 +453,8 @@ part tube = shade(mount: main.end_out, shape: "tube", height: 300 mm)
   settings marked `@mark` are on their marks' bars only, not on the part's.
 - Commands: `addPart(component, name, values)` adds a `part` line after the last one;
   `removePart(name)` removes it, with every part mounted on it; `setBetween(outer, count)` writes
-  that many blended parts between a part and the one it's mounted on (the lamp's shades in
+  that many blended parts between a part and the one it's mounted on (written again, each keeps
+  its own blend-only settings, `when shape = "blend"`: its fine tuning) (the lamp's shades in
   between, [lamp-builder.md](lamp-builder.md)).
 
 ### Project header, presets and conversation

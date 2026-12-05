@@ -1620,6 +1620,68 @@ fn shades_in_between_blend_from_the_inner_shade_into_the_outer() {
 /// "Shades in between" on the outer shade (`set_between`): the parts written before it, each on
 /// the one inside it, the outer one on the last; asked again, they're replaced; 0 takes them out
 /// and puts the outer shade back on the inner one.
+/// The shades in between are the base: each can be fine-tuned (its blend, its opening wider,
+/// taller, a bulge), and the tuning stays when the number in between changes.
+#[test]
+fn a_shade_in_between_is_fine_tuned_and_keeps_it() {
+    let src = LAMP.replace(
+        "part main = shade(shape: \"sphere\", end_straight: true)",
+        "part main = shade(shape: \"cone\", opening: 160, transition: 200, fillet: 20, start_len: 100, end_straight: true)\n\
+         part outer = shade(mount: main.start_out, shape: \"bell\", opening: 400, transition: 230, start_len: 20, fillet: 30, max_angle: 70, end_straight: true)",
+    );
+    let three = set_between(&src, "outer", 3).unwrap();
+    let base = run(&three);
+    let opening = |e: &Evaluation| port(e, "outer_2.end_out").to_vec();
+    let before = opening(&base);
+    let tuned = set_values(
+        &three,
+        &[
+            ("outer_2.bl_wider".into(), Literal::Number(40.0)),
+            ("outer_2.bl_taller".into(), Literal::Number(10.0)),
+        ],
+    )
+    .unwrap();
+    let e = run(&tuned);
+    let errors: Vec<_> = e
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let after = opening(&e);
+    // 40 mm wider: 20 mm more radius at the opening; 10 mm taller (its straight end, following
+    // the curve's new lean, a little more); the throat where it was.
+    assert!(
+        (after[0] - before[0] - 20.0).abs() < 0.5,
+        "{before:?} {after:?}"
+    );
+    assert!(
+        (after[1] - before[1] - 10.0).abs() < 2.0,
+        "{before:?} {after:?}"
+    );
+    assert!(close(
+        port(&e, "outer_2.start_out")[0],
+        port(&base, "outer_2.start_out")[0]
+    ));
+    // Four in between now: outer_2 keeps its tuning (and gets its new blend), the others none.
+    let four = set_between(&tuned, "outer", 4).unwrap();
+    let line = four
+        .lines()
+        .find(|l| l.starts_with("part outer_2 "))
+        .unwrap();
+    assert!(
+        line.contains("bl_wider: 40 mm")
+            && line.contains("bl_taller: 10 mm")
+            && line.contains("blend: 0.4"),
+        "{line}"
+    );
+    assert!(
+        !four
+            .lines()
+            .any(|l| l.starts_with("part outer_3 ") && l.contains("bl_wider"))
+    );
+}
+
 /// A cone and a bell of about the same height, the outer throat shorter (each shade leaves the
 /// one inside it a little lower): the shades in between nest a line apart without touching.
 #[test]

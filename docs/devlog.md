@@ -27,6 +27,13 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   layer where there's nothing to fill); a stroke bolder than one bead.
 
 
+## 2026-12-05: shades in between, fine-tuned one by one (claude/stoic-rubin-a9kl9m)
+
+- The shades in between are the base, each one then tunable: **Blend** (now shown), **Opening
+  wider by**, **Taller by** and **Bulge**, on top of its blended curve. `set_between` keeps a
+  shade's own blend-only settings when the number in between changes.
+
+
 ## 2026-12-05: shades in between (claude/stoic-rubin-a9kl9m)
 
 - **Lamp: "Shades in between"** on a shade mounted on another (its settings and its Plan bar,

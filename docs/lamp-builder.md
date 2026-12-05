@@ -112,6 +112,13 @@ between theirs. It's the `set_between` rewrite (`crates/lang/src/rewrite.rs`): c
 count rewrites the parts, 0 takes them out; removing one of them lowers the count. A part
 mounted on one of them has to come off first.
 
+The blends are the base; each one can then be **fine-tuned** in its own settings: its **Blend**
+(how far from the inner shade to the outer one it sits), **Opening wider by** (diameter, growing
+along the curve, the throat staying), **Taller by**, and a **Bulge** (out in the middle, or in),
+as well as its start length, fillet and the rest. The settings only a blend has (`when shape =
+"blend"`) stay with it when the number in between changes (by name: `outer_2` keeps its tuning);
+its blend is set again from its place.
+
 The shades in between sit a line apart at the throat; higher up they only keep apart if the inner
 and outer shade drift apart there. Shades of about the same height, the outer's throat shorter
 (each shade leaving the one inside it a little lower, the start lengths stepping down), nest
