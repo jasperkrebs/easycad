@@ -8,6 +8,61 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-05: log spiral shades (PH), and walls past 90° on the robot (claude/stoic-rubin-a9kl9m)
+
+- **Log spiral** shade shape in the lamp ([lamp-builder.md](lamp-builder.md)): a logarithmic
+  spiral round the bulb's centre, every ray meeting the wall at the **Spiral angle**; from the
+  fillet out to the opening. The light (the socket face plus **Light's centre**, 0: the
+  socket's own bulb) rides along every port as its eighth number. Shades in between two log
+  spirals are log spirals on the same light, so they nest, PH-style.
+- **Past 90°:** along the surface a wall may lean past 90° and come back down (`vase_revolve`
+  with `surface: true` takes such a profile); the shade warns it's for the robot. By height it's
+  an error saying so (a bell or dome wider than it is tall too, instead of only "make it
+  smaller"). The lamp has the Petal's **Robot arm** switch (`tilt`).
+- Opening diameters up to 1000 mm.
+- Open: not printed. The robot hasn't printed a wall past 90° yet (the nozzle tilts at most 60°,
+  so past 90° it lays the bead at 30°+ off the wall). The app's bulb choice (Plan, Render) and the
+  recipe's Light's centre are set separately.
+
+## 2026-12-05: the Ampersand logo, one continuous line woven where it crosses (claude/stoic-rubin-a9kl9m)
+
+- **Ampersand logo** template (`logo.easycad`, [logo.md](logo.md)): the owner's ampersand, one
+  stroke, printed on the G1 as **one continuous line**: back and forth a layer a pass, climbing
+  before each end and turning back on itself, no travel. Each crossing is shared: the first
+  passage to arrive dips and lays half the layer, the second runs across on top; the roles swap
+  every pass, so the strands interlace, and the last pass puts the later stroke on top.
+- **`weave`** (`crates/core/src/weave.rs`): any flat stroke; every move extrudes what's empty under
+  the nozzle (a height map of the passes so far), so nothing is laid twice and whatever a pass
+  leaves short the next one fills. **`toolpath(…, layered: true)`**: passes that start where the
+  last ended carry straight on, each counted as a layer.
+- The template tests' hang check leaves out the two bead widths after a turn back on itself: the
+  simulation takes the fresh bead under the nozzle for its own and reads the turn as hanging.
+- Seen in the fuzz test: the Champagne glass with a 1 mm arc step (a damaged recipe) takes over
+  20 s in a debug build; a template named to sort first lands a case on it. Not changed here.
+- Open: not printed yet. The turns lay a little extra on the ends (a line's length at 70 % of a
+  layer where there's nothing to fill); a stroke bolder than one bead.
+
+
+## 2026-12-05: shades in between, fine-tuned one by one (claude/stoic-rubin-a9kl9m)
+
+- The shades in between are the base, each one then tunable: **Blend** (now shown), **Opening
+  wider by**, **Taller by** and **Bulge**, on top of its blended curve. `set_between` keeps a
+  shade's own blend-only settings when the number in between changes.
+
+
+## 2026-12-05: shades in between (claude/stoic-rubin-a9kl9m)
+
+- **Lamp: "Shades in between"** on a shade mounted on another (its settings and its Plan bar,
+  "N between"): that many shades between the two, each threaded on the one inside it, their
+  curves tweened from the inner shade's to the outer's by arc length, their numbers part way.
+  They follow the two shades live. A new shape, `blend`, and the `set_between` rewrite (also
+  the `setBetween` command); inputs can be `@hidden`.
+- Tests: the throats step a line plus the fit, the openings step evenly, the rewrite writes,
+  replaces and removes them, and a similar cone/bell pair with staggered throats nests with no
+  collisions.
+- Open: shades of very different heights converge near the top and touch (the collision warning
+  shows it); a blend that keeps a minimum gap is a possible next step.
+
 
 ## 2026-12-05: the Champagne glass, a double wall in one line (Brunos-branch)
 

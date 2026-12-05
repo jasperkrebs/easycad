@@ -618,7 +618,7 @@ impl<'a> Runner<'a> {
                 } else {
                     vec![Literal::Text(input.default.clone())]
                 },
-                attrs: Vec::new(),
+                attrs: input.attrs.clone(),
                 when: None,
                 line: input.span.line,
                 part: Some(input.part.clone()),

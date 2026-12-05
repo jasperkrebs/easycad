@@ -56,6 +56,7 @@ const ASSETS = [
   './templates/petal.easycad',
   './templates/coil.easycad',
   './templates/champagne-glass.easycad',
+  './templates/logo.easycad',
   './pkg/easycad_wasm.js',
   './pkg/easycad_wasm_bg.wasm',
   './vendor/anthropic/anthropic-sdk.min.mjs',

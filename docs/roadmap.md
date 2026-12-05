@@ -12,9 +12,12 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
 - **Recipes** (`.easycad`): a project is a small text file (settings and steps) that reopens
   with its settings window; templates for every EasyGCode project (spiral disc, thread
   connector, lampshade, bend stool, vessel) plus the salt & pepper shaker, the **Lamp** (shades
-  that screw into each other, [lamp-builder.md](lamp-builder.md)) and the **Petal** (the
+  that screw into each other, and shades in between that tween one into another, log spiral shades round the bulb as
+  Poul Henningsen's, walls past 90° along the surface for the robot,
+  [lamp-builder.md](lamp-builder.md)) and the **Petal** (the
   Thread Lampshade Sketcher's pendant, printable; it opens the sketcher's settings files,
-  [petal.md](petal.md)) and the **Champagne glass** (a glass inside a straight cylinder, one line a
+  [petal.md](petal.md)) and the **Ampersand logo** (the logo drawn in one stroke, printed as one
+  continuous line, its crossings interlaced, [logo.md](logo.md)) and the **Champagne glass** (a glass inside a straight cylinder, one line a
   layer, [glass.md](glass.md)) and the **Nutcracker** (a cap and a key that screws
   into it, flattening into a handle, [nutcracker.md](nutcracker.md)) and the **Coat hanger**
   (EasyGCode's, simpler: hooks on the front, two hanging pockets, [coat-hanger.md](coat-hanger.md))
@@ -87,7 +90,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
   (it rolls the tool and eases the tilt to keep them); collisions are a script
   (`scripts/robot-check.py`, on the handover's model), not in the app; the screw calibration (30
   per mm³/s) is from the handover's numbers, not measured; no travels or machine events on the
-  robot; the print time estimate doesn't know the robot's speed cap.
+  robot; the print time estimate doesn't know the robot's speed cap. A lamp wall past 90° (along
+  the surface) hasn't been printed on it: the nozzle tilts at most 60°.
 
 ### Recipes and projects (recipe-developer)
 

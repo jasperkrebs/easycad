@@ -15,7 +15,9 @@ pub use ast::{
 pub use error::ParseError;
 pub use expand::{Expanded, expand};
 pub use parser::{RESERVED, parse};
-pub use rewrite::{add_part, format_literal, format_number, remove_part, set_printer, set_values};
+pub use rewrite::{
+    add_part, format_literal, format_number, remove_part, set_between, set_printer, set_values,
+};
 
 #[cfg(test)]
 mod tests;
