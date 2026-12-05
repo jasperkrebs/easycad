@@ -28,18 +28,24 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 ## 2026-12-05: light in the Plan; tube bulbs (claude/stoic-rubin-a9kl9m)
 
-- **Light in the Plan** (the rays button): the bulb's light traced through the shades in the
-  section, a ray splitting at each shade: through it in its colour (1 − how solid), back off it
-  mirrored (dashed), the rest taken by dark colours; the socket and cap take what reaches them.
-  Chips show direct light and light after 1, 2, 3+ walls; the bar gives where it goes (down,
-  sideways, up, taken), each ray counted by the ring it lights round the axis. 180 rays, four
-  walls deep, about 550 lines for the Lamp; traced again only when the parts, looks or bulb change.
-  `web/js/light2d.js`, tests in `scripts/light.test.mjs`.
+- **Light in the Plan** (the rays button): a soft picture of where the bulb's light goes in the
+  section, on a dark ground. First made as ray lines (180 rays, mirror bounces): the light after
+  a shade looked as hard as the direct light, so redone the same day as many light particles
+  added into a grid. 90,000 particles leave the bulb's frosted glass from all over it (a pear and
+  a tube alike; the first version had a pear's light from one point, a tube's from several), go
+  through a shade in its colour or back off it, spread by the plastic's roughness; their paths
+  are added into a grid per how many walls they've met, mirrored, blurred and toned to the screen.
+  Worked out in a worker (`web/js/light.worker.js`), batch by batch (about a second on a laptop),
+  and again when what it shows changes. Chips show direct light and light after 1, 2, 3+ walls;
+  the bar gives where it goes (down, sideways, up, taken). `web/js/light2d.js`, tests in
+  `scripts/light.test.mjs`.
 - **Tube bulbs:** E27 T30, T38, T45; E14 T20, T25, T20 long, besides the A60 and P45, frosted,
-  sizes from makers' datasheets ([rendering.md](rendering.md)). Chosen in the light's bar, kept
-  with the project's colours (in its file), shown in the 3D view, the Plan and the render.
-- Open: bounces are mirrored (a printed wall scatters them); 2D only; the render's light is a ball
-  at a tube's middle, not along it.
+  sizes from makers' datasheets ([rendering.md](rendering.md)). Chosen at the Plan's top (whether
+  the light shows or not) and in the Render tab's Light group, kept with the project's colours (in
+  its file), shown in the 3D view, the Plan and the render. The Render tab's "Bulb" (lumens) is now
+  "Bulb's light".
+- Open: 2D only (a fall-off with distance stands in for the third dimension); walls are thin; the
+  render's light is a ball at a tube's middle, not along it.
 
 ## 2026-12-02: a brim for any print, the Coil's Start group, every template's start checked (start-group)
 

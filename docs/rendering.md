@@ -20,8 +20,8 @@ device).
 | custom | the recipe's thread (`thread_d` or `socket_d`) × `socket_h` (else 55) | `thread_pitch` or `socket_pitch` | A60, P45 under 34 mm | | |
 
 **Bulbs** (5 Dec 2026): each socket also takes tube bulbs, slimmer than its pear, so a shade can
-come closer to the bulb or end nearer its socket. All frosted (opal). Chosen in the Plan's light
-bar, kept with the project's colours (so in its file), the same bulb in the 3D view, the Plan and
+come closer to the bulb or end nearer its socket. All frosted (opal). Chosen at the Plan's top
+(or in the Render tab's Light group), kept with the project's colours (so in its file), the same bulb in the 3D view, the Plan and
 the render (`BULBS`, `withBulb` in `fixture.js`):
 
 | Socket | Bulb | Glass Ø × overall length | From |

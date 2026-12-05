@@ -2370,16 +2370,32 @@ body[data-render] .view-legend {
   stroke-linecap: round;
 }
 
-.plan-light line {
-  stroke-width: 1.2;
-  stroke-linecap: round;
+/* Lit: the light's picture on a dark ground; the drawing's text and axis light on it. */
+.plan-glow {
+  pointer-events: none;
+}
+
+.plan-night {
+  pointer-events: none;
+}
+
+.plan.lit .plan-label {
+  fill: #aab1bd;
+}
+
+.plan.lit .plan-part.selected .plan-label {
+  fill: #f2f4f7;
+}
+
+.plan.lit .plan-axis {
+  stroke: rgba(255, 255, 255, 0.18);
 }
 
 .plan-light-bar {
   position: absolute;
   top: 8px;
   left: 8px;
-  right: 56px;
+  max-width: calc(100% - 72px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

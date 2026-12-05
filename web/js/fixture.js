@@ -253,20 +253,6 @@ export function bulbCentre(f) {
 }
 
 /**
- * Where a frosted bulb's light comes from, as depths below the glass's top: the pear's sphere's
- * centre; along a tube's length, its glow being as long as the tube.
- * @param {ReturnType<typeof socketOf>} f
- * @returns {number[]}
- */
-export function bulbEmitters(f) {
-  if (shapeOf(f) !== 'tube') return [bulbCentre(f)];
-  const R = f.glass / 2;
-  const [a, b] = [Math.max(4, 1.2 * Math.abs(R - f.cap / 2)) + R / 2, f.glassL - R];
-  const n = Math.max(2, Math.min(7, Math.round((b - a) / 20) + 1));
-  return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
-}
-
-/**
  * The holder as a closed lathe profile [radius, height above the socket face]: the body (its
  * edges softened), then the cable gland on top.
  * @param {ReturnType<typeof socketOf>} f
@@ -388,8 +374,9 @@ export function socketSection(f, theta = 0) {
  * bulb) on both sides of the axis, and the cable's two edges going up `cable` mm.
  * @param {NonNullable<ReturnType<typeof fixtureOf>>} fx
  * @param {number} [cable]
- * @returns {{ socket: number[][], cap: number[][], bulb: number[][], cable: number[][][], lights: number[][] }}
- *   `lights`: where the bulb's light comes from (`bulbEmitters`), on the axis
+ * @returns {{ socket: number[][], cap: number[][], bulb: number[][], cable: number[][][], glow: number[][] }}
+ *   `glow`: the bulb's glass that gives the light (frosted: all of it), one side of the axis, from
+ *   the cap to the tip
  */
 export function fixtureOutline(fx, cable = 1000) {
   const z = (s) => fx.face + fx.up * s;
@@ -410,7 +397,7 @@ export function fixtureOutline(fx, cable = 1000) {
     cap: [...capSection(fx, 0).map(([r, s]) => [r, z(s - drop)]), ...capSection(fx, Math.PI).map(([r, s]) => [-r, z(s - drop)]).reverse()],
     bulb: both(bulbProfile(fx), (s) => -(drop + CAP_SHOWS + s)),
     cable: [-1, 1].map((side) => [[(side * CABLE_D) / 2, z(top)], [(side * CABLE_D) / 2, z(top + cable)]]),
-    lights: bulbEmitters(fx).map((d) => [0, z(-(drop + CAP_SHOWS + d))]),
+    glow: bulbProfile(fx).slice(1).map(([r, s]) => [r, z(-(drop + CAP_SHOWS + s))]),
   };
 }
 
