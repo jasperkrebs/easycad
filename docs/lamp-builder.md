@@ -230,20 +230,28 @@ The lamp builder is a new template, **Lamp**.
   - **Light** (5 Dec 2026, redone the same day; the rays button under the bulb button): a picture
     of where the bulb's light goes in the section, on a dark ground, like the light illustrations
     made for the Thread Lamp (`web/js/light2d.js`, worked out in a worker, `light.worker.js`).
-    90,000 light particles leave the frosted glass from all over its surface (a pear and a tube
-    alike), each spread round its way out; at a shade each one goes through in the shade's colour
-    (its custom colour; by 1 − how solid it is) or comes back off it in its colour too, less what a
-    dark colour takes (white plastic gives back 85 %); the plastic's roughness spreads both (most
-    of the light a printed wall lets through leaves it scattered all round). The socket and the
-    cap take what reaches them. Each particle's path is added into a grid (one per how many walls
-    it has met), mirrored (the lamp is round), blurred a little and brought into the screen's
-    range (the brightest 1 % white); light thins out with the way it has come, as in a room. It
+    90,000 light particles leave the frosted glass from all over its surface (by area: a pear and
+    a tube alike), each spread round its way out by the cosine law, and are **followed in 3D**
+    (since 5 Dec 2026; before, in the flat section): each wall is its profile
+    turned round the axis (cones' bands, rings, cylinders), so light crosses the lamp, passes
+    beside the axis and meets a wall at a slant as it does. At a shade each one goes through in
+    the shade's colour (its custom colour; by 1 − how solid it is) or comes back off it in its
+    colour too, less what a dark colour takes (white plastic gives back 85 %); the plastic's
+    roughness spreads both (most of the light a printed wall lets through leaves it scattered all
+    round). The socket and the cap take what reaches them. The picture is how much light passes
+    through each cell of the section: the path through the cell's ring round the axis per the
+    ring's size (the fluence: what a camera sees of the light in a slightly hazy room), one grid
+    per how many walls it has met, blurred a little and brought into the screen's range (the
+    brightest 1 % white). So it falls off with the distance squared, as light does, with no
+    made-up fall-off (`traced in 3D: in the open the light falls off as the distance squared`). It
     works out in a second or two, sharper batch by batch, and again when the parts, their looks,
     the bulb or how far apart they're taken change while it shows. The bar: which light shows
     (**Direct**, after **1**, **2**, **3+** walls) and where it goes: down, sideways (within 60°
-    of level), up, and taken (by the walls and the socket), each particle counted by the ring it
-    stands for round the axis, so about the 3D lamp's. Shown or not and which light are
-    remembered on the device. A sketch, not a measurement: 2D, a wall is its centre line.
+    of level), up, and taken (by the walls and the socket), each particle's own way out of the 3D
+    lamp. Shown or not and which light are remembered on the device. Not a photometric
+    measurement (a wall is its centre line, one albedo for every plastic), but the geometry and
+    the fall-off are real. The view's **PNG** keeps the light: its ground and picture are painted
+    under the drawing (Safari leaves a picture inside an SVG out when it draws one).
 - A setting changed anywhere (the bar, a slider) writes only that setting into the part's line.
 - **Shade layers** (12 Nov 2026; the Print group's `shade_layer` and `shade_line`, 0: the pitch
   and the line): the threads print at the pitch and the line, the shades between them at their

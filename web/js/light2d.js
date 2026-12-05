@@ -1,17 +1,20 @@
 // Light in the plan: where the bulb's light goes, as a soft picture of the light in the plan's
-// cross-section (the lamp cut through its axis). Many light particles leave the frosted glass,
-// from all over its surface, each spread round its way out (a frosted bulb glows evenly). At a
-// shade each one goes through (in the wall's colour, by how much the wall lets through) or comes
-// back off it (in its colour too, less what a dark colour takes); the plastic's roughness spreads
-// both (a printed wall frosts the light). The socket and the bulb's cap take what reaches them.
-// The light's path is added into a grid of cells, one grid per how many walls the light has met
-// (0: the bulb's direct light; 1, 2, 3 or more), which is what the picture shows, blurred a
-// little and made to fit the screen's range (the brightest few percent white).
+// cross-section (the lamp cut through its axis). Light particles leave the frosted glass from all
+// over its surface, each spread round its way out (a frosted bulb glows evenly), and are followed
+// in 3D: the walls are their profiles turned round the axis (cones' bands, rings, cylinders), so
+// a particle can cross the lamp, pass beside the axis, or meet a wall at a slant, as light does.
+// At a shade each one goes through (in the wall's colour, by how much the wall lets through) or
+// comes back off it (in its colour too, less what a dark colour takes); the plastic's roughness
+// spreads both (a printed wall frosts the light). The socket and the bulb's cap take what reaches
+// them. The picture is how much light passes through each cell of the cut: the length of path
+// through the cell's ring round the axis per the ring's size (a fluence, as a camera would see
+// the light in a slightly hazy room), so it falls off with the distance squared as it does, with
+// no made-up fall-off. One grid per how many walls the light has met (0: the bulb's direct light;
+// 1, 2, 3 or more), blurred a little and made to fit the screen's range (the brightest 1 % white).
+// The shares going down, sideways and up are the particles' own (each one a share of the bulb).
 //
-// It's a sketch, not a photometric model: two dimensions (the section; light thins out with the
-// distance it has come, as in a room, by an extra fall-off), walls as thin as their centre line.
-// The share going down, sideways and up counts each particle by the ring round the axis it stands
-// for (a particle along the axis stands for little of the bulb's light).
+// Not photometric (walls as thin as their centre line, one albedo for every plastic), but the
+// geometry and the fall-off are real.
 //
 // Pure (no DOM), so the node tests can check it; the plan runs it in a worker
 // (`light.worker.js`), a batch at a time. Lengths in mm, colours as RGB 0..1.
@@ -87,7 +90,8 @@ export function makeLight(scene) {
   const light = scene.light || [1, 1, 1];
   const top = Math.max(...light) || 1;
   const colour = light.map((c) => c / top);
-  const up = scene.up || [0, 1];
+  // The lamp's up, along the axis (the plane's y is the axis: z in 3D).
+  const upZ = (scene.up || [0, 1])[1] < 0 ? -1 : 1;
   const geo = buildGeometry(scene.walls || [], scene.blockers || [], new Map(scene.offsets || []));
   const [x0, y0, x1, y1] = scene.box;
   const cells = Math.max(16, Math.min(1200, Math.round(scene.cells || CELLS)));
@@ -95,29 +99,36 @@ export function makeLight(scene) {
   const nx = Math.max(1, Math.ceil((x1 - x0) / cell));
   const ny = Math.max(1, Math.ceil((y1 - y0) / cell));
   const orders = Array.from({ length: ORDERS }, () => new Float32Array(nx * ny * 3));
-  // The light thins out with the way it has come (in the section it would only spread one way;
-  // round the axis it spreads the other way too): half by a twelfth of the box's size.
-  const fall = Math.max(10, Math.max(x1 - x0, y1 - y0) / 12);
+  const reach = Math.max(Math.abs(x0), Math.abs(x1));
   const surface = glowSurface(scene.glow || []);
   const step = 0.75 * cell;
+  // Near the axis a cell's ring is small: no smaller than a cell's width (else a few particles
+  // passing close to it light it up).
+  const minRing = cell;
   const out = { down: 0, side: 0, up: 0, lost: 0 };
   let total = 0;
   let photons = 0;
 
-  /** The light along a piece of a path into its order's grid; `s` is the way come before it. */
-  const deposit = (o, d, t, rgb, order, s) => {
+  /**
+   * The light along a piece of a 3D path into its order's grid, at each point's (radius, height):
+   * the length of path through a cell's ring round the axis per the ring's size (2π·r·cell²),
+   * which is how much light there is there (its fluence), as a camera in a slightly hazy room
+   * would see it in the cut.
+   */
+  const deposit = (o, d, t, rgb, order) => {
     const grid = orders[Math.min(ORDERS - 1, order)];
-    // Only the part of the piece inside the box.
-    const [ta, tb] = clip(o, d, t, scene.box);
+    const [ta, tb] = clip3(o, d, t, y0, y1, reach);
     if (tb <= ta) return;
     for (let u = ta + step * rnd(); u < tb; u += step) {
       const px = o[0] + d[0] * u;
       const py = o[1] + d[1] * u;
-      const i = Math.floor((px - x0) / cell);
-      const j = Math.floor((y1 - py) / cell);
+      const r = Math.hypot(px, py);
+      const z = o[2] + d[2] * u;
+      const i = Math.floor((r - x0) / cell);
+      const j = Math.floor((y1 - z) / cell);
       if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
       const k = 3 * (j * nx + i);
-      const f = (step * fall) / (fall + s + u);
+      const f = step / (2 * Math.PI * Math.max(minRing, r));
       grid[k] += rgb[0] * f;
       grid[k + 1] += rgb[1] * f;
       grid[k + 2] += rgb[2] * f;
@@ -125,33 +136,33 @@ export function makeLight(scene) {
   };
 
   const one = () => {
-    // From anywhere on the glass (by length), either side of the axis, spread round its normal.
+    // From anywhere on the glass (by area: a ring's length times how far round it is), any way
+    // round the axis, out as a frosted glass sends it (the cosine law).
     const e = surface.pick(rnd());
-    const side = rnd() < 0.5 ? 1 : -1;
     const f = rnd();
-    let o = [side * (e.a[0] + (e.b[0] - e.a[0]) * f), e.a[1] + (e.b[1] - e.a[1]) * f];
-    let d = lambert([side * e.n[0], e.n[1]], rnd);
-    const w = ring(d, up);
-    total += w;
+    const r0 = e.a[0] + (e.b[0] - e.a[0]) * f;
+    const phi = 2 * Math.PI * rnd();
+    const [c, sn] = [Math.cos(phi), Math.sin(phi)];
+    let o = [r0 * c, r0 * sn, e.a[1] + (e.b[1] - e.a[1]) * f];
+    let d = lambert3([e.n[0] * c, e.n[0] * sn, e.n[1]], rnd);
+    total++;
     photons++;
     let rgb = colour.slice();
     let order = 0;
-    let s = 0;
     let skip = -1;
     let skipT = 0;
     for (;;) {
       const hit = nearest(geo, o, d, skip, skipT);
       if (!hit) {
-        deposit(o, d, Infinity, rgb, order, s);
-        const along = d[0] * up[0] + d[1] * up[1];
-        const share = (w * luminance(rgb)) / (luminance(colour) || 1);
+        deposit(o, d, Infinity, rgb, order);
+        const along = d[2] * upZ;
+        const share = luminance(rgb) / (luminance(colour) || 1);
         if (along > 0.5) out.up += share;
         else if (along < -0.5) out.down += share;
         else out.side += share;
         return;
       }
-      deposit(o, d, hit.t, rgb, order, s);
-      s += hit.t;
+      deposit(o, d, hit.t, rgb, order);
       if (hit.owner < 0 || order >= DEPTH) return;
       const wall = geo.walls[hit.owner];
       const op = Math.min(1, Math.max(0, wall.opacity));
@@ -160,17 +171,17 @@ export function makeLight(scene) {
       // Its colour (and, back off it, what a dark colour takes); then kept or not by how bright it
       // still is, so each particle keeps the bulb's brightness and only its colour changes.
       const keep = through ? 1 : ALBEDO;
-      rgb = rgb.map((c, k) => c * wall.rgb[k] * keep);
+      rgb = rgb.map((v, k) => v * wall.rgb[k] * keep);
       const bright = Math.max(...rgb);
       if (bright <= 0 || rnd() >= bright) return;
-      rgb = rgb.map((c) => c / bright);
-      o = [o[0] + d[0] * hit.t, o[1] + d[1] * hit.t];
+      rgb = rgb.map((v) => v / bright);
+      o = [o[0] + d[0] * hit.t, o[1] + d[1] * hit.t, o[2] + d[2] * hit.t];
       // The side it leaves on: past the wall, or back where it came from.
-      const n = through ? [-hit.n[0], -hit.n[1]] : hit.n;
-      const dn = d[0] * hit.n[0] + d[1] * hit.n[1];
-      const smooth = through ? d : [d[0] - 2 * dn * hit.n[0], d[1] - 2 * dn * hit.n[1]];
+      const n = through ? hit.n.map((v) => -v) : hit.n;
+      const dn = dot(d, hit.n);
+      const smooth = through ? d : d.map((v, k) => v - 2 * dn * hit.n[k]);
       // Spread by the plastic: scattered all round (a printed wall frosts the light), or near its way.
-      d = rnd() < 0.3 + 0.65 * rough ? lambert(n, rnd) : turn(smooth, n, (0.04 + 0.35 * rough) * gauss(rnd));
+      d = rnd() < 0.3 + 0.65 * rough ? lambert3(n, rnd) : turn3(smooth, n, (0.04 + 0.35 * rough) * gauss(rnd), rnd);
       order++;
       skip = hit.owner;
       skipT = 2.5 * wall.width + 0.5;
@@ -299,7 +310,7 @@ function blur(src, dst, n, m, r, step, line) {
   }
 }
 
-/** The glass's surface: its edges (one side), each with its outward normal; `pick` by length. */
+/** The glass's surface: its edges (one side), each with its outward normal; `pick` by area. */
 function glowSurface(glow) {
   const poly = [...glow, ...glow.map(([x, y]) => [-x, y]).reverse()];
   /** @type {{ a: number[], b: number[], n: number[], len: number }[]} */
@@ -315,12 +326,13 @@ function glowSurface(glow) {
     if (inside(poly, [mid[0] + n[0] * 0.01 * len, mid[1] + n[1] * 0.01 * len])) n = [-n[0], -n[1]];
     edges.push({ a, b, n, len });
   }
+  // By area: each edge is a ring round the axis, its length times how far round it goes.
   const cum = [];
   let acc = 0;
-  for (const e of edges) cum.push((acc += e.len));
+  for (const e of edges) cum.push((acc += e.len * Math.max(1e-3, (Math.abs(e.a[0]) + Math.abs(e.b[0])) / 2)));
   return {
     length: edges.length,
-    /** The edge at `u` (0..1) of the way round by length. */
+    /** The edge at `u` (0..1) of the way round by area. */
     pick(u) {
       const want = u * acc;
       let lo = 0;
@@ -346,19 +358,38 @@ function inside(poly, p) {
   return ins;
 }
 
-/** A way out round a normal, as a matte surface sends light (the cosine law, in the plane). */
-function lambert(n, rnd) {
-  const s = 2 * rnd() - 1;
-  const c = Math.sqrt(1 - s * s);
-  return [n[0] * c - n[1] * s, n[1] * c + n[0] * s];
+function dot(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-/** A way turned by `a` (radians), kept on the side of `n`. */
-function turn(d, n, a) {
+/** Two unit vectors square to `n` and to each other. */
+function frame(n) {
+  const a = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  let u = [n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0]];
+  const l = Math.hypot(...u) || 1;
+  u = u.map((v) => v / l);
+  const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  return [u, v];
+}
+
+/** A way out round a normal, as a matte surface sends light (the cosine law). */
+function lambert3(n, rnd) {
+  const [u, v] = frame(n);
+  const a = 2 * Math.PI * rnd();
+  const q = rnd();
+  const s = Math.sqrt(q);
+  const c = Math.sqrt(1 - q);
+  return [0, 1, 2].map((k) => n[k] * c + s * (u[k] * Math.cos(a) + v[k] * Math.sin(a)));
+}
+
+/** A way turned by `a` (radians) about a random axis square to it, kept on the side of `n`. */
+function turn3(d, n, a, rnd) {
+  const [u, v] = frame(d);
+  const b = 2 * Math.PI * rnd();
   const c = Math.cos(a);
   const s = Math.sin(a);
-  const r = [d[0] * c - d[1] * s, d[1] * c + d[0] * s];
-  return r[0] * n[0] + r[1] * n[1] > 0.02 ? r : d;
+  const r = [0, 1, 2].map((k) => d[k] * c + s * (u[k] * Math.cos(b) + v[k] * Math.sin(b)));
+  return dot(r, n) > 0.02 ? r : d;
 }
 
 /** A normally distributed number (Box–Muller). */
@@ -366,70 +397,85 @@ function gauss(rnd) {
   return Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
 }
 
-/** The ring round the axis a way stands for: as wide as it is far from the axis's way. */
-function ring(d, up) {
-  return Math.abs(d[0] * up[1] - d[1] * up[0]);
-}
-
-/** The part [from, to] of a ray's first `t` inside a box (from ≥ to: none of it). */
-function clip(o, d, t, box) {
+/**
+ * The part [from, to] of a 3D ray's first `t` within the picture: between heights `z0` and `z1`
+ * and no further than `reach` from the axis (from ≥ to: none of it).
+ */
+function clip3(o, d, t, z0, z1, reach) {
   let a = 0;
   let b = t;
-  for (let k = 0; k < 2; k++) {
-    if (Math.abs(d[k]) < 1e-12) {
-      if (o[k] < box[k] || o[k] > box[k + 2]) return [1, 0];
-      continue;
-    }
-    let p = (box[k] - o[k]) / d[k];
-    let q = (box[k + 2] - o[k]) / d[k];
+  if (Math.abs(d[2]) < 1e-12) {
+    if (o[2] < z0 || o[2] > z1) return [1, 0];
+  } else {
+    let p = (z0 - o[2]) / d[2];
+    let q = (z1 - o[2]) / d[2];
     if (p > q) [p, q] = [q, p];
     a = Math.max(a, p);
     b = Math.min(b, q);
   }
-  return [a, b];
+  // Within the cylinder of radius `reach`: (o + d·t)_xy² ≤ reach².
+  const A = d[0] * d[0] + d[1] * d[1];
+  if (A < 1e-12) return o[0] * o[0] + o[1] * o[1] <= reach * reach ? [a, b] : [1, 0];
+  const B = o[0] * d[0] + o[1] * d[1];
+  const C = o[0] * o[0] + o[1] * o[1] - reach * reach;
+  const disc = B * B - A * C;
+  if (disc < 0) return [1, 0];
+  const sq = Math.sqrt(disc);
+  return [Math.max(a, (-B - sq) / A), Math.min(b, (-B + sq) / A)];
 }
 
 /**
- * The walls and blockers as segments in chunks (each with its box): a part's points mirrored to
- * both sides of the axis, a jump between pieces of a part (longer than a wall's pieces) left out.
+ * The walls and blockers as pieces of a profile round the axis (radius, height: each turned
+ * round the axis is a cone's band, a ring or a cylinder), in chunks (each with its box): a part's
+ * points as given (one side), a jump between pieces of a part (longer than a wall's pieces) left
+ * out; a blocker's outline (both sides of the axis) by its distance from the axis.
  * @param {Wall[]} walls
  * @param {number[][][]} blockers
  * @param {Map<string, number>} offsets
  */
 function buildGeometry(walls, blockers, offsets) {
-  /** @type {{ ax: number, ay: number, bx: number, by: number, owner: number }[]} */
+  /** @type {{ ra: number, za: number, rb: number, zb: number, owner: number }[]} */
   const segs = [];
+  const add = (ra, za, rb, zb, owner) => {
+    // A piece across the axis: the two halves (each turned round is the same disc).
+    if ((ra < 0 && rb > 0) || (ra > 0 && rb < 0)) {
+      const f = ra / (ra - rb);
+      const zm = za + (zb - za) * f;
+      add(ra, za, 0, zm, owner);
+      add(0, zm, rb, zb, owner);
+      return;
+    }
+    segs.push({ ra: Math.abs(ra), za, rb: Math.abs(rb), zb, owner });
+  };
   walls.forEach((wall, owner) => {
     const pts = thin(wall.points, 1500);
     const dz = offsets.get(wall.part) || 0;
     const jump = Math.max(10, 8 * wall.width);
-    for (const side of [1, -1]) {
-      for (let i = 1; i < pts.length; i++) {
-        const [r0, z0] = pts[i - 1];
-        const [r1, z1] = pts[i];
-        if (Math.hypot(r1 - r0, z1 - z0) > jump) continue;
-        segs.push({ ax: side * r0, ay: z0 + dz, bx: side * r1, by: z1 + dz, owner });
-      }
+    for (let i = 1; i < pts.length; i++) {
+      const [r0, z0] = pts[i - 1];
+      const [r1, z1] = pts[i];
+      if (Math.hypot(r1 - r0, z1 - z0) > jump) continue;
+      add(Math.abs(r0), z0 + dz, Math.abs(r1), z1 + dz, owner);
     }
   });
   for (const outline of blockers) {
     for (let i = 0; i < outline.length; i++) {
       const [ax, ay] = outline[i];
       const [bx, by] = outline[(i + 1) % outline.length];
-      segs.push({ ax, ay, bx, by, owner: -1 });
+      add(ax, ay, bx, by, -1);
     }
   }
   const chunks = [];
   for (let i = 0; i < segs.length; i += CHUNK) {
     const list = segs.slice(i, i + CHUNK);
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    let [r0, z0, r1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const s of list) {
-      x0 = Math.min(x0, s.ax, s.bx);
-      y0 = Math.min(y0, s.ay, s.by);
-      x1 = Math.max(x1, s.ax, s.bx);
-      y1 = Math.max(y1, s.ay, s.by);
+      r0 = Math.min(r0, s.ra, s.rb);
+      z0 = Math.min(z0, s.za, s.zb);
+      r1 = Math.max(r1, s.ra, s.rb);
+      z1 = Math.max(z1, s.za, s.zb);
     }
-    chunks.push({ list, box: [x0, y0, x1, y1] });
+    chunks.push({ list, box: [r0, z0, r1, z1] });
   }
   return { chunks, walls };
 }
@@ -443,52 +489,112 @@ function thin(points, n) {
 }
 
 /**
- * The nearest hit along a ray: its distance, which wall (or -1: a blocker) and the segment's
+ * The nearest hit along a 3D ray: its distance, which wall (or -1: a blocker) and the surface's
  * normal facing the ray. Hits on `skip` nearer than `skipT` don't count (the wall just passed).
  */
 function nearest(geo, o, d, skip, skipT) {
   let best = Infinity;
   let hit = null;
-  const inv = [1 / d[0], 1 / d[1]];
+  // The ray's distance from the axis squared, ρ²(t) = A t² + 2B t + C.
+  const A = d[0] * d[0] + d[1] * d[1];
+  const B = o[0] * d[0] + o[1] * d[1];
+  const C = o[0] * o[0] + o[1] * o[1];
   for (const { list, box } of geo.chunks) {
-    if (!boxHit(box, o, inv, best)) continue;
+    if (!bandHit(box, o, d, A, B, C, best)) continue;
     for (const s of list) {
-      const ex = s.bx - s.ax;
-      const ey = s.by - s.ay;
-      const den = d[0] * ey - d[1] * ex;
-      if (Math.abs(den) < 1e-12) continue;
-      const wx = s.ax - o[0];
-      const wy = s.ay - o[1];
-      const t = (wx * ey - wy * ex) / den;
-      const u = (wx * d[1] - wy * d[0]) / den;
-      if (t < 1e-4 || t >= best || u < 0 || u > 1) continue;
+      const t = crossing(s, o, d, A, B, C);
+      if (!(t > 1e-4) || t >= best) continue;
       if (s.owner === skip && t < skipT) continue;
       best = t;
-      const len = Math.hypot(ex, ey) || 1;
-      let n = [-ey / len, ex / len];
-      if (n[0] * d[0] + n[1] * d[1] > 0) n = [-n[0], -n[1]];
-      hit = { t, owner: s.owner, n };
+      hit = { t, s };
     }
   }
-  return hit;
+  if (!hit) return null;
+  // The normal: the profile piece's, square to it in the (radius, height) plane, turned round to
+  // where it's hit.
+  const { s, t } = hit;
+  const er = s.rb - s.ra;
+  const ez = s.zb - s.za;
+  const len = Math.hypot(er, ez) || 1;
+  const hx = o[0] + d[0] * t;
+  const hy = o[1] + d[1] * t;
+  const rh = Math.hypot(hx, hy);
+  const [ux, uy] = rh > 1e-9 ? [hx / rh, hy / rh] : [1, 0];
+  let n = [(ez / len) * ux, (ez / len) * uy, -er / len];
+  if (dot(n, d) > 0) n = n.map((v) => -v);
+  return { t: hit.t, owner: s.owner, n };
 }
 
-/** Whether a ray (origin, 1/direction) meets a box nearer than `tmax` (the slab test). */
-function boxHit(box, o, inv, tmax) {
+/**
+ * Where a ray first meets a profile piece turned round the axis (a cone's band, a ring or a
+ * cylinder): the nearest t > 0, or Infinity.
+ */
+function crossing(s, o, d, A, B, C) {
+  const dz = s.zb - s.za;
+  const dr = s.rb - s.ra;
+  if (Math.abs(dz) < 1e-9) {
+    // A flat ring: the plane at its height, within its radii.
+    if (Math.abs(d[2]) < 1e-12) return Infinity;
+    const t = (s.za - o[2]) / d[2];
+    if (!(t > 1e-4)) return Infinity;
+    const r2 = A * t * t + 2 * B * t + C;
+    const lo = Math.min(s.ra, s.rb);
+    const hi = Math.max(s.ra, s.rb);
+    return r2 >= lo * lo && r2 <= hi * hi ? t : Infinity;
+  }
+  // Its radius along the height, ρ = c0 + c1·t on the ray: ρ²(t) = (c0 + c1 t)², ρ ≥ 0, within
+  // the piece's heights.
+  const k = dr / dz;
+  const c0 = s.ra + k * (o[2] - s.za);
+  const c1 = k * d[2];
+  const qa = A - c1 * c1;
+  const qb = 2 * (B - c0 * c1);
+  const qc = C - c0 * c0;
+  let roots;
+  if (Math.abs(qa) < 1e-12) {
+    if (Math.abs(qb) < 1e-12) return Infinity;
+    roots = [-qc / qb];
+  } else {
+    const disc = qb * qb - 4 * qa * qc;
+    if (disc < 0) return Infinity;
+    const sq = Math.sqrt(disc);
+    const r1 = (-qb - sq) / (2 * qa);
+    const r2 = (-qb + sq) / (2 * qa);
+    roots = r1 < r2 ? [r1, r2] : [r2, r1];
+  }
+  for (const t of roots) {
+    if (!(t > 1e-4)) continue;
+    const u = (o[2] + d[2] * t - s.za) / dz;
+    if (u < 0 || u > 1 || c0 + c1 * t < -1e-9) continue;
+    return t;
+  }
+  return Infinity;
+}
+
+/**
+ * Whether a ray may meet a chunk (its [r0, z0, r1, z1] in the (radius, height) plane) nearer than
+ * `tmax`: within its heights over some stretch of t, and within its radii somewhere on that
+ * stretch.
+ */
+function bandHit(box, o, d, A, B, C, tmax) {
   let t0 = 0;
   let t1 = tmax;
-  for (let k = 0; k < 2; k++) {
-    let a = (box[k] - o[k]) * inv[k];
-    let b = (box[k + 2] - o[k]) * inv[k];
-    if (Number.isNaN(a) || Number.isNaN(b)) {
-      // Parallel to the slab: inside it or not at all.
-      if (o[k] < box[k] || o[k] > box[k + 2]) return false;
-      continue;
-    }
+  if (Math.abs(d[2]) < 1e-12) {
+    if (o[2] < box[1] - 1e-9 || o[2] > box[3] + 1e-9) return false;
+  } else {
+    let a = (box[1] - o[2]) / d[2];
+    let b = (box[3] - o[2]) / d[2];
     if (a > b) [a, b] = [b, a];
-    t0 = Math.max(t0, a);
-    t1 = Math.min(t1, b);
+    t0 = Math.max(t0, a - 1e-6);
+    t1 = Math.min(t1, b + 1e-6);
     if (t0 > t1) return false;
   }
-  return true;
+  // ρ² over [t0, t1]: its least (at the ray's nearest to the axis, if within) and its most.
+  const at = (t) => A * t * t + 2 * B * t + C;
+  const hi = Number.isFinite(t1) ? Math.max(at(t0), at(t1)) : Infinity;
+  const tm = A > 1e-12 ? -B / A : t0;
+  const lo = tm > t0 && tm < t1 ? at(tm) : Math.min(at(t0), Number.isFinite(t1) ? at(t1) : Infinity);
+  const r0 = box[0] - 1e-6;
+  const r1 = box[2] + 1e-6;
+  return hi >= Math.max(0, r0) ** 2 * Math.sign(r0) && lo <= r1 * r1;
 }

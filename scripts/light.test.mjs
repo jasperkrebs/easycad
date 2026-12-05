@@ -50,6 +50,14 @@ test('with nothing round it, all the light leaves, about as much up as down', ()
   assert.ok(orders[1].every((v) => v === 0));
 });
 
+test('traced in 3D: in the open the light falls off as the distance squared', () => {
+  const res = simulateLight(scene(), 60000);
+  // Beside the bulb, at 50 and 100 mm out (cells of the cut, each the light in its ring).
+  const near = lightIn(res, [45, -5, 55, 5]);
+  const far = lightIn(res, [95, -5, 105, 5]);
+  assert.ok(near / far > 3.2 && near / far < 5, `${near / far}`);
+});
+
 test('the same scene makes the same picture; another seed nearly the same', () => {
   const a = simulateLight(scene({ walls: [tube(50, -100, 100)] }), 3000);
   const b = simulateLight(scene({ walls: [tube(50, -100, 100)] }), 3000);
