@@ -581,3 +581,55 @@ pub(super) fn double_wall(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
         }
     }
 }
+
+pub(super) fn weave(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    use crate::weave::{Settings, Top};
+    let top = match a.text(6).unwrap_or("later") {
+        "later" => Top::Later,
+        "earlier" => Top::Earlier,
+        other => {
+            return Err(format!(
+                "`top` is \"later\" or \"earlier\", got \"{other}\""
+            ));
+        }
+    };
+    let s = Settings {
+        line: a.num(1)?,
+        layer: a.num(2)?,
+        height: a.num(3)?,
+        share: a.num(4)?,
+        turn: a.num(5)?,
+        top,
+    };
+    let output = a.text(7).unwrap_or("path");
+    if output != "path" && output != "info" {
+        return Err(format!(
+            "`output` is \"path\" or \"info\", got \"{output}\""
+        ));
+    }
+    let max = ctx.remaining().min(MAX_PATH_POINTS);
+    let w = crate::weave::weave(a.curve(0)?, &s, max)?;
+    if output == "info" {
+        let nums = [
+            w.passes.len() as f64,
+            w.crossings as f64,
+            w.tightest,
+            w.length,
+            w.thinnest,
+            w.thickest,
+        ];
+        return Value::list(nums.iter().map(|&x| Value::Number(x)).collect());
+    }
+    let total: usize = w.passes.iter().map(|p| p.points.len()).sum();
+    ctx.spend(total)?;
+    let items = w
+        .passes
+        .into_iter()
+        .map(|p| {
+            let mut c = crate::curve::Curve::new(p.points, false);
+            c.bead = Some(p.bead);
+            Value::Curve(Rc::new(c))
+        })
+        .collect();
+    Value::list(items)
+}

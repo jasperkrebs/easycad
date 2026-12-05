@@ -1399,6 +1399,47 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::double_wall),
     },
     Node {
+        name: "weave",
+        group: "Toolpaths",
+        inputs: &[
+            req(
+                "curve",
+                "Curve",
+                "the stroke's centre line, drawn flat (z is ignored), open or closed, in drawing order",
+            ),
+            req("line", "Length", "line width: the stroke is one bead wide"),
+            req("layer", "Length", "layer height: the rise a pass"),
+            req("height", "Length", "the wall's height (whole passes)"),
+            opt(
+                "share",
+                "Number",
+                0.5,
+                "at a crossing, how much of the layer the first passage to arrive lays (0.25 to 0.75): it dips by the rest, and the second runs across at full height on top of it",
+            ),
+            opt(
+                "turn",
+                "Length",
+                0.0,
+                "how far before each end the line climbs to the next layer (0: two lines)",
+            ),
+            opt(
+                "top",
+                "Text",
+                0.0,
+                "which passage ends on top at the crossings: \"later\" (the default: drawn last) or \"earlier\"",
+            ),
+            opt(
+                "output",
+                "Text",
+                0.0,
+                "\"path\": the passes, a layer below the nozzle, each carrying its moves' beads and starting where the last ended, for `toolpath(…, layered: true)`; \"info\": [passes, crossings, tightest bend's radius (mm), stroke length (mm), thinnest bead, thickest bead (shares of a layer)]",
+            ),
+        ],
+        output: "List",
+        doc: "A line drawing printed as one continuous line, a wall one bead wide, its crossings woven: a logo drawn in one stroke, a knot, a signature. Back and forth along the stroke, a layer a pass, climbing over the last `turn` before each end and turning back on itself; no travel. Each crossing is passed twice a pass, so the passages share its layer: the first to arrive dips and lays `share` of it, the second runs across on top. Both run unbroken through every crossing, the roles swapping every pass (the direction does): the strands interlace, the last pass putting `top` on top. Every move extrudes what's empty under it (the space up to the nozzle across the bead), so nothing is laid twice; docs/logo.md.",
+        run: Run::Op(printing::weave),
+    },
+    Node {
         name: "leg_rings",
         group: "Curves",
         inputs: &[
@@ -1716,6 +1757,12 @@ pub static NODES: &[Node] = &[
                 "Count",
                 0.0,
                 "how many layers it prints, for the count shown (0: one per curve)",
+            ),
+            opt(
+                "layered",
+                "Bool",
+                0.0,
+                "curves given layer by layer: one that starts exactly where the last ended carries straight on (no travel), and one that starts at least half a layer above where the current layer started begins the next (layers counted from it, the part fan on after the first): `weave`'s passes",
             ),
         ],
         output: "Toolpath",

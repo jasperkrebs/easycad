@@ -15,7 +15,8 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   that screw into each other, and shades in between that tween one into another,
   [lamp-builder.md](lamp-builder.md)) and the **Petal** (the
   Thread Lampshade Sketcher's pendant, printable; it opens the sketcher's settings files,
-  [petal.md](petal.md)) and the **Champagne glass** (a glass inside a straight cylinder, one line a
+  [petal.md](petal.md)) and the **Ampersand logo** (the logo drawn in one stroke, printed as one
+  continuous line, its crossings interlaced, [logo.md](logo.md)) and the **Champagne glass** (a glass inside a straight cylinder, one line a
   layer, [glass.md](glass.md)) and the **Nutcracker** (a cap and a key that screws
   into it, flattening into a handle, [nutcracker.md](nutcracker.md)) and the **Coat hanger**
   (EasyGCode's, simpler: hooks on the front, two hanging pockets, [coat-hanger.md](coat-hanger.md))

@@ -80,7 +80,7 @@ fn every_template_starts_on_the_bed() {
             let (beads, _) = crate::deposit::simulate(&[p], &[None], 1.0).expect("simulates");
             for &i in idx
                 .iter()
-                .filter(|&&i| p.points[i][2] <= lowest + 2.5 * layer)
+                .filter(|&&i| p.points[i][2] <= lowest + 2.5 * layer && !after_turn(p, i))
             {
                 assert_eq!(
                     beads[0].flags[i] & crate::deposit::UNSUPPORTED,
@@ -91,4 +91,25 @@ fn every_template_starts_on_the_bed() {
             }
         }
     }
+}
+
+/// Whether the move ending at `i` comes within two bead widths after the line turns back on
+/// itself (a back-and-forth line, `weave`'s). Going back over the bead it has just laid, a layer
+/// up, the simulation takes that bead for its own and looks under it, so it reads the turn as
+/// hanging: it isn't (the nozzle lies on the fresh bead).
+pub(crate) fn after_turn(p: &crate::toolpath::Toolpath, i: usize) -> bool {
+    let (w, _) = p.bead_of(i);
+    let mut along = 0.0;
+    let mut k = i;
+    while k >= 2 && along < 2.0 * w {
+        let (a, b, c) = (p.points[k - 2], p.points[k - 1], p.points[k]);
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+        let (lu, lv) = (u[0].hypot(u[1]), v[0].hypot(v[1]));
+        if lu > 1e-9 && lv > 1e-9 && (u[0] * v[0] + u[1] * v[1]) / (lu * lv) < -0.9 {
+            return true;
+        }
+        along += lv;
+        k -= 1;
+    }
+    false
 }

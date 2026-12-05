@@ -37,12 +37,15 @@ pub mod toolpath;
 pub mod toolpath_ops;
 pub mod value;
 pub mod wall;
+pub mod weave;
 
 pub use eval::{
     Diagnostic, Evaluation, Export, ExportKind, ParamInfo, PrintInfo, Quality, Severity, StepInfo,
     evaluate,
 };
 
+#[cfg(test)]
+mod ampersand_tests;
 #[cfg(test)]
 mod blocks_tests;
 #[cfg(test)]

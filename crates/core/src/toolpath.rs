@@ -282,6 +282,44 @@ impl Toolpath {
         }
     }
 
+    /// Curves given layer by layer (`toolpath(…, layered: true)`): a curve that starts exactly
+    /// where the last one ended carries straight on (its travel there is dropped), and one that
+    /// starts at least half a layer above where the current layer started begins the next.
+    pub fn layered(&mut self, layer: f64) {
+        let keep: Vec<bool> = (0..self.points.len())
+            .map(|i| !(i > 0 && self.travel[i] && self.points[i] == self.points[i - 1]))
+            .collect();
+        // Where each curve starts once the dropped points are gone, and how high.
+        let mut starts: Vec<(usize, f64)> = Vec::new();
+        let mut kept = 0usize;
+        for (i, &k) in keep.iter().enumerate() {
+            if self.travel[i] {
+                // A dropped start: the layer starts with the move after it, which takes its place.
+                starts.push((kept, self.points[i][2]));
+            }
+            kept += usize::from(k);
+        }
+        macro_rules! retain {
+            ($($v:ident),*) => {$(
+                let mut it = keep.iter();
+                self.$v.retain(|_| *it.next().unwrap_or(&true));
+            )*};
+        }
+        retain!(points, travel, flow, turn, part, height, width, speed);
+        if !self.axis.is_empty() {
+            retain!(axis);
+        }
+        self.layer_starts = vec![0];
+        let mut base = starts.first().map_or(0.0, |s| s.1);
+        for &(i, z) in starts.iter().skip(1) {
+            if z > base + 0.5 * layer {
+                self.layer_starts.push(i);
+                base = z;
+            }
+        }
+        self.layers = self.layer_starts.len();
+    }
+
     /// A steady flow through the opening ramp of a vase-mode spiral: each move of the first turn
     /// that extrudes a share of a full bead goes that much faster (1 ÷ its share), so the
     /// extruder never slows down (the G-code caps it at the printer's travel speed). For pellet
