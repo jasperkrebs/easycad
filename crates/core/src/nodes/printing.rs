@@ -7,6 +7,7 @@ use super::{Args, curves_of};
 use crate::eval::Ctx;
 use crate::field::Field;
 use crate::geom::P3;
+use crate::glass;
 use crate::legs;
 use crate::pendant;
 use crate::rings::{self, Link};
@@ -511,5 +512,72 @@ pub(super) fn thread_shade(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
         other => Err(format!(
             "`output` is \"path\", \"wall\" or \"info\", got \"{other}\""
         )),
+    }
+}
+
+pub(super) fn double_wall(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let s = glass::Settings {
+        profile: handles(a, 0, "profile")?,
+        height: a.num(1)?,
+        diameter: a.num(2)?,
+        bowl: a.num(3)?,
+        floor: a.num(4)?,
+        foot: a.num(5)?,
+        rim: a.num(6)?,
+        ribs: a.count(7, 1, 12)?,
+        rotation: a.num(8)?,
+        solid_stem: a.flag(9)?,
+        max_overhang: a.num(10)?,
+        line: a.num(11)?,
+        layer: a.num(12)?,
+        step: a.num(13)?,
+        tolerance: a.num(15)?,
+        preview: ctx.quality == crate::eval::Quality::Preview,
+    };
+    let output = a.text(14).unwrap_or("path");
+    match output {
+        "path" | "info" | "outline" => {}
+        other => {
+            return Err(format!(
+                "`output` is \"path\", \"outline\" or \"info\", got \"{other}\""
+            ));
+        }
+    }
+    let max = ctx.remaining().min(MAX_PATH_POINTS);
+    let (pieces, info) = glass::glass(&s, output == "path", max)?;
+    match output {
+        "path" => {
+            let total: usize = pieces.iter().map(|p| p.points.len()).sum();
+            ctx.spend(total)?;
+            let items = pieces
+                .into_iter()
+                .map(|p| {
+                    let mut c = crate::curve::Curve::new(p.points, false);
+                    c.bead = Some(p.bead);
+                    Value::Curve(Rc::new(c))
+                })
+                .collect();
+            Value::list(items)
+        }
+        "outline" => {
+            ctx.spend(info.outline.len())?;
+            let pts = info.outline.iter().map(|&(r, z)| [r, 0.0, z]).collect();
+            Ok(Value::Curve(Rc::new(crate::curve::Curve::new(pts, false))))
+        }
+        _ => {
+            let f = |b: bool| f64::from(u8::from(b));
+            let nums = [
+                info.layers as f64,
+                info.max_lean,
+                info.max_lean_at,
+                f(info.pushed),
+                info.thinnest,
+                info.volume_ml,
+                info.solid_from,
+                info.widest_pocket,
+                info.tightest_sector,
+            ];
+            Value::list(nums.iter().map(|&x| Value::Number(x)).collect())
+        }
     }
 }

@@ -20,6 +20,7 @@ pub mod field;
 pub mod files;
 pub mod gcode;
 pub mod geom;
+pub mod glass;
 pub mod krl;
 pub mod kuka;
 pub mod legs;

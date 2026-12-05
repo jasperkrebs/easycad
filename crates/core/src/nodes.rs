@@ -1317,6 +1317,88 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::thread_shade),
     },
     Node {
+        name: "double_wall",
+        group: "Toolpaths",
+        inputs: &[
+            tree(
+                "profile",
+                "List",
+                "the inner wall's surface (a glass's liquid, a stem's outside): [height 0..1, radius] points, [height, radius, 1] for a corner; a monotone curve through them",
+            ),
+            req(
+                "height",
+                "Length",
+                "the block's height (its top: the nearest whole layer)",
+            ),
+            req(
+                "diameter",
+                "Length",
+                "the outer cylinder's outside diameter",
+            ),
+            opt(
+                "bowl",
+                "Length",
+                0.0,
+                "where the bowl starts: below it the inner wall is a stem, above its floor the cavity",
+            ),
+            opt(
+                "floor",
+                "Length",
+                1.2,
+                "the bowl's floor, solid, above `bowl`",
+            ),
+            opt(
+                "foot",
+                "Length",
+                1.2,
+                "the solid foot: a disc from the centre to the outer wall",
+            ),
+            opt(
+                "rim",
+                "Length",
+                2.0,
+                "solid under the rim: below it the pockets between the walls close at the max overhang",
+            ),
+            opt("ribs", "Count", 4.0, "ribs joining the walls (1 to 12)"),
+            opt("rotation", "Angle", 0.0, "the first rib's angle, from +X"),
+            opt(
+                "solid_stem",
+                "Bool",
+                1.0,
+                "the stem filled where it's at most a quarter of the cylinder's radius (off, or wider: a tube)",
+            ),
+            opt(
+                "max_overhang",
+                "Angle",
+                45.0,
+                "how steeply the pockets close under the rim, from vertical",
+            ),
+            req("line", "Length", "line width"),
+            req("layer", "Length", "layer height"),
+            opt(
+                "step",
+                "Length",
+                4.0,
+                "longest step along an arc (shorter where a chord would stray over `tolerance`)",
+            ),
+            opt(
+                "output",
+                "Text",
+                0.0,
+                "\"path\": the lines (a layer below the nozzle, each carrying its bead, for `toolpath`); \"outline\": the block's outline, from the axis round the bottom, up the outside and down into the cavity, for `revolve`; \"info\": [layers, steepest lean of the inner wall (°), where (mm), inner wall pushed in, thinnest from the cavity to the outside (mm), volume to the brim (ml), solid from (mm), widest pocket (mm), tightest sector on the inner ring (mm)]",
+            ),
+            opt(
+                "tolerance",
+                "Length",
+                0.05,
+                "how far a chord may stray from its arc",
+            ),
+        ],
+        output: "List",
+        doc: "A straight cylinder with a second wall of revolution inside it (a glass's bowl and stem), held to it by ribs, each layer one line: the outer wall round, rising a layer a turn with no seam; at each rib the line turns in, runs along a band of rings round the inner wall (two lines thick, more where it grows) as a loop across its sector, and back out. Air pockets between; under the rim the band grows at the max overhang until the layers are solid. The foot, the bowl's floor and a solid stem are flat spirals, joined by a travel. Print with `toolpath(…, width: line, layer: layer, layers: …)`; docs/glass.md.",
+        run: Run::Op(printing::double_wall),
+    },
+    Node {
         name: "leg_rings",
         group: "Curves",
         inputs: &[
