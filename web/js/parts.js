@@ -1277,7 +1277,7 @@ export function shadeDefaults(shape, port) {
   const values = { direction: port[2] < 0 ? 'up' : 'down' };
   // Outside it opens out (as the template's shade does from the socket); inside, it narrows.
   const out = (extra) => d(inside ? 2 * r - extra / 2 : 2 * r + extra);
-  if (['cone', 'bell', 'dome', 'own'].includes(shape)) values.opening = out(104);
+  if (['cone', 'bell', 'dome', 'own', 'log spiral'].includes(shape)) values.opening = out(104);
   if (['sphere', 'flat sphere'].includes(shape)) {
     values.sphere = d(2 * r + (inside ? 20 : 154));
     values.opening = out(104);

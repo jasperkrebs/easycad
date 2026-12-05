@@ -89,8 +89,9 @@ writes a new `part` line; `removePart(name)` removes it and the parts mounted on
 The lampshade's profile code, generalised:
 - the start is a straight holder at the mount's radius (the throat on the socket), its length
   the shade's start length or the global joint length;
-- shapes: tube, cone, bell, dome, sphere, flat sphere, bell in-out, cone in-out, own; any of them
-  with wings ([tube-with-wings.md](tube-with-wings.md)); and **blend**, a shade in between (below);
+- shapes: tube, cone, bell, dome, sphere, flat sphere, bell in-out, cone in-out, own, **log
+  spiral** (below); any of them with wings ([tube-with-wings.md](tube-with-wings.md)); and
+  **blend**, a shade in between (below);
 - an optional straight end for every shape (the spheres' lip, for all), its length the shade's
   end length or the global joint length;
 - where it sits: on a port, going up or down, and how far along the straight section it sits
@@ -126,6 +127,45 @@ without touching: a cone 160/200 with a 100 mm start inside a bell 400/230 with 
 4 between (`shades_in_between_of_a_similar_pair_nest_without_touching`). Shades of very
 different heights (a 90 mm cone in a 230 mm bell) run into each other near the top, and the
 collision warning says where.
+
+**Log spiral** (5 Dec 2026, an homage to Poul Henningsen's shades): the shade is a logarithmic
+spiral round the light, so every ray from the bulb meets the wall at the same angle, the
+**Spiral angle** (`spiral`, default 60°; 90° would be a sphere round the light). Seen from the
+light, at angle ψ from the shade's axis and distance ρ: ρ = ρc·e^((ψc − ψ)·cot γ), leaning ψ − γ
+from vertical, widest where ψ = γ. It runs from the throat's corner (where the straight start
+meets it, the fillet rounding it as on every shape) out to the **Opening**; there's no height
+setting, the spiral decides it. An opening past the spiral's widest stops at its widest.
+- **The light** is the socket's bulb: where the first shade's start opens out, less its `along`
+  (which moves the holder back), plus **Light's centre** (Socket group, `light_at`; 0: the
+  socket's own bulb, an A60's glass centre 56 mm past the socket face, a P45's 38.5 mm). Every
+  port carries it on as its eighth number (its seventh is the socket's thread length, so the
+  socket's own port, seven numbers, still marks the socket), so every shade in the lamp spirals
+  round the same point.
+- In the curve's frame the light sits where it ends up once the fillet has moved the curve to
+  the throat: throat + fillet·tan(lean / 2) past the corner, exact for a straight wall, worked
+  out three times. The rays meet the printed wall within 1.5° of the spiral angle
+  (`a_log_spiral_shade_meets_every_ray_at_the_spiral_angle`).
+- **Nesting:** spirals of one angle round one point are turned copies of each other and never
+  cross, so log spiral shades nest without touching. **Shades in between** two log spirals are
+  log spirals too: each spiral's `shape_curve` carries its opening and angle after its points, and
+  a blend between two of them takes its opening and angle part way between theirs (its
+  **Opening wider by** still works; **Taller by** and **Bulge** don't apply).
+- PH-style: a first shade with a long start (the stem, 140 mm) and an outer one on its start's
+  outside with a short start, 3 between: each throat further back along the stem, each spiral
+  bigger, the tiers fanning out over the bulb as it hangs
+  (`log_spirals_in_between_nest_on_the_light_past_90_on_the_robot`). Their throats sit above
+  the light, so they leave the stem leaning past 90° (a little back down as printed): along the
+  surface, on the robot (below).
+
+**Past 90°** (5 Dec 2026): a wall that leans past 90° comes back down as printed. By height
+that's an error saying how (slice along the surface, print on the robot); a bell or dome wider
+than it is tall says so too. **Along the surface** (Overhangs, Slicing) the turns step along the
+profile, so it may come back down (`vase_revolve` with `surface: true` takes such a profile), and
+the shade warns that it's for the robot. What's read by height from the throat (the fillet's
+blend into the shade's layer and line, the flow ramp) reads instead how far the wall has risen
+and fallen. A wall that comes down past the bed is an error. **Robot arm** (Overhangs, as the
+Petal's): the nozzle along the wall (`tilt`, at most 45° by default, less near the bed); beads
+already full (along the surface, or squeezed by layer height) stay as they are.
 
 The single-shade lampshade template has the same shade arithmetic (since 12 Nov 2026: every
 shape, a lip on any shape, the closed end), with its own setting names (`throat`, `lip`), and

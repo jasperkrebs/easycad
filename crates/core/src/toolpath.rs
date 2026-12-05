@@ -1591,12 +1591,17 @@ pub fn vase_revolve(
     if points.first().map(|p| p[1]) > points.last().map(|p| p[1]) {
         points.reverse();
     }
-    // A step down too small to be meant (rounding: 124.99999999999999 after 125) is level: lifted
-    // to the height before it. A real one is an error.
+    // By height, a step down too small to be meant (rounding: 124.99999999999999 after 125) is
+    // level: lifted to the height before it. A real one is an error. Along the surface the turns
+    // step along the profile, so it may come back down (a wall leaning past 90°, for a robot arm
+    // that holds the nozzle along it).
     for i in 1..points.len() {
+        if along_surface {
+            break;
+        }
         let below = points[i - 1][1] - points[i][1];
         if below > PROFILE_ROUNDING {
-            return Err("the profile must rise all the way (its height may never go down)".into());
+            return Err("the profile must rise all the way (its height may never go down); a wall leaning past 90° prints only along the surface (`surface: true`), on a robot arm".into());
         }
         if below > 0.0 {
             points[i][1] = points[i - 1][1];
@@ -1622,7 +1627,9 @@ pub fn vase_revolve(
     };
     let z_start = profile.points[0][1];
     let z_end = profile.points[profile.points.len() - 1][1];
-    if z_end - z_start < 1e-6 {
+    if (along_surface && lengths[lengths.len() - 1] < 1e-6)
+        || (!along_surface && z_end - z_start < 1e-6)
+    {
         return Err("the profile has no height".into());
     }
     let (z0, top) = if along_surface {

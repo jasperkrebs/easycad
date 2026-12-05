@@ -11,6 +11,7 @@ param fit          = 0 mm    in -2..2 step 0.1      "Socket fit (− is tighter)
 param thread_d     = 40 mm   in 5..300 step 0.1     "Custom thread diameter"  when socket = "custom"
 param thread_pitch = 2.5 mm  in 0.5..5 step 0.1     "Custom thread pitch (the layer height)"  when socket = "custom"
 param thread_len   = 50 mm   in 5..1000 step 1      "Custom thread length"  when socket = "custom"
+param light_at     = 0 mm    in 0..500 step 0.5     "Light's centre, past the socket face (0: the socket's own bulb)"
 
 group "Joints"
 param joint_fit  = 0 mm    in -2..2 step 0.05       "Thread fit between shades (+ looser, − tighter)"
@@ -36,6 +37,10 @@ param surface_strength = 0 % in 0..100              "Strength along the surface"
 param steep      = 0.85    in 0..4 step 0.1         "Steep curve (0: even; more: less when shallow, more when steep)"  when not compensation = "off"
 param pivot      = 73 deg  in 5..85 step 1          "Steep curve pivot (as now at this angle)"  when steep
 param max_width  = 2.5     in 1..5 step 0.1         "Max line width (× the line)"  when compensation = "width"
+param robot      = false                            "Robot arm: the nozzle along the wall"
+param tilt_max   = 45 deg  in 0..60 step 1          "Most nozzle tilt"  when robot
+param tilt_smooth = 20 mm  in 0..100 step 1         "Tilt smoothed over"  when robot
+param tilt_bed   = 60 mm   in 0..200 step 2.5       "Full tilt from this high (the fans clear the bed)"  when robot
 
 group "Brim"
 param brim       = false                            "Brim"
@@ -48,6 +53,10 @@ param brim_extrusion = 100 % in 10..300           "Brim extrusion"  when brim
 # The thread: its pitch is every shade's layer height, so every turn lays one turn of thread.
 row   = index_of(["E27", "E14", "custom"], socket)
 pitch = item([2.5, 2, thread_pitch], row)
+# Where the light is (the log spiral shades' focus): past the socket face, into the shade. The
+# socket's own bulb: the glass's centre (an A60's 53 mm below the glass's top, a P45's 35.5) plus
+# the 3 mm of cap showing (web/js/fixture.js `bulbCentre`, `CAP_SHOWS`).
+light_off = pick(light_at, light_at, item([56, 38.5, 56], row))
 # The socket as a port (see the shade's ports): the first shade's start runs half a line
 # outside the socket's thread; the socket fills its inside. Its seventh number, the holder's
 # thread length (E27 51 mm, E14 41 mm: the body less its bevelled edges), marks it as the socket
@@ -76,17 +85,18 @@ component shade "Shade"
   param blend      = 0.5     in 0..1 step 0.001      "Blend (0: the shade it blends from, 1: the one it blends into)"  when shape = "blend"
 
   group "Shape"
-  param shape      = "cone" of ["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube", "blend"] "Shape"  @ask
+  param shape      = "cone" of ["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube", "blend", "log spiral"] "Shape"  @ask
   param start_len  = 20 mm   in 1..200 step 1        "Straight start (where it screws on)"
   param length     = 200 mm  in 10..1000 step 1      "Tube length"  when shape = "tube"
   param fillet     = 10 mm   in 0..100 step 1        "Fillet radius"  when not shape = ["tube", "bell in-out"]
-  param opening    = 150 mm  in 10..400 step 1       "Opening diameter"  when shape = ["cone", "bell", "dome", "sphere", "flat sphere", "own"]
+  param opening    = 150 mm  in 10..1000 step 1       "Opening diameter"  when shape = ["cone", "bell", "dome", "sphere", "flat sphere", "own", "log spiral"]
   param widest     = 200 mm  in 10..600 step 1       "Widest diameter"  when shape = ["bell in-out", "cone in-out"]
   param widest_at  = 50 %    in 5..95                "Widest at (of the height)"  when shape = ["bell in-out", "cone in-out"]
   param widest_len = 0 mm    in 0..1000 step 1       "Straight at the widest (0: none)"  when shape = ["bell in-out", "cone in-out"]
   param widest_fillet = 0 mm in 0..200 step 1  "Fillet at the widest"  when shape = "cone in-out"
   param end_d      = 0 mm    in 0..600 step 1        "End diameter (0: as the start)"  when shape = ["bell in-out", "cone in-out"]
   param transition = 52 mm   in 1..400 step 1        "Height"  when shape = ["cone", "bell", "dome", "sphere", "flat sphere", "own"]
+  param spiral     = 60 deg  in 10..89 step 0.5      "Spiral angle (between the light's rays and the wall)"  when shape = "log spiral"
   param inout_h    = 220 mm  in 10..1000 step 1      "Height"  when shape = ["bell in-out", "cone in-out"]
   param max_angle  = 0 deg   in 0..90 step 1         "Max angle (0: uncapped; 90: it opens out flat)"  when shape = "bell"
   param sphere     = 200 mm  in 20..500 step 1       "Sphere diameter (at its widest)"  when shape = ["sphere", "flat sphere"]
@@ -294,20 +304,65 @@ component shade "Shade"
   bl_prev  = max(bl_i - 1, 0)
   blend_l  = atan2(item(blend_r, bl_next) - item(blend_r, bl_prev), item(blend_z, bl_next) - item(blend_z, bl_prev))
 
+  # Log spiral (Poul Henningsen's shades): a logarithmic spiral round the light, so every ray
+  # from the light meets the wall at the same angle (`spiral`) and shades on the same spiral
+  # nest without touching. Seen from the light, a point at angle ψ from this shade's +z (its
+  # axis, the way it opens) and distance ρ: ρ = ρc·e^((ψc − ψ)·cot γ), the wall leaning ψ − γ
+  # from vertical, widest where ψ = γ. It runs from the throat's corner (where the straight start
+  # would meet it) out to the opening.
+  # The light in this shade's z: on the socket, where the start opens out less `along` (which
+  # moves the holder back) plus how far in the light is; on another shade, from its port.
+  lg_L     = pick(m_root, hold - along + light_off, s * (item(mount, 7) - z0))
+  # In the curve's frame (the corner at height 0) the light sits where it will once the fillet
+  # has moved the curve to the throat: a corner leaning a is shifted throat + fillet·tan(a / 2)
+  # (exact for a straight wall; a spiral bends a little in the fillet), worked out three times.
+  lg_g     = clamp(pick(lg_blend, lg_g_from + bl_t * (lg_g_to - lg_g_from), spiral), 10, 89)
+  lg_k     = 1 / tan(lg_g)
+  lg_z1    = lg_L - throat
+  lg_z2    = lg_L - throat - fillet * tan(clamp(atan2(r_t, -lg_z1) - lg_g, 0, 170) / 2)
+  lg_z3    = lg_L - throat - fillet * tan(clamp(atan2(r_t, -lg_z2) - lg_g, 0, 170) / 2)
+  lg_zc    = lg_L - throat - fillet * tan(clamp(atan2(r_t, -lg_z3) - lg_g, 0, 170) / 2)
+  lg_pc    = atan2(r_t, -lg_zc)
+  lg_rc    = sqrt(r_t ^ 2 + lg_zc ^ 2)
+  # Out from the corner to where it's widest (ψ = γ); the opening where the radius reaches it.
+  lg_open  = pick(lg_blend, lg_rb_from + bl_t * (lg_rb_to - lg_rb_from) + bl_wider / 2, r_b)
+  lg_ps    = lg_pc + (lg_g - lg_pc) * series(0, 1, 401) / 400
+  lg_rr    = lg_rc * exp((lg_pc - lg_ps) * lg_k * pi / 180) * sin(lg_ps)
+  lg_wide  = item(lg_rr, 400)
+  lg_out   = greater(lg_pc, lg_g + 0.5)
+  lg_po    = pick(lg_out, graph(lg_rr, lg_ps, min(lg_open, lg_wide)), lg_g)
+  lg_n     = max(12, ceil((lg_pc - lg_po) / flare_step))
+  lg_psi   = lg_pc + (lg_po - lg_pc) * series(0, 1, lg_n + 1) / lg_n
+  lg_rho   = lg_rc * exp((lg_pc - lg_psi) * lg_k * pi / 180)
+  log_r    = pick(lg_out, lg_rho * sin(lg_psi), cone_r)
+  log_z    = pick(lg_out, lg_zc + lg_rho * cos(lg_psi), cone_z)
+  log_l    = pick(lg_out, lg_psi - lg_g, cone_l)
+  # A shade in between two log spirals is one too: its opening and spiral angle part way
+  # between theirs (each spiral's shape curve carries them after its points), the opening
+  # tuned wider with its own setting.
+  lg_from_n = 2 * max(2, item(blend_from, 0)) + 1
+  lg_to_n   = 2 * max(2, item(blend_to, 0)) + 1
+  lg_blend  = is_blend * greater(count(blend_from), lg_from_n + 0.5) * greater(count(blend_to), lg_to_n + 0.5)
+  lg_rb_from = item(blend_from, min(lg_from_n, count(blend_from) - 1))
+  lg_g_from  = item(blend_from, min(lg_from_n + 1, count(blend_from) - 1))
+  lg_rb_to   = item(blend_to, min(lg_to_n, count(blend_to) - 1))
+  lg_g_to    = item(blend_to, min(lg_to_n + 1, count(blend_to) - 1))
+  is_log   = pick(lg_blend, 1, less(abs(k_shape - 10), 0.5))
+
   # The chosen shade (a tube is the cone's arithmetic, replaced below by a straight wall).
-  k_shape = index_of(["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube", "blend"], shape)
+  k_shape = index_of(["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube", "blend", "log spiral"], shape)
   is_blend = less(abs(k_shape - 9), 0.5)
   # A tube; a plain one (no wings) is all thread, start to end.
   is_tube = less(abs(k_shape - 8), 0.5)
   plain   = is_tube * (1 - pick(wings_on, 1, 0))
-  fl_r = pick(is_blend, blend_r, pick(less(k_shape, 0.5), cone_r, pick(less(k_shape, 1.5), bell_r, pick(less(k_shape, 2.5), dome_r, pick(less(k_shape, 3.5), sphere_r, pick(less(k_shape, 4.5), flat_r, pick(less(k_shape, 5.5), own_rr, pick(less(k_shape, 6.5), bio_r, pick(less(k_shape, 7.5), coi_r, cone_r)))))))))
+  fl_r = pick(is_log, log_r, pick(is_blend, blend_r, pick(less(k_shape, 0.5), cone_r, pick(less(k_shape, 1.5), bell_r, pick(less(k_shape, 2.5), dome_r, pick(less(k_shape, 3.5), sphere_r, pick(less(k_shape, 4.5), flat_r, pick(less(k_shape, 5.5), own_rr, pick(less(k_shape, 6.5), bio_r, pick(less(k_shape, 7.5), coi_r, cone_r))))))))))
   # A bell or dome wider than it is tall can't be drawn as one arc (its wall would pass 90°): say how to fix it,
   # only for the shape that's chosen. The steps that read `fl_z` are skipped, so this is the only message.
   is_bell  = less(abs(k_shape - 1), 0.5)
   is_dome  = less(abs(k_shape - 2), 0.5)
   too_wide = greater(dr, h)
-    fl_z = pick(is_blend, blend_z, pick(less(k_shape, 0.5), cone_z, pick(less(k_shape, 1.5), bell_z, pick(less(k_shape, 2.5), dome_z, pick(less(k_shape, 3.5), sphere_z, pick(less(k_shape, 4.5), flat_z, pick(less(k_shape, 5.5), own_zz, pick(less(k_shape, 6.5), bio_z, pick(less(k_shape, 7.5), coi_z, cone_z))))))))) |> require(1 - is_blend * (1 - bl_ok), "A blend is made by \"Shades in between\" on the outer shade (it blends from the shade that one is on)") |> require(1 - is_bell * too_wide * less(max_angle, 0.000001), "This bell is wider than it is tall: raise the height, lower the opening, or set a max angle") |> require(1 - is_dome * too_wide, "This dome is wider than it is tall: raise the transition height or lower the opening")
-  fl_l = pick(is_blend, blend_l, pick(less(k_shape, 0.5), cone_l, pick(less(k_shape, 1.5), bell_l, pick(less(k_shape, 2.5), dome_l, pick(less(k_shape, 3.5), sphere_l, pick(less(k_shape, 4.5), flat_l, pick(less(k_shape, 5.5), own_l, pick(less(k_shape, 6.5), bio_l, pick(less(k_shape, 7.5), coi_l, cone_l)))))))))
+    fl_z = pick(is_log, log_z, pick(is_blend, blend_z, pick(less(k_shape, 0.5), cone_z, pick(less(k_shape, 1.5), bell_z, pick(less(k_shape, 2.5), dome_z, pick(less(k_shape, 3.5), sphere_z, pick(less(k_shape, 4.5), flat_z, pick(less(k_shape, 5.5), own_zz, pick(less(k_shape, 6.5), bio_z, pick(less(k_shape, 7.5), coi_z, cone_z)))))))))) |> require(1 - is_blend * (1 - bl_ok), "A blend is made by \"Shades in between\" on the outer shade (it blends from the shade that one is on)") |> require(1 - (1 - surface) * is_bell * too_wide * less(max_angle, 0.000001), "This bell is wider than it is tall: raise the height, lower the opening, set a max angle, or slice it along the surface (Overhangs) and print it on the robot") |> require(1 - (1 - surface) * is_dome * too_wide, "This dome is wider than it is tall: raise the transition height, lower the opening, or slice it along the surface (Overhangs) and print it on the robot") |> require(1 - is_log * (1 - lg_out), "This spiral closes in from its throat: the light is too far past it (a smaller spiral angle, or the shade further back)")
+  fl_l = pick(is_log, log_l, pick(is_blend, blend_l, pick(less(k_shape, 0.5), cone_l, pick(less(k_shape, 1.5), bell_l, pick(less(k_shape, 2.5), dome_l, pick(less(k_shape, 3.5), sphere_l, pick(less(k_shape, 4.5), flat_l, pick(less(k_shape, 5.5), own_l, pick(less(k_shape, 6.5), bio_l, pick(less(k_shape, 7.5), coi_l, cone_l))))))))))
 
   # ---- The fillet: a tangent arc from the vertical throat onto the shade, where the shade first
   # reaches it (EasyGCode's blend). Too big to touch this shade: as big as it can be.
@@ -339,10 +394,10 @@ component shade "Shade"
   # fillet rounds the corner either way.
   lip_on   = end_on
   cur_top  = item(cur_z, count(cur_z) - 1)
-  r_open   = pick(is_blend, item(blend_r, 96), pick(greater(k_shape, 5.5), r_e, r_b))
+  r_open   = pick(is_log, item(log_r, count(log_r) - 1), pick(is_blend, item(blend_r, 96), pick(greater(k_shape, 5.5), r_e, r_b)))
   # This shade's curve, for blends between it and another: how many points, their radii, their
-  # heights, as one list.
-  shape_curve = flatten([[count(fl_r)], fl_r, fl_z])
+  # heights, as one list; a log spiral's then its opening (radius) and spiral angle.
+  shape_curve = flatten([[count(fl_r)], fl_r, fl_z, pick(is_log, [min(lg_open, lg_wide), lg_g], [])])
   rv_r0    = reverse(cur_r)
   rv_l0    = -reverse(cur_l)
   sg       = pick(less(item(rv_r0, min(1, count(rv_r0) - 1)), r_open - 0.000001), -1, 1)
@@ -398,7 +453,13 @@ component shade "Shade"
   print_r = pick(is_closed, cap_r, pick(wide_eff, reverse(full_r), full_r))
   print_z = pick(is_closed, cap_z, pick(wide_eff, top_z - reverse(full_z), full_z))
   print_l = pick(is_closed, cap_l, pick(wide_eff, -reverse(full_l), full_l))
+  # Past 90° the wall comes back down: only along the surface (the error above says so when it
+  # isn't), and only on the robot, the nozzle along the wall. Nor may it come down past the bed.
+  over_90 = greater(item(bounds(abs(print_l)), 1), 90.001) * (1 - wing_on)
   profile = polyline(point(pick(w_shape * wing_on, [r_t, r_t], print_r), 0, pick(w_shape * wing_on, [0, max(pitch, z_w)], print_z)))
+    |> require(1 - over_90 * (1 - surface), "This shade's wall leans past 90° (it comes back down): slice it along the surface (Overhangs) and print it on the robot")
+    |> require(1 - over_90 * surface, "The wall leans past 90°: print it on the robot, the nozzle along the wall", warn: true)
+    |> require(greater(item(bounds(print_z), 0), -0.01), "The wall comes down past the bed: a longer straight start, a smaller fillet, or print it wide edge down")
 
   # ---- Slicing: by height (each turn rises a pitch), or along the surface (each turn steps along
   # the wall; the turn's fields read z as the distance along the profile).
@@ -406,7 +467,14 @@ component shade "Shade"
   seg_n    = count(print_r) - 1
   seg_len  = sqrt((item(print_r, series(1, 1, seg_n)) - item(print_r, series(0, 1, seg_n))) ^ 2 + (item(print_z, series(1, 1, seg_n)) - item(print_z, series(0, 1, seg_n))) ^ 2)
   print_s  = flatten([[0], accumulate(seg_len)])
-  z_here   = pick(surface, graph(print_s, print_z, z), z)
+  # Along the surface a wall can lean past 90° and come back down (on the robot): what's read
+  # by height from the throat (the fillet's blend into the shade, the flow ramp) reads instead
+  # how far it has risen and fallen (`print_u`, the height wherever the wall only rises).
+  print_u  = item(print_z, 0) + flatten([[0], accumulate(abs(item(print_z, series(1, 1, seg_n)) - item(print_z, series(0, 1, seg_n))))])
+  z_here   = pick(surface, graph(print_s, print_u, z), z)
+  top_zu   = pick(surface, item(print_u, seg_n), top_z)
+  arc_u    = sum(abs(item(arc_z, series(1, 1, arc_n)) - item(arc_z, series(0, 1, arc_n))))
+  fil_top  = pick(surface * blended, throat + arc_u, fillet_top)
 
   # ---- Turn by turn: wider beads, or a shorter rise squeezing the bead, where the wall leans;
   # the flow ramps from the throat's to the shade's over the fillet.
@@ -420,11 +488,11 @@ component shade "Shade"
   # start's fillet an S-curve of height from one to the other, and with a straight end back again
   # through the end's fillet (no fillet: at once, where the straight section starts or ends).
   # A tube is all thread.
-  from_throat = pick(is_closed, top_z + cap_dl - z_here, pick(wide_eff, top_z - z_here, z_here))
-  fil_h    = fillet_top - throat
+  from_throat = pick(is_closed, top_zu + cap_dl - z_here, pick(wide_eff, top_zu - z_here, z_here))
+  fil_h    = fil_top - throat
   into_sh  = pick(greater(fil_h, 0.000000001), smoothstep(clamp((from_throat - throat) / max(fil_h, 0.000000001), 0, 1)), 1 - less(from_throat, throat))
-  end_lo   = pick(lip_arc, cur_top - q_z, cur_top) + shift
-  end_hi   = pick(lip_arc, cur_top - z_start2, cur_top) + shift
+  end_lo   = pick(lip_arc, cur_top - q_z, cur_top) + shift + top_zu - top_z
+  end_hi   = pick(lip_arc, cur_top - z_start2, cur_top) + shift + top_zu - top_z
   out_sh   = pick(greater(end_hi - end_lo, 0.000000001), smoothstep(clamp((from_throat - end_lo) / max(end_hi - end_lo, 0.000000001), 0, 1)), 1 - less(from_throat, end_hi))
   to_shade = (1 - is_tube) * into_sh * (1 - lip_on * out_sh)
   sh_layer = pick(shade_layer, shade_layer, pitch)
@@ -440,7 +508,7 @@ component shade "Shade"
   # the wall, so each bead lies on the one before it, a layer further on, wherever the wall goes.
   # Squeezed, each bead keeps its own layer's full cross-section.
   rise    = layer_at * squeeze
-  ramp_h  = pick(flow_ramp, flow_ramp, fillet_top - throat)
+  ramp_h  = pick(flow_ramp, flow_ramp, fil_top - throat)
   ramp    = pick(greater(ramp_h, 0.000000001), clamp((from_throat - throat) / max(ramp_h, 0.000000001), 0, 1), 1 - less(from_throat, throat))
   flow_sh = flow + ramp * (pick(shade_flow, shade_flow, flow) - flow)
   # Along the surface, optionally slower where it runs flat (beads hanging in the air need time
@@ -563,7 +631,10 @@ component shade "Shade"
   sd_disc  = spiral(spacing: line, turns: sd_t, start: sd_r0, tolerance: tolerance) |> rotate(90 - 360 * sd_t)
   sd_shade = join([toolpath(sd_disc, width: line, layer: pitch, flow: flow), shade |> move(z: pitch)], link: true)
   sd_path  = pick(brim, join(flatten([aid(brim_path), [sd_shade]]), clear: 2 * brim_layer), sd_shade)
+  # On a robot arm the nozzle follows the wall (at most tilt_max from upright, less near the bed);
+  # the beads already full (along the surface, or squeezed by layer height) stay as they are.
   path     = pick(start_cl, sd_path, pick(is_closed, cap_path, pick(wing_on, pick(w_bedp, wings_bed, join([open_path, wing_path])), open_path)))
+    |> tilt(max: pick(robot, tilt_max, 0), smooth: tilt_smooth, bed: tilt_bed, bead: 1 - max(surface, less(abs(comp - 1), 0.5)))
 
   # ---- Tube with wings (docs/tube-with-wings.md): above its straight start, each layer
   # turns back on itself at its seams, so it's longer (more time to cool) while the tube stays as
@@ -988,7 +1059,7 @@ component shade "Shade"
   hold     = pick(plain, min(start_eff, length), start_eff)
   # On the socket itself (its port has a seventh number, the holder's thread length), `along`
   # moves the holder, not the shade.
-  m_root   = greater(count(mount), 6.5)
+  m_root   = less(abs(count(mount) - 7), 0.5)
   along_at = along * (1 - m_root)
   z_a      = m_z + m_in * along_at
   z_b      = m_z + m_in * (along_at + hold)
@@ -1005,6 +1076,8 @@ component shade "Shade"
   sd_shape = revolve(polyline(point([sd_r0, r_t], 0, [-pitch / 2, -pitch / 2]))) |> place(z: z0, flip: 1 - up)
   wall     = pick(is_closed, cap_shape, pick(wing_on, wing_wall, pick(start_cl, [open_wall, sd_shape], open_wall)))
 
+  # The light in the lamp's z, for the shades mounted on this one (the eighth number of each port).
+  light_g  = z0 + s * lg_L
   # ---- Ports: where more shades go. A shade outside runs a line plus the fit further out, one
   # inside as far in. The start's inside is the socket's; the end is there with a straight end.
   r_end    = pick(wing_on, item(w_R, pick(w_rev, 0, w_lc - 1)), item(full_r, count(full_r) - 1))
@@ -1013,14 +1086,14 @@ component shade "Shade"
   # a tube there's room further on.
   m_side   = item(mount, 5)
   start_at = pick(plain, length, start_eff)
-  port start_out = [r_t + line + joint_fit, z0, s, pick(less(m_side, 0) * (1 - plain), 0, start_at), 0, 1] "Start, outside"
-  port start_in  = [r_t - line - joint_fit, z0, s, pick(m_socket, 0, pick(greater(m_side, 0) * (1 - plain), 0, start_at)), 0, -1] "Start, inside"
-  port end_out   = [r_end + line + joint_fit, z0 + s * top_z, -s, end_len_at, 0, 1] "End, outside"
+  port start_out = [r_t + line + joint_fit, z0, s, pick(less(m_side, 0) * (1 - plain), 0, start_at), 0, 1, 0, light_g] "Start, outside"
+  port start_in  = [r_t - line - joint_fit, z0, s, pick(m_socket, 0, pick(greater(m_side, 0) * (1 - plain), 0, start_at)), 0, -1, 0, light_g] "Start, inside"
+  port end_out   = [r_end + line + joint_fit, z0 + s * top_z, -s, end_len_at, 0, 1, 0, light_g] "End, outside"
   # The holder's thread past the start's end (on the socket, the holder moved back that far):
   # another shade screws on there, at the socket's own radius, flush with the thread's end.
   sock_len = m_root * max(0, along + item(mount, 6) - hold)
-  port socket_out = [m_r, z0 - s * sock_len, s, sock_len, m_socket, 1] "Socket, past the start"
-  port end_in    = [r_end - line - joint_fit, z0 + s * top_z, -s, end_len_at, 0, -1] "End, inside"
+  port socket_out = [m_r, z0 - s * sock_len, s, sock_len, m_socket, 1, 0, light_g] "Socket, past the start"
+  port end_in    = [r_end - line - joint_fit, z0 + s * top_z, -s, end_len_at, 0, -1, 0, light_g] "End, inside"
   # A tube with wings, along its full wings (between the fade-in and the fade-out): a face takes
   # a thread only where it rises exactly a pitch a turn. Rising along the tube wall, the wall's
   # free face (outside, with the wings inside; inside, with them outside); rising along the
@@ -1035,8 +1108,8 @@ component shade "Shade"
   th_len   = (1 - w_shape) * (1 - w_bycurve) * wing_on * greater(w_max, 0) * (w_bywall + th_wing) * (th_hi - th_lo)
   th_face  = pick(w_bywall, w_sig, -w_sig)
   th_r     = pick(w_bywall, r_t, r_t - w_sig * 2 * w_J * w_s)
-  port wings_out = [th_r + line + joint_fit, z0 + s * (z_w + th_lo), s, th_len * greater(th_face, 0), 0, 1] "Wings, outside"
-  port wings_in  = [th_r - line - joint_fit, z0 + s * (z_w + th_lo), s, th_len * less(th_face, 0), 0, -1] "Wings, inside"
+  port wings_out = [th_r + line + joint_fit, z0 + s * (z_w + th_lo), s, th_len * greater(th_face, 0), 0, 1, 0, light_g] "Wings, outside"
+  port wings_in  = [th_r - line - joint_fit, z0 + s * (z_w + th_lo), s, th_len * less(th_face, 0), 0, -1, 0, light_g] "Wings, inside"
 
   # ---- The Plan's marks: each piece of the profile leads to the settings that drive it, placed
   # where the shade goes.
@@ -1056,7 +1129,7 @@ component shade "Shade"
   mark_wings   = polyline(point(flatten([w_R, [item(w_R, w_lc - 1)]]), 0, pick(w_rev, top_z - item(w_zb, series(0, 1, w_lc + 1)), z_w + item(w_zb, series(0, 1, w_lc + 1))))) |> place(z: z0, flip: 1 - up)
   mark pick(wing_on, mark_wings, []) for wings_on, wing_mode, wings, wing_curve, wing_side, wing_seams, wing_gap, wing_rise, wing_grow, wing_begin, wing_in, wing_in_curve, wing_out, wing_out_curve, wing_widen, length "Wings"
   mark pick(not_tube, mark_fillet, []) for fillet, pattern_fillet "Fillet"
-  mark pick(not_tube, mark_shade, []) for shape, opening, transition, inout_h, widest, widest_at, widest_len, widest_fillet, end_d, max_angle, sphere, flatness, own_at, own_r, pattern_shade "Shade"
+  mark pick(not_tube, mark_shade, []) for shape, spiral, opening, transition, inout_h, widest, widest_at, widest_len, widest_fillet, end_d, max_angle, sphere, flatness, own_at, own_r, pattern_shade "Shade"
   mark pick(not_tube, mark_opening, []) for opening, end_d "Opening"
   mark pick(inout, mark_widest, []) for widest, widest_at, widest_len, widest_fillet "Widest"
   mark pick(not_tube, mark_height, []) for transition, inout_h "Height"

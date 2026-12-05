@@ -8,6 +8,22 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-05: log spiral shades (PH), and walls past 90° on the robot (claude/stoic-rubin-a9kl9m)
+
+- **Log spiral** shade shape in the lamp ([lamp-builder.md](lamp-builder.md)): a logarithmic
+  spiral round the bulb's centre, every ray meeting the wall at the **Spiral angle**; from the
+  fillet out to the opening. The light (the socket face plus **Light's centre**, 0: the
+  socket's own bulb) rides along every port as its eighth number. Shades in between two log
+  spirals are log spirals on the same light, so they nest, PH-style.
+- **Past 90°:** along the surface a wall may lean past 90° and come back down (`vase_revolve`
+  with `surface: true` takes such a profile); the shade warns it's for the robot. By height it's
+  an error saying so (a bell or dome wider than it is tall too, instead of only "make it
+  smaller"). The lamp has the Petal's **Robot arm** switch (`tilt`).
+- Opening diameters up to 1000 mm.
+- Open: not printed. The robot hasn't printed a wall past 90° yet (the nozzle tilts at most 60°,
+  so past 90° it lays the bead at 30°+ off the wall). The app's bulb choice (Plan, Render) and the
+  recipe's Light's centre are set separately.
+
 ## 2026-12-05: the Ampersand logo, one continuous line woven where it crosses (claude/stoic-rubin-a9kl9m)
 
 - **Ampersand logo** template (`logo.easycad`, [logo.md](logo.md)): the owner's ampersand, one

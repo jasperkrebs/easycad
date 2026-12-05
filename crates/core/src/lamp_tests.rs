@@ -1509,7 +1509,12 @@ fn the_holder_slides_inside_the_first_shades_start() {
     // The holder 130 mm back: its 41 mm thread reaches 21 mm past the start's end (z 150).
     let moved = set_values(&base, &[("main.along".into(), Literal::Number(130.0))]).unwrap();
     let e = run(&moved);
-    assert_eq!(port(&e, "main.start_out"), &start[..], "the shade stays");
+    // (Its eighth number, the light, moves with the holder.)
+    assert_eq!(
+        &port(&e, "main.start_out")[..7],
+        &start[..7],
+        "the shade stays"
+    );
     let rest = port(&e, "main.socket_out");
     // E14: (28 + 6) / 2 = 17 mm; the thread's end 21 mm above the start's end, running down.
     assert!(
@@ -1780,4 +1785,155 @@ fn shades_in_between_are_written_replaced_and_taken_out() {
             .unwrap_err()
             .contains("cap is mounted on outer_1")
     );
+}
+
+/// Each turn's point where it crosses the seam (+x), as (radius, height): the printed profile.
+fn profile_of(path: &crate::toolpath::Toolpath) -> Vec<[f64; 2]> {
+    let pts = &path.points;
+    (1..pts.len())
+        .filter(|&i| pts[i - 1][1] < 0.0 && pts[i][1] >= 0.0 && pts[i][0] > 0.0)
+        .map(|i| [pts[i][0].hypot(pts[i][1]), pts[i][2]])
+        .collect()
+}
+
+/// The angle (degrees, 0..90) between the light's ray to each point of the profile past `from`
+/// (radius) and the wall there, and whether the wall comes back down anywhere.
+fn ray_angles(profile: &[[f64; 2]], light: f64, from: f64) -> (Vec<f64>, bool) {
+    let mut out = Vec::new();
+    for w in profile.windows(3) {
+        let [a, p, b] = [w[0], w[1], w[2]];
+        if p[0] < from || b[0] < p[0] {
+            continue;
+        }
+        let t = [b[0] - a[0], b[1] - a[1]];
+        let r = [p[0], p[1] - light];
+        let cos = (t[0] * r[0] + t[1] * r[1]) / (t[0].hypot(t[1]) * r[0].hypot(r[1]));
+        let deg = cos.clamp(-1.0, 1.0).acos().to_degrees();
+        out.push(deg.min(180.0 - deg));
+    }
+    let down = profile.windows(2).any(|w| w[1][1] < w[0][1] - 0.01);
+    (out, down)
+}
+
+/// A log spiral shade (Poul Henningsen's): every ray from the light meets the wall at the
+/// spiral angle. The light is the socket's bulb (an A60's centre, 56 mm past where the start
+/// opens out), passed on to the shades mounted on it.
+#[test]
+fn a_log_spiral_shade_meets_every_ray_at_the_spiral_angle() {
+    let src = LAMP.replace(
+        "part main = shade(shape: \"sphere\", end_straight: true)",
+        "part main = shade(shape: \"log spiral\", opening: 220 mm, start_len: 60 mm, spiral: 55 deg)",
+    );
+    let e = run(&src);
+    warnings(&e);
+    assert!(close(port(&e, "main.start_out")[7], 116.0));
+    let (angles, down) = ray_angles(&profile_of(&e.prints[0].path), 116.0, 29.0 + 25.0);
+    assert!(angles.len() > 20 && !down, "{angles:?}");
+    assert!(angles.iter().all(|a| (a - 55.0).abs() < 1.5), "{angles:?}");
+    // Its own light further in moves it.
+    let deeper = set_values(&src, &[("light_at".into(), Literal::Number(80.0))]).unwrap();
+    assert!(close(port(&run(&deeper), "main.start_out")[7], 140.0));
+}
+
+/// Shades in between two log spirals are log spirals on the same light, part way between their
+/// openings: spirals of one angle round one point never cross, so they nest, PH-style. Their
+/// throats lean past 90° (each starts above the light, going out and a little back down), so
+/// they print along the surface, on the robot; by height that's an error saying so.
+#[test]
+fn log_spirals_in_between_nest_on_the_light_past_90_on_the_robot() {
+    let inner = LAMP.replace(
+        "part main = shade(shape: \"sphere\", end_straight: true)",
+        "part main = shade(shape: \"log spiral\", opening: 200 mm, start_len: 140 mm)",
+    );
+    let src = with_part(
+        &inner,
+        "outer",
+        &[
+            ("mount", Literal::Text("main.start_out".into())),
+            ("shape", Literal::Text("log spiral".into())),
+            ("opening", Literal::Number(460.0)),
+            ("start_len", Literal::Number(20.0)),
+        ],
+    );
+    let src = set_between(&src, "outer", 3).unwrap();
+    let by_height = run(&src);
+    assert!(
+        by_height
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Error
+                && d.message.contains("slice it along the surface")),
+        "{:?}",
+        by_height.diagnostics
+    );
+    let src = set_values(&src, &[("slicing".into(), Literal::Text("surface".into()))]).unwrap();
+    let e = run(&src);
+    let said = warnings(&e);
+    assert!(
+        said.iter().all(|w| w.contains("print it on the robot")),
+        "{said:?}"
+    );
+    assert!(!said.is_empty());
+    let mut widest = 0.0;
+    for (name, r_t) in [
+        ("main", 29.0),
+        ("outer_1", 35.0),
+        ("outer_2", 41.0),
+        ("outer_3", 47.0),
+        ("outer", 53.0),
+    ] {
+        assert!(
+            close(port(&e, &format!("{name}.start_out"))[7], 196.0),
+            "{name}"
+        );
+        let print = e.prints.iter().find(|p| p.name == name).unwrap();
+        let profile = profile_of(&print.path);
+        let (angles, _) = ray_angles(&profile, 196.0, r_t + 25.0);
+        assert!(
+            angles.len() > 10 && angles.iter().all(|a| (a - 60.0).abs() < 1.5),
+            "{name}: {angles:?}"
+        );
+        // Each wider than the one inside it, and none below the bed.
+        let r = profile.iter().map(|p| p[0]).fold(0.0, f64::max);
+        assert!(r > widest + 20.0, "{name}: {r}");
+        widest = r;
+        assert!(print.path.points.iter().all(|p| p[2] > -0.01), "{name}");
+    }
+    // The outer one comes back down after its throat.
+    let outer = e.prints.iter().find(|p| p.name == "outer").unwrap();
+    assert!(ray_angles(&profile_of(&outer.path), 196.0, 0.0).1);
+}
+
+/// Past 90° (a bell wider than it is tall, its arc curling back down): by height an error that
+/// says how, along the surface a toolpath that comes back down, and a warning for the robot.
+#[test]
+fn a_wall_past_90_prints_along_the_surface_on_the_robot() {
+    let src = LAMP.replace(
+        "part main = shade(shape: \"sphere\", end_straight: true)",
+        "part main = shade(shape: \"bell\", opening: 300 mm, transition: 80 mm, start_len: 40 mm)",
+    );
+    let e = run(&src);
+    assert!(
+        e.diagnostics.iter().any(|d| d.severity == Severity::Error
+            && d.message.contains("wider than it is tall")
+            && d.message.contains("robot")),
+        "{:?}",
+        e.diagnostics
+    );
+    let surf = set_values(&src, &[("slicing".into(), Literal::Text("surface".into()))]).unwrap();
+    let e = run(&surf);
+    assert_eq!(
+        warnings(&e),
+        ["The wall leans past 90°: print it on the robot, the nozzle along the wall"]
+    );
+    assert!(ray_angles(&profile_of(&e.prints[0].path), 0.0, 0.0).1);
+    // On the robot the nozzle leans along the wall, up to its most.
+    let robot = set_values(&surf, &[("robot".into(), Literal::Bool(true))]).unwrap();
+    let e = run(&robot);
+    let axis = &e.prints[0].path.axis;
+    let most = axis
+        .iter()
+        .map(|a| a[2].clamp(-1.0, 1.0).acos().to_degrees())
+        .fold(0.0, f64::max);
+    assert!(most > 40.0 && most < 45.5, "{most}");
 }
