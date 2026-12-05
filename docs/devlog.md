@@ -9,22 +9,21 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
-## 2026-12-05: the Champagne glass, a double wall in one line (Brunos-branch)
+## 2026-12-05: the Champagne glass, the Petal's wings round a glass (Brunos-branch)
 
-- **Champagne glass** template ([glass.md](glass.md)): a straight cylinder with a glass inside it
-  (bowl, stem, foot), for the Bambu P1S on the P1P's profile. Built as the Petal is: one engine
-  step, the template, an editor in its settings window.
-- **`double_wall`** (`crates/core/src/glass.rs`): each layer one line, the outer wall rising a
-  layer a turn, ribs running in to a two-ring band round the inner wall, the pockets closing at the
-  max overhang under the rim; the foot, the bowl's floor and a solid stem as flat spirals joined
-  by a travel. The Flute: 1,100 layers, ~240,000 points (draft), ~80 g, ~3 h (filled solid it was ~840 g).
+- **Champagne glass** template ([glass.md](glass.md)): a straight cylinder with the Petal's wings
+  inside, their inner rings closed into the glass's wall; the inside drawn from the bed to the
+  top; a bottom spiral on the bed. For the Bambu P1S on the P1P's profile. Built as the Petal
+  is: one engine step, the template, an editor in its settings window.
+- **`petal_glass`** (`crates/core/src/glass.rs`): every layer the Petal's wing-zone layer as one
+  line (its slot and wing loop, heights by angle), two entries, the wing tips overlapping so the
+  beads fuse. The Flute: 1,100 layers, ~200,000 points (draft), ~60 g, ~2 h.
 - **Editor** (`web/js/glass.js`, on the Petal's handle canvas): the inside in section inside the
-  cylinder, red where it leans past the max overhang, the drink and its volume, presets Flute,
-  Tulip, Coupe, Tumbler. Tests: `scripts/glass.test.mjs`, the step's in `glass.rs`.
-- The fuzz test's seed 3 case 29 (the salt shaker, damaged) takes ~66 s in a debug build, before
-  and after this change: the template list moved it into that slot. Seed 1 (CI's) passes.
-- Open: a test print (does the band hold liquid, how the ribs look through clear plastic); an
-  outside that isn't straight; overhang compensation on the inside.
+  cylinder, red where it moves more than half a line a layer, the drink and its volume, presets
+  Flute, Tulip, Coupe, Straight. Tests: `scripts/glass.test.mjs`, the step's in `glass.rs`.
+- The ribbed first version (#120, closed) wasn't what the owner meant: the wings themselves were
+  to shape the glass.
+- Open: a test print (do the fused tips hold liquid, the wings through clear plastic).
 
 ## 2026-12-05: light in the Plan; tube bulbs (claude/stoic-rubin-a9kl9m)
 
