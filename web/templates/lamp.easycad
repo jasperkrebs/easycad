@@ -55,6 +55,9 @@ pitch = item([2.5, 2, thread_pitch], row)
 # the start opens out, back towards the cable), and thread left past the start's end takes
 # another shade (its `socket_out` port).
 on_socket = [(item([40, 28, thread_d], row) + fit + line) / 2, 0, 1, 100000, less(row, 1.5), 1, item([51, 41, thread_len], row)]
+# No shade to blend from (a blend's inputs, when they're not given): a curve of two points (its
+# count, radii, heights; see the shade's `shape_curve`) at a radius no shade has.
+no_curve = [2, -1, -1, 0, 1]
 
 # ---- A shade. Where it's mounted comes in as a port: [the radius its straight start runs at,
 # the height where that straight section ends, which way the section runs from there (+1 up),
@@ -62,11 +65,18 @@ on_socket = [(item([40, 28, thread_d], row) + fit + line) / 2, 0, 1, 100000, les
 component shade "Shade"
   group "Mount"
   input mount = on_socket "Mounted on"
+  # A blend (shape "blend"): the shades it blends from (the innermost) and into (the outermost),
+  # their curves (`shape_curve`), and how far from one to the other it is. Written by the app
+  # with "Shades in between" on the outer shade.
+  input blend_from = no_curve "Blends from"  @hidden
+  input blend_to   = no_curve "Blends into"  @hidden
   param direction  = "up" of ["up", "down"]          "Goes"  @ask
   param along      = 0 mm    in 0..1000 step 1       "How far along the section it sits (on the socket: how far back the holder sits from where the start opens out)"
+  param between    = 0       in 0..30 step 1         "Shades in between (each threaded on the one inside it, blending from the shade it's on into this one)"
+  param blend      = 0.5     in 0..1 step 0.001      "Blend (0: the shade it blends from, 1: the one it blends into)"  @hidden
 
   group "Shape"
-  param shape      = "cone" of ["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube"] "Shape"  @ask
+  param shape      = "cone" of ["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube", "blend"] "Shape"  @ask
   param start_len  = 20 mm   in 1..200 step 1        "Straight start (where it screws on)"
   param length     = 200 mm  in 10..1000 step 1      "Tube length"  when shape = "tube"
   param fillet     = 10 mm   in 0..100 step 1        "Fillet radius"  when not shape = ["tube", "bell in-out"]
@@ -254,19 +264,45 @@ component shade "Shade"
   coi_z    = flatten([[0], cA_z, pick(bio_on, cB_z, []), [h]])
   coi_l    = flatten([[coi_a1], cA_phi, pick(bio_on, cB_phi, []), [coi_a2]])
 
+  # Blend: between two other shades' curves (each from its throat to its opening, read along its
+  # length), point for point by how far along it is, `blend` of the way from one to the other;
+  # moved out to this shade's own throat (in between, nested shades' throats are that far apart
+  # too). Its wall angle comes from its neighbours on each side.
+  bl_u     = series(0, 1, 97) / 96
+  bl_an    = max(2, item(blend_from, 0))
+  bl_ar    = item(blend_from, series(1, 1, bl_an))
+  bl_az    = item(blend_from, series(1 + bl_an, 1, bl_an))
+  bl_as    = flatten([[0], accumulate(sqrt((item(bl_ar, series(1, 1, bl_an - 1)) - item(bl_ar, series(0, 1, bl_an - 1))) ^ 2 + (item(bl_az, series(1, 1, bl_an - 1)) - item(bl_az, series(0, 1, bl_an - 1))) ^ 2))])
+  bl_af    = bl_as / max(item(bl_as, bl_an - 1), 0.000000001)
+  bl_bn    = max(2, item(blend_to, 0))
+  bl_br    = item(blend_to, series(1, 1, bl_bn))
+  bl_bz    = item(blend_to, series(1 + bl_bn, 1, bl_bn))
+  bl_ok    = greater(item(bl_ar, 0), -0.5) * greater(item(bl_br, 0), -0.5)
+  bl_bs    = flatten([[0], accumulate(sqrt((item(bl_br, series(1, 1, bl_bn - 1)) - item(bl_br, series(0, 1, bl_bn - 1))) ^ 2 + (item(bl_bz, series(1, 1, bl_bn - 1)) - item(bl_bz, series(0, 1, bl_bn - 1))) ^ 2))])
+  bl_bf    = bl_bs / max(item(bl_bs, bl_bn - 1), 0.000000001)
+  bl_t     = clamp(blend, 0, 1)
+  bl_r0    = graph(bl_af, bl_ar, bl_u) + bl_t * (graph(bl_bf, bl_br, bl_u) - graph(bl_af, bl_ar, bl_u))
+  blend_r  = bl_r0 - item(bl_r0, 0) + r_t
+  blend_z  = graph(bl_af, bl_az, bl_u) + bl_t * (graph(bl_bf, bl_bz, bl_u) - graph(bl_af, bl_az, bl_u))
+  bl_i     = series(0, 1, 97)
+  bl_next  = min(bl_i + 1, 96)
+  bl_prev  = max(bl_i - 1, 0)
+  blend_l  = atan2(item(blend_r, bl_next) - item(blend_r, bl_prev), item(blend_z, bl_next) - item(blend_z, bl_prev))
+
   # The chosen shade (a tube is the cone's arithmetic, replaced below by a straight wall).
-  k_shape = index_of(["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube"], shape)
+  k_shape = index_of(["cone", "bell", "dome", "sphere", "flat sphere", "own", "bell in-out", "cone in-out", "tube", "blend"], shape)
+  is_blend = less(abs(k_shape - 9), 0.5)
   # A tube; a plain one (no wings) is all thread, start to end.
   is_tube = less(abs(k_shape - 8), 0.5)
   plain   = is_tube * (1 - pick(wings_on, 1, 0))
-  fl_r = pick(less(k_shape, 0.5), cone_r, pick(less(k_shape, 1.5), bell_r, pick(less(k_shape, 2.5), dome_r, pick(less(k_shape, 3.5), sphere_r, pick(less(k_shape, 4.5), flat_r, pick(less(k_shape, 5.5), own_rr, pick(less(k_shape, 6.5), bio_r, pick(less(k_shape, 7.5), coi_r, cone_r))))))))
+  fl_r = pick(is_blend, blend_r, pick(less(k_shape, 0.5), cone_r, pick(less(k_shape, 1.5), bell_r, pick(less(k_shape, 2.5), dome_r, pick(less(k_shape, 3.5), sphere_r, pick(less(k_shape, 4.5), flat_r, pick(less(k_shape, 5.5), own_rr, pick(less(k_shape, 6.5), bio_r, pick(less(k_shape, 7.5), coi_r, cone_r)))))))))
   # A bell or dome wider than it is tall can't be drawn as one arc (its wall would pass 90°): say how to fix it,
   # only for the shape that's chosen. The steps that read `fl_z` are skipped, so this is the only message.
   is_bell  = less(abs(k_shape - 1), 0.5)
   is_dome  = less(abs(k_shape - 2), 0.5)
   too_wide = greater(dr, h)
-    fl_z = pick(less(k_shape, 0.5), cone_z, pick(less(k_shape, 1.5), bell_z, pick(less(k_shape, 2.5), dome_z, pick(less(k_shape, 3.5), sphere_z, pick(less(k_shape, 4.5), flat_z, pick(less(k_shape, 5.5), own_zz, pick(less(k_shape, 6.5), bio_z, pick(less(k_shape, 7.5), coi_z, cone_z)))))))) |> require(1 - is_bell * too_wide * less(max_angle, 0.000001), "This bell is wider than it is tall: raise the height, lower the opening, or set a max angle") |> require(1 - is_dome * too_wide, "This dome is wider than it is tall: raise the transition height or lower the opening")
-  fl_l = pick(less(k_shape, 0.5), cone_l, pick(less(k_shape, 1.5), bell_l, pick(less(k_shape, 2.5), dome_l, pick(less(k_shape, 3.5), sphere_l, pick(less(k_shape, 4.5), flat_l, pick(less(k_shape, 5.5), own_l, pick(less(k_shape, 6.5), bio_l, pick(less(k_shape, 7.5), coi_l, cone_l))))))))
+    fl_z = pick(is_blend, blend_z, pick(less(k_shape, 0.5), cone_z, pick(less(k_shape, 1.5), bell_z, pick(less(k_shape, 2.5), dome_z, pick(less(k_shape, 3.5), sphere_z, pick(less(k_shape, 4.5), flat_z, pick(less(k_shape, 5.5), own_zz, pick(less(k_shape, 6.5), bio_z, pick(less(k_shape, 7.5), coi_z, cone_z))))))))) |> require(1 - is_blend * (1 - bl_ok), "A blend is made by \"Shades in between\" on the outer shade (it blends from the shade that one is on)") |> require(1 - is_bell * too_wide * less(max_angle, 0.000001), "This bell is wider than it is tall: raise the height, lower the opening, or set a max angle") |> require(1 - is_dome * too_wide, "This dome is wider than it is tall: raise the transition height or lower the opening")
+  fl_l = pick(is_blend, blend_l, pick(less(k_shape, 0.5), cone_l, pick(less(k_shape, 1.5), bell_l, pick(less(k_shape, 2.5), dome_l, pick(less(k_shape, 3.5), sphere_l, pick(less(k_shape, 4.5), flat_l, pick(less(k_shape, 5.5), own_l, pick(less(k_shape, 6.5), bio_l, pick(less(k_shape, 7.5), coi_l, cone_l)))))))))
 
   # ---- The fillet: a tangent arc from the vertical throat onto the shade, where the shade first
   # reaches it (EasyGCode's blend). Too big to touch this shade: as big as it can be.
@@ -298,7 +334,10 @@ component shade "Shade"
   # fillet rounds the corner either way.
   lip_on   = end_on
   cur_top  = item(cur_z, count(cur_z) - 1)
-  r_open   = pick(greater(k_shape, 5.5), r_e, r_b)
+  r_open   = pick(is_blend, item(blend_r, 96), pick(greater(k_shape, 5.5), r_e, r_b))
+  # This shade's curve, for blends between it and another: how many points, their radii, their
+  # heights, as one list.
+  shape_curve = flatten([[count(fl_r)], fl_r, fl_z])
   rv_r0    = reverse(cur_r)
   rv_l0    = -reverse(cur_l)
   sg       = pick(less(item(rv_r0, min(1, count(rv_r0) - 1)), r_open - 0.000001), -1, 1)

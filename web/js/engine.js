@@ -192,5 +192,17 @@ export function createEngine() {
     removePart(source, name) {
       return send({ type: 'removePart', source, name });
     },
+
+    /**
+     * Sets how many shades there are in between a part and the shade it's on (blends, each
+     * threaded on the one inside it; 0 takes them out) and returns the new recipe text.
+     * @param {string} source
+     * @param {string} name the outer shade
+     * @param {number} count
+     * @returns {Promise<string>}
+     */
+    setBetween(source, name, count) {
+      return send({ type: 'setBetween', source, name, count });
+    },
   };
 }

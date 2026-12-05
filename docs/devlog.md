@@ -8,6 +8,19 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-05: shades in between (claude/stoic-rubin-a9kl9m)
+
+- **Lamp: "Shades in between"** on a shade mounted on another (its settings and its Plan bar,
+  "N between"): that many shades between the two, each threaded on the one inside it, their
+  curves tweened from the inner shade's to the outer's by arc length, their numbers part way.
+  They follow the two shades live. A new shape, `blend`, and the `set_between` rewrite (also
+  the `setBetween` command); inputs can be `@hidden`.
+- Tests: the throats step a line plus the fit, the openings step evenly, the rewrite writes,
+  replaces and removes them, and a similar cone/bell pair with staggered throats nests with no
+  collisions.
+- Open: shades of very different heights converge near the top and touch (the collision warning
+  shows it); a blend that keeps a minimum gap is a possible next step.
+
 
 ## 2026-12-05: the Champagne glass, a double wall in one line (Brunos-branch)
 

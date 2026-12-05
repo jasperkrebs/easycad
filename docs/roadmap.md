@@ -12,7 +12,8 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
 - **Recipes** (`.easycad`): a project is a small text file (settings and steps) that reopens
   with its settings window; templates for every EasyGCode project (spiral disc, thread
   connector, lampshade, bend stool, vessel) plus the salt & pepper shaker, the **Lamp** (shades
-  that screw into each other, [lamp-builder.md](lamp-builder.md)) and the **Petal** (the
+  that screw into each other, and shades in between that tween one into another,
+  [lamp-builder.md](lamp-builder.md)) and the **Petal** (the
   Thread Lampshade Sketcher's pendant, printable; it opens the sketcher's settings files,
   [petal.md](petal.md)) and the **Champagne glass** (a glass inside a straight cylinder, one line a
   layer, [glass.md](glass.md)) and the **Nutcracker** (a cap and a key that screws

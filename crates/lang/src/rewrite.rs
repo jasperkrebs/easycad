@@ -318,3 +318,263 @@ pub fn set_printer(src: &str, name: &str) -> Result<String, String> {
     parse(&out).map_err(|e| format!("that would break the recipe ({})", e.message))?;
     Ok(out)
 }
+
+/// Settings a shade in between doesn't take from the outer shade: where it's mounted and what
+/// makes it a blend (written for each), and how far along it sits (flush on the one inside).
+const NOT_BLENDED: [&str; 7] = [
+    "between",
+    "blend",
+    "blend_from",
+    "blend_to",
+    "shape",
+    "along",
+    "mount",
+];
+
+/// Returns `src` with `count` shades in between the part `outer` and the shade it's mounted on
+/// (the lamp builder's "Shades in between", docs/lamp-builder.md): parts of the same component
+/// with `shape: "blend"`, each mounted on the one inside it at the same port as `outer` (its
+/// start's outside, say), blending (`blend` 1/(count+1), 2/(count+1), …) from the inner shade's
+/// `shape_curve` into `outer`'s; then `outer` on the last of them, its `between` set to `count`.
+/// Each takes `outer`'s settings, its numbers part way between the inner shade's and `outer`'s.
+/// Shades in between it had already are replaced (0 takes them out). They're written just
+/// before `outer`'s line, named `outer_1`, `outer_2`, … from the inside out.
+pub fn set_between(src: &str, outer: &str, count: usize) -> Result<String, String> {
+    use crate::ast::{Expr, PartValue};
+    const MAX: usize = 30;
+    if count > MAX {
+        return Err(format!("at most {MAX} shades in between"));
+    }
+    let program = parse(src).map_err(|e| e.message)?;
+    let p = program
+        .parts
+        .iter()
+        .find(|p| p.name == outer)
+        .ok_or_else(|| format!("there's no part `{outer}`"))?;
+    let c = program
+        .components
+        .iter()
+        .find(|c| c.name == p.component)
+        .ok_or_else(|| format!("there's no component `{}`", p.component))?;
+    let has = |n: &str| c.body.params.iter().any(|q| q.name == n);
+    let input = |n: &str| c.body.inputs.iter().any(|i| i.name == n);
+    if !(has("between") && has("blend") && input("blend_from") && input("blend_to")) {
+        return Err(format!(
+            "`{}` parts can't have shades in between (it has no blend)",
+            p.component
+        ));
+    }
+    let Some(mount) = c.body.inputs.first().map(|i| i.name.clone()) else {
+        return Err(format!(
+            "`{}` parts aren't mounted on anything",
+            p.component
+        ));
+    };
+    // A part's argument as a name it reads (`main.start_out`).
+    let reads = |part: &crate::ast::Part, arg: &str| -> Option<String> {
+        part.args
+            .iter()
+            .find(|a| a.name == arg)
+            .and_then(|a| match &a.value {
+                PartValue::Expr(Expr::Ident { name, .. }) => Some(name.clone()),
+                _ => None,
+            })
+    };
+    let of = |name: &str| {
+        name.split_once('.')
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+    };
+    // Its shades in between now: the parts blending into it.
+    let old: Vec<&crate::ast::Part> = program
+        .parts
+        .iter()
+        .filter(|q| q.name != outer)
+        .filter(|q| {
+            reads(q, "blend_to")
+                .and_then(|n| of(&n))
+                .is_some_and(|(a, _)| a == outer)
+        })
+        .collect();
+    let on = reads(p, &mount)
+        .and_then(|n| of(&n))
+        .filter(|(a, _)| program.parts.iter().any(|q| q.name == *a));
+    let Some((on_part, port)) = on else {
+        return Err(format!(
+            "{outer} isn't on another shade: shades in between blend from the shade it's on"
+        ));
+    };
+    let inner = match old
+        .first()
+        .and_then(|q| reads(q, "blend_from"))
+        .and_then(|n| of(&n))
+    {
+        Some((a, _)) => a,
+        None => on_part,
+    };
+    let inner_part = program
+        .parts
+        .iter()
+        .find(|q| q.name == inner)
+        .ok_or_else(|| format!("there's no part `{inner}`"))?;
+    // Nothing else may be mounted on the shades in between that go.
+    let gone: Vec<&str> = old.iter().map(|q| q.name.as_str()).collect();
+    for q in &program.parts {
+        if q.name == outer || gone.contains(&q.name.as_str()) {
+            continue;
+        }
+        for a in &q.args {
+            if let PartValue::Expr(e) = &a.value {
+                let mut refs = Vec::new();
+                e.references(&mut refs);
+                if let Some(g) = gone.iter().find(|g| {
+                    refs.iter().any(|(r, _)| {
+                        r.strip_prefix(**g)
+                            .is_some_and(|rest| rest.starts_with('.'))
+                    })
+                }) {
+                    return Err(format!(
+                        "{} is mounted on {g}, a shade in between: take it off first",
+                        q.name
+                    ));
+                }
+            }
+        }
+    }
+    // Names: outer_1, outer_2, … (free ones).
+    let taken = |n: &str| {
+        !gone.contains(&n)
+            && (program.params.iter().any(|q| q.name == n)
+                || program.bindings.iter().any(|b| b.name == n)
+                || program.components.iter().any(|q| q.name == n)
+                || program.parts.iter().any(|q| q.name == n))
+    };
+    let mut names: Vec<String> = Vec::new();
+    let mut k = 1;
+    while names.len() < count {
+        let n = format!("{outer}_{k}");
+        if !taken(&n) && !crate::RESERVED.contains(&n.as_str()) {
+            names.push(n);
+        }
+        k += 1;
+    }
+    // A setting's number as written, for a part: its own, else the component's.
+    let number = |part: &crate::ast::Part, q: &crate::ast::Param| -> Option<f64> {
+        match part
+            .args
+            .iter()
+            .find(|a| a.name == q.name)
+            .map(|a| &a.value)
+        {
+            Some(PartValue::Literal {
+                value: Literal::Number(n),
+                unit,
+            }) if *unit == q.unit || *unit == Unit::None => Some(*n),
+            Some(_) => None,
+            None => match q.value {
+                Literal::Number(n) => Some(n),
+                _ => None,
+            },
+        }
+    };
+    let text = |part: &crate::ast::Part, name: &str| -> Option<String> {
+        part.args
+            .iter()
+            .find(|a| a.name == name)
+            .and_then(|a| src.get(a.range.0..a.range.1))
+            .map(str::to_string)
+    };
+    let mut lines = String::new();
+    for (i, name) in names.iter().enumerate() {
+        let t = (i + 1) as f64 / (count + 1) as f64;
+        let on = if i == 0 {
+            inner.clone()
+        } else {
+            names[i - 1].clone()
+        };
+        let mut args = vec![
+            format!("{mount}: {on}.{port}"),
+            "shape: \"blend\"".to_string(),
+            format!("blend_from: {inner}.shape_curve"),
+            format!("blend_to: {outer}.shape_curve"),
+            format!("blend: {}", format_number((t * 1000.0).round() / 1000.0)),
+        ];
+        for q in &c.body.params {
+            if NOT_BLENDED.contains(&q.name.as_str()) || !for_blends(q) {
+                continue;
+            }
+            let given = p.args.iter().any(|a| a.name == q.name)
+                || inner_part.args.iter().any(|a| a.name == q.name);
+            if !given {
+                continue;
+            }
+            match (number(inner_part, q), number(p, q)) {
+                (Some(a), Some(b)) if (a - b).abs() > 1e-9 => {
+                    let v = ((a + (b - a) * t) * 10.0).round() / 10.0;
+                    args.push(format!(
+                        "{}: {}",
+                        q.name,
+                        with_unit(&Literal::Number(v), q.unit)
+                    ));
+                }
+                _ => {
+                    if let Some(v) = text(p, &q.name) {
+                        args.push(format!("{}: {v}", q.name));
+                    }
+                }
+            }
+        }
+        lines.push_str(&format!(
+            "part {name} = {}({})\n",
+            p.component,
+            args.join(", ")
+        ));
+    }
+    // The outer shade: on the last shade in between (or back on the inner one), how many there are.
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    let last = names.last().cloned().unwrap_or_else(|| inner.clone());
+    let new_mount = format!("{last}.{port}");
+    match p.args.iter().find(|a| a.name == mount) {
+        Some(a) => edits.push((a.range.0, a.range.1, new_mount)),
+        None => return Err(format!("{outer} isn't on another shade")),
+    }
+    match p.args.iter().find(|a| a.name == "between") {
+        Some(a) => edits.push((a.range.0, a.range.1, count.to_string())),
+        None if count > 0 => {
+            let before = src.get(..p.close).unwrap_or_default().trim_end();
+            let sep = if before.ends_with('(') || before.ends_with(',') {
+                ""
+            } else {
+                ", "
+            };
+            edits.push((before.len(), before.len(), format!("{sep}between: {count}")));
+        }
+        None => {}
+    }
+    edits.push((p.range.0, p.range.0, lines));
+    for q in &old {
+        edits.push((q.range.0, q.range.1, String::new()));
+    }
+    edits.sort_by_key(|e| std::cmp::Reverse((e.0, e.1)));
+    let mut out = src.to_string();
+    for (start, end, text) in edits {
+        if start <= end
+            && end <= out.len()
+            && out.is_char_boundary(start)
+            && out.is_char_boundary(end)
+        {
+            out.replace_range(start..end, &text);
+        }
+    }
+    parse(&out).map_err(|e| format!("that would break the recipe ({})", e.message))?;
+    Ok(out)
+}
+
+/// Whether a setting applies to a blend: not one only for other shapes (`when shape = "cone"`).
+fn for_blends(q: &crate::ast::Param) -> bool {
+    q.when.as_ref().is_none_or(|w| {
+        w.parts().filter(|c| c.name == "shape").all(|c| {
+            let blend = c.values.iter().any(|v| *v == Literal::Text("blend".into()));
+            blend != c.not
+        })
+    })
+}

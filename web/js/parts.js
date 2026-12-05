@@ -1197,9 +1197,12 @@ function partBar(result, name, component, handlers) {
   // The `@ask` settings, a list (the shape) before a flip (up, down).
   const asked = new Set((component?.ask || []).map((p) => p.name));
   const askedHere = params.filter((p) => asked.has(own(p)) && p.kind === 'choice').sort((a, b) => b.choices.length - a.choices.length);
+  // A shade in between (a blend) has its shape from the shades round it.
+  const blend = values[`${name}.shape`] === 'blend';
   for (const p of askedHere) {
     const key = own(p);
     const value = String(p.value);
+    if (key === 'shape' && blend) continue;
     if (p.choices.length === 2) {
       const next = String(p.choices.find((c) => String(c) !== value));
       const arrows = value === 'up' || value === 'down';
@@ -1209,11 +1212,23 @@ function partBar(result, name, component, handlers) {
       b.addEventListener('click', () => handlers.onSet(name, { [key]: next }));
       bar.append(b);
     } else {
-      const select = /** @type {HTMLSelectElement} */ (el('select', { className: 'plan-bar-select', 'data-set': key, 'aria-label': p.label, title: p.label }, p.choices.map((c) => el('option', { value: String(c), text: String(c) }))));
+      // (A blend is made by "Shades in between", not chosen.)
+      const choices = p.choices.filter((c) => !(key === 'shape' && c === 'blend'));
+      const select = /** @type {HTMLSelectElement} */ (el('select', { className: 'plan-bar-select', 'data-set': key, 'aria-label': p.label, title: p.label }, choices.map((c) => el('option', { value: String(c), text: String(c) }))));
       select.value = value;
       select.addEventListener('change', () => handlers.onSet(name, { [key]: select.value }));
       bar.append(select);
     }
+  }
+  // On another shade: how many shades in between (blending from that one into this one).
+  const between = params.find((p) => own(p) === 'between');
+  const on = String(values[`${name}.mount`] ?? '').split('.')[0];
+  if (between && !blend && partNamesOf(result).has(on)) {
+    const label = `Shades in between (blending from ${on} into ${name})`;
+    const select = /** @type {HTMLSelectElement} */ (el('select', { className: 'plan-bar-select', 'data-set': 'between', 'aria-label': label, title: label }, Array.from({ length: 31 }, (_, k) => el('option', { value: String(k), text: `${k} between` }))));
+    select.value = String(Math.round(Number(between.value) || 0));
+    select.addEventListener('change', () => handlers.onSet(name, { between: Number(select.value) }));
+    bar.append(select);
   }
   bar.append(tool('settings', ICONS.settings, `${name}: settings`, () => handlers.onOpen(name)), tool('remove', ICONS.remove, `Remove ${name}`, () => handlers.onRemove(name)));
   // Its on/off settings that apply (a straight end, …).
@@ -1227,6 +1242,11 @@ function partBar(result, name, component, handlers) {
   }
   bar.append(tool('close', ICONS.close, 'Done', () => handlers.onSelect(null)));
   return bar;
+}
+
+/** The project's parts' names. */
+function partNamesOf(result) {
+  return new Set((result.partList || []).map((p) => p.name));
 }
 
 /**

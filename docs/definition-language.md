@@ -431,6 +431,8 @@ part tube = shade(mount: main.end_out, shape: "tube", height: 300 mm)
   a part's line can give another part's port instead) and `port name = expression "Label"` (a
   place other parts can be mounted). It ends with `end`. A `port` outside any component is the
   project's own (a socket), listed with no part, for parts to mount on.
+- An `input` can be `@hidden` (written after its label): a value the app writes, not shown in
+  the settings window (the lamp's `blend_from`, `blend_to`).
 - `part name = component(setting: value, …)` makes a copy. Every name inside the component is
   the part's own, `part.name` from outside (`tube.shape`, `main.end_out`); names from outside
   the component (`line`) are shared. Settings the line doesn't give keep the component's
@@ -450,7 +452,9 @@ part tube = shade(mount: main.end_out, shape: "tube", height: 300 mm)
   one to flip it; the bar's name leads to the settings): the sections' pattern switches. On/off
   settings marked `@mark` are on their marks' bars only, not on the part's.
 - Commands: `addPart(component, name, values)` adds a `part` line after the last one;
-  `removePart(name)` removes it, with every part mounted on it.
+  `removePart(name)` removes it, with every part mounted on it; `setBetween(outer, count)` writes
+  that many blended parts between a part and the one it's mounted on (the lamp's shades in
+  between, [lamp-builder.md](lamp-builder.md)).
 
 ### Project header, presets and conversation
 These statements make one file a complete project (decided 14 Oct 2026). `project`, `printer`

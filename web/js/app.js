@@ -233,9 +233,45 @@ function changedValues() {
 }
 
 function onSettingChange(name, value, quality) {
+  // A shade's "Shades in between": parts written or taken out (once it's let go).
+  const between = betweenOf(name);
+  if (between) {
+    if (quality === 'final') setBetween(between, Number(value));
+    return;
+  }
   state.values[name] = value;
   state.unsaved = true;
   run(quality);
+}
+
+/** The part whose "Shades in between" a setting is (`outer.between`), or null. */
+function betweenOf(name) {
+  const m = /^([A-Za-z_][\w]*)\.between$/.exec(name);
+  return m && (state.last?.partList || []).some((p) => p.name === m[1]) ? m[1] : null;
+}
+
+/**
+ * Sets how many shades there are in between a shade and the one it's on (the engine's
+ * `setBetween` command: blends, each threaded on the one inside it, written before it).
+ * @param {string} name the outer shade
+ * @param {number} count
+ */
+async function setBetween(name, count) {
+  const n = Math.max(0, Math.min(30, Math.round(Number(count) || 0)));
+  try {
+    await engine.idle();
+    const source = await engine.setBetween(state.source, name, n);
+    freshPart = null;
+    refitNext = true;
+    fitPlan();
+    showSettingsError('');
+    await applyRecipe(source);
+  } catch (err) {
+    showSettingsError(String(err.message || err));
+    // The setting back as it was.
+    state.layout = '';
+    if (state.last) await run('final');
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -751,6 +787,14 @@ async function applyRecipe(text) {
 
 /** Moves settings (an agent edit), runs and returns the result. */
 async function applyValues(values) {
+  // "Shades in between" writes parts: after the rest.
+  const betweens = Object.entries(values).filter(([k]) => betweenOf(k));
+  values = Object.fromEntries(Object.entries(values).filter(([k]) => !betweenOf(k)));
+  if (betweens.length) {
+    if (Object.keys(values).length) await applyValues(values);
+    for (const [k, v] of betweens) await setBetween(/** @type {string} */ (betweenOf(k)), Number(v));
+    return state.last;
+  }
   Object.assign(state.values, values);
   state.unsaved = true;
   state.layout = ''; // rebuild the window so the sliders show the new values
@@ -1425,6 +1469,12 @@ function playAssembly() {
 async function removePart(name) {
   const result = state.last;
   if (!result) return;
+  // A shade in between: one fewer in between its outer shade.
+  const outer = String(state.values[`${name}.blend_to`] ?? '').split('.')[0];
+  if (state.values[`${name}.shape`] === 'blend' && (result.partList || []).some((p) => p.name === outer)) {
+    await setBetween(outer, Number(state.values[`${outer}.between`] ?? 1) - 1);
+    return;
+  }
   const mounted = (part) =>
     (result.partList || [])
       .map((p) => p.name)

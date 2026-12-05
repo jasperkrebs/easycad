@@ -126,6 +126,14 @@ pub fn add_part(
     easycad_lang::add_part(source, component, name, &pairs).map_err(|m| JsError::new(&m))
 }
 
+/// Sets how many shades there are in between the part `outer` and the shade it's on (the lamp's
+/// "Shades in between": blends, each threaded on the one inside it); returns the new recipe text.
+/// Throws a readable message if it can't.
+#[wasm_bindgen(js_name = setBetween)]
+pub fn set_between(source: &str, outer: &str, count: u32) -> Result<String, JsError> {
+    easycad_lang::set_between(source, outer, count as usize).map_err(|m| JsError::new(&m))
+}
+
 /// Removes the part `name` and every part mounted on it; returns the new recipe text.
 #[wasm_bindgen(js_name = removePart)]
 pub fn remove_part(source: &str, name: &str) -> Result<String, JsError> {

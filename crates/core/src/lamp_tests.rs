@@ -1,7 +1,7 @@
 //! The lamp builder (`docs/lamp-builder.md`): shades screwed into each other.
 
 use crate::eval::{Evaluation, Quality, Severity, evaluate};
-use easycad_lang::{Literal, add_part, set_values};
+use easycad_lang::{Literal, add_part, set_between, set_values};
 
 const LAMP: &str = include_str!("../../../web/templates/lamp.easycad");
 
@@ -1531,4 +1531,191 @@ fn the_holder_slides_inside_the_first_shades_start() {
     let e = run(&two);
     assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
     assert_eq!(e.prints.len(), 2);
+}
+
+/// Shades in between (`shape: "blend"`): each threaded onto the start of the one inside it, its
+/// curve point for point between the inner shade's and the outer's. The outer shade's opening is
+/// a bell's, the inner's a cone's; the blends' openings step evenly from one to the other, and
+/// so do their throats (a line plus the fit apart).
+#[test]
+fn shades_in_between_blend_from_the_inner_shade_into_the_outer() {
+    let inner = LAMP.replace(
+        "part main = shade(shape: \"sphere\", end_straight: true)",
+        "part main = shade(shape: \"cone\", opening: 150, transition: 80, end_straight: true)",
+    );
+    let blend = |src: &str, name: &str, on: &str, t: f64| {
+        with_part(
+            src,
+            name,
+            &[
+                ("mount", Literal::Text(format!("{on}.start_out"))),
+                ("shape", Literal::Text("blend".into())),
+                ("blend_from", Literal::Text("main.shape_curve".into())),
+                ("blend_to", Literal::Text("outer.shape_curve".into())),
+                ("blend", Literal::Number(t)),
+                ("end_straight", Literal::Bool(true)),
+            ],
+        )
+    };
+    let src = blend(&inner, "b1", "main", 1.0 / 3.0);
+    let src = blend(&src, "b2", "b1", 2.0 / 3.0);
+    let src = with_part(
+        &src,
+        "outer",
+        &[
+            ("mount", Literal::Text("b2.start_out".into())),
+            ("shape", Literal::Text("bell".into())),
+            ("opening", Literal::Number(330.0)),
+            ("transition", Literal::Number(200.0)),
+            ("end_straight", Literal::Bool(true)),
+            ("between", Literal::Number(2.0)),
+        ],
+    );
+    let e = run(&src);
+    let errors: Vec<_> = e
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(e.prints.len(), 4);
+    let names = ["main", "b1", "b2", "outer"];
+    // Throats a line plus the fit apart, one round the next.
+    let throats: Vec<f64> = names
+        .iter()
+        .map(|n| port(&e, &format!("{n}.start_out"))[0])
+        .collect();
+    for w in throats.windows(2) {
+        assert!(close(w[1] - w[0], 6.0), "{throats:?}");
+    }
+    // Openings (the straight ends' radii) evenly from the cone's to the bell's.
+    let ends: Vec<f64> = names
+        .iter()
+        .map(|n| port(&e, &format!("{n}.end_out"))[0])
+        .collect();
+    let step = (ends[3] - ends[0]) / 3.0;
+    assert!(step > 25.0, "{ends:?}");
+    for (k, r) in ends.iter().enumerate() {
+        assert!((r - (ends[0] + step * k as f64)).abs() < 0.5, "{ends:?}");
+    }
+    // A blend with nothing to blend says how it's made.
+    let lone = with_part(
+        &inner,
+        "odd",
+        &[
+            ("mount", Literal::Text("main.start_out".into())),
+            ("shape", Literal::Text("blend".into())),
+        ],
+    );
+    let e = run(&lone);
+    assert!(
+        e.diagnostics
+            .iter()
+            .any(|d| d.message.contains("Shades in between")),
+        "{:?}",
+        e.diagnostics
+    );
+}
+
+/// "Shades in between" on the outer shade (`set_between`): the parts written before it, each on
+/// the one inside it, the outer one on the last; asked again, they're replaced; 0 takes them out
+/// and puts the outer shade back on the inner one.
+/// A cone and a bell of about the same height, the outer throat shorter (each shade leaves the
+/// one inside it a little lower): the shades in between nest a line apart without touching.
+#[test]
+fn shades_in_between_of_a_similar_pair_nest_without_touching() {
+    let src = LAMP.replace(
+        "part main = shade(shape: \"sphere\", end_straight: true)",
+        "part main = shade(shape: \"cone\", opening: 160, transition: 200, fillet: 20, start_len: 100)\n\
+         part outer = shade(mount: main.start_out, shape: \"bell\", opening: 400, transition: 230, start_len: 20, fillet: 30, max_angle: 70)",
+    );
+    let src = set_between(&src, "outer", 4).unwrap();
+    let e = run(&src);
+    assert_eq!(e.prints.len(), 6);
+    let bad: Vec<_> = e
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error || d.message.contains("run into"))
+        .collect();
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+#[test]
+fn shades_in_between_are_written_replaced_and_taken_out() {
+    let inner = LAMP.replace(
+        "part main = shade(shape: \"sphere\", end_straight: true)",
+        "part main = shade(shape: \"cone\", opening: 150, transition: 80, start_len: 20 mm)",
+    );
+    let src = with_part(
+        &inner,
+        "outer",
+        &[
+            ("mount", Literal::Text("main.start_out".into())),
+            ("shape", Literal::Text("bell".into())),
+            ("opening", Literal::Number(330.0)),
+            ("transition", Literal::Number(200.0)),
+            ("start_len", Literal::Number(50.0)),
+        ],
+    );
+    let two = set_between(&src, "outer", 2).unwrap();
+    assert!(two.contains("part outer_1 = shade(mount: main.start_out, shape: \"blend\", blend_from: main.shape_curve, blend_to: outer.shape_curve, blend: 0.333"), "{two}");
+    assert!(
+        two.contains("part outer_2 = shade(mount: outer_1.start_out,"),
+        "{two}"
+    );
+    // Its numbers part way between the two shades'.
+    assert!(
+        two.contains("start_len: 30 mm") && two.contains("start_len: 40 mm"),
+        "{two}"
+    );
+    assert!(
+        two.contains("part outer = shade(mount: outer_2.start_out,") && two.contains("between: 2)"),
+        "{two}"
+    );
+    // Before the outer shade's line, from the inside out.
+    let at = |n: &str| two.find(&format!("part {n} =")).unwrap();
+    assert!(
+        at("main") < at("outer_1") && at("outer_1") < at("outer_2") && at("outer_2") < at("outer")
+    );
+    let e = run(&two);
+    assert!(
+        e.diagnostics.iter().all(|d| d.severity != Severity::Error),
+        "{:?}",
+        e.diagnostics
+    );
+    assert_eq!(e.prints.len(), 4);
+    // Three instead: replaced, not added.
+    let three = set_between(&two, "outer", 3).unwrap();
+    assert_eq!(three.matches("shape: \"blend\"").count(), 3);
+    assert!(
+        three.contains("part outer = shade(mount: outer_3.start_out,")
+            && three.contains("between: 3)")
+    );
+    assert_eq!(run(&three).prints.len(), 5);
+    // None: back on the inner shade.
+    let none = set_between(&three, "outer", 0).unwrap();
+    assert!(
+        !none.contains("shape: \"blend\"") && !none.contains("outer_1"),
+        "{none}"
+    );
+    assert!(
+        none.contains("part outer = shade(mount: main.start_out,") && none.contains("between: 0)")
+    );
+    // On the socket there's nothing to blend from.
+    assert!(
+        set_between(LAMP, "main", 2)
+            .unwrap_err()
+            .contains("isn't on another shade")
+    );
+    // A part mounted on a shade in between holds it.
+    let held = with_part(
+        &two,
+        "cap",
+        &[("mount", Literal::Text("outer_1.start_in".into()))],
+    );
+    assert!(
+        set_between(&held, "outer", 1)
+            .unwrap_err()
+            .contains("cap is mounted on outer_1")
+    );
 }

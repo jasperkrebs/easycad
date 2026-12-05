@@ -19,6 +19,7 @@ its own, without asking the AI.
 | What connects | A shade's straight start and straight end, inside and outside. A long tube can hold several shades, each sitting further along it. |
 | Assembly order | Not checked. Only collisions are. |
 | Printing | Each shade is its own G-code file, printed alone in the middle of the bed. |
+| Shades in between (5 Dec 2026) | A setting on the outer shade, "Shades in between": that many shades are written between it and the shade it's on, each threaded on the one inside it, its curve a tween of the two (by arc length, as Grasshopper's Tween Curve), its numbers part way between theirs. They stay live: change the inner or outer shade and they follow. |
 | New shapes | Tube, bell in-out (opens and closes again; optionally straight for a while at its widest, `widest_len`), cone in-out (straight lines out and in; the same straight band, and its corners at the widest rounded, `widest_fillet`). Tube with wings (15 Nov 2026, [tube-with-wings.md](tube-with-wings.md)): its straight start screws on, the wings stop at its straight end. |
 
 ## How it fits the thread
@@ -89,7 +90,7 @@ The lampshade's profile code, generalised:
 - the start is a straight holder at the mount's radius (the throat on the socket), its length
   the shade's start length or the global joint length;
 - shapes: tube, cone, bell, dome, sphere, flat sphere, bell in-out, cone in-out, own; any of them
-  with wings ([tube-with-wings.md](tube-with-wings.md));
+  with wings ([tube-with-wings.md](tube-with-wings.md)); and **blend**, a shade in between (below);
 - an optional straight end for every shape (the spheres' lip, for all), its length the shade's
   end length or the global joint length;
 - where it sits: on a port, going up or down, and how far along the straight section it sits
@@ -98,6 +99,26 @@ The lampshade's profile code, generalised:
   when the shade is on the socket; the end's only when there's a straight end); a tube with
   wings also wings outside or inside, where its full wings take a thread
   ([tube-with-wings.md](tube-with-wings.md)).
+
+**Shades in between.** The outer shade's **Shades in between** (0–30; also on its Plan bar,
+"N between") writes that many parts between it and the shade it's mounted on (the inner one):
+`outer_1`, `outer_2`, …, each mounted on the one before, the outer on the last, so the throats
+step out a line plus the fit at a time. Each has the shape `blend`: its hidden inputs
+`blend_from` and `blend_to` read the inner and outer shades' curves (`shape_curve`, flattened as
+`[count, r…, z…]`), and its hidden `blend` (k/(N+1)) says how far along it is. The blend takes
+both curves by their arc length, mixes them point for point, and moves the result onto its own
+throat; its start length, fillet and the other numbers both shades give are written part way
+between theirs. It's the `set_between` rewrite (`crates/lang/src/rewrite.rs`): changing the
+count rewrites the parts, 0 takes them out; removing one of them lowers the count. A part
+mounted on one of them has to come off first.
+
+The shades in between sit a line apart at the throat; higher up they only keep apart if the inner
+and outer shade drift apart there. Shades of about the same height, the outer's throat shorter
+(each shade leaving the one inside it a little lower, the start lengths stepping down), nest
+without touching: a cone 160/200 with a 100 mm start inside a bell 400/230 with a 20 mm start,
+4 between (`shades_in_between_of_a_similar_pair_nest_without_touching`). Shades of very
+different heights (a 90 mm cone in a 230 mm bell) run into each other near the top, and the
+collision warning says where.
 
 The single-shade lampshade template has the same shade arithmetic (since 12 Nov 2026: every
 shape, a lip on any shape, the closed end), with its own setting names (`throat`, `lip`), and
@@ -120,6 +141,7 @@ The lamp builder is a new template, **Lamp**.
     flip), settings, remove, its on/off settings that apply (a straight end, printed wide edge
     down) and done. Tap it again, tap nothing, or Escape, to deselect. With the Settings tab
     showing, its fold-out comes into sight.
+  - **N between** (on the bar of a shade mounted on another one): the shades in between, above.
   - **Add buttons:** beside every free port of the selected shade (of the only shade, when
     there's one), one button per way a new shade can go: a `+` with an arrow up or down (the
     component's `direction` choices), on the side of the wall it screws onto (outside: to the
