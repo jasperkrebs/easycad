@@ -27,6 +27,7 @@ const ASSETS = [
   './js/fixture-mesh.js',
   './js/language-guide.js',
   './js/light2d.js',
+  './js/light.worker.js',
   './js/materials.js',
   './js/parts.js',
   './js/print.js',

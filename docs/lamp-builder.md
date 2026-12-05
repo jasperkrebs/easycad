@@ -155,22 +155,26 @@ The lamp builder is a new template, **Lamp**.
     The Plan shows the shades where they are (no add buttons while it's apart). A view only.
     (Dragging a shade along its thread, 10 Nov, was dropped: on a phone it fought the pan.)
   - With no shade at all, one add button (up) puts the first on the socket.
-  - **Light** (5 Dec 2026; the rays button under the bulb button): a sketch of where the bulb's
-    light goes, in the section (`web/js/light2d.js`), like the light illustrations made for the
-    Thread Lamp. Rays leave the bulb's glass (a pear from its middle, a tube from points along
-    its length) evenly all round; at each shade a ray splits: what the shade lets through goes
-    on straight, in the shade's colour (its custom colour; how much: 1 − how solid it is), what
-    it doesn't comes back off it, mirrored, in its colour too (dashed), less what a dark colour
-    eats (white plastic gives back 85 %). The socket and the bulb's cap take what reaches them.
-    A ray is followed through four walls, until it carries under 2 % of the light. Drawn in the
-    light's colour (the render's colour temperature) as bright as the light it still carries.
-    Its bar (at the plan's top): the **bulb** (the socket's own or a tube, [rendering.md](rendering.md)),
-    which rays show (**Direct**, after **1**, **2**, **3+** walls) and where the light goes:
-    down, sideways (within 60° of level), up, and taken (by the walls and the socket). The
-    shares count each ray by the ring it stands for round the axis, so they're about the 3D
-    lamp's. Shown or not and which rays are remembered on the device; the bulb is the project's.
-    A sketch, not a measurement: 2D, mirror bounces (a printed wall scatters them), a wall is
-    its centre line (met once, however thick).
+  - **Bulb** (5 Dec 2026): the bulb in the socket (the socket's own pear or a tube,
+    [rendering.md](rendering.md)), chosen at the plan's top whether the light shows or not (and in
+    the Render tab's Light group); the project's (kept in its file), shown in every view.
+  - **Light** (5 Dec 2026, redone the same day; the rays button under the bulb button): a picture
+    of where the bulb's light goes in the section, on a dark ground, like the light illustrations
+    made for the Thread Lamp (`web/js/light2d.js`, worked out in a worker, `light.worker.js`).
+    90,000 light particles leave the frosted glass from all over its surface (a pear and a tube
+    alike), each spread round its way out; at a shade each one goes through in the shade's colour
+    (its custom colour; by 1 − how solid it is) or comes back off it in its colour too, less what a
+    dark colour takes (white plastic gives back 85 %); the plastic's roughness spreads both (most
+    of the light a printed wall lets through leaves it scattered all round). The socket and the
+    cap take what reaches them. Each particle's path is added into a grid (one per how many walls
+    it has met), mirrored (the lamp is round), blurred a little and brought into the screen's
+    range (the brightest 1 % white); light thins out with the way it has come, as in a room. It
+    works out in a second or two, sharper batch by batch, and again when the parts, their looks,
+    the bulb or how far apart they're taken change while it shows. The bar: which light shows
+    (**Direct**, after **1**, **2**, **3+** walls) and where it goes: down, sideways (within 60°
+    of level), up, and taken (by the walls and the socket), each particle counted by the ring it
+    stands for round the axis, so about the 3D lamp's. Shown or not and which light are
+    remembered on the device. A sketch, not a measurement: 2D, a wall is its centre line.
 - A setting changed anywhere (the bar, a slider) writes only that setting into the part's line.
 - **Shade layers** (12 Nov 2026; the Print group's `shade_layer` and `shade_line`, 0: the pitch
   and the line): the threads print at the pitch and the line, the shades between them at their

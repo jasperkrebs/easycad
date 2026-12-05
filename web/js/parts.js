@@ -6,7 +6,8 @@
 // which goes through the engine's commands (addPart, removePart, setting values).
 
 import { fixtureOutline } from './fixture.js';
-import { rgbOf, traceLight } from './light2d.js';
+import { exposureOf, lightPicture, makeLight, rgbOf } from './light2d.js';
+import { materialValues } from './materials.js';
 import { el } from './dom.js';
 import { applies } from './settings.js';
 
@@ -350,10 +351,11 @@ export function fitPlan() {
  */
 
 /**
- * The plan's light (its rays from the bulb), when the project has a bulb.
+ * The plan's light (a picture of where the bulb's light goes), when the project has a bulb; the
+ * bulb in the socket, which shows in the plan whether the light does or not.
  * @typedef {{
  *   on: boolean,
- *   lookOf: (name: string) => { color: string, opacity: number },
+ *   lookOf: (name: string) => { color: string, opacity: number, material?: any },
  *   rgb: number[],
  *   orders: number[],
  *   bulbs: { id: string, label: string }[],
@@ -362,7 +364,7 @@ export function fitPlan() {
  *   onBulb: (id: string) => void,
  *   onOrders: (orders: number[]) => void,
  * }} PlanLight
- *   `orders`: which rays show (0: direct, 1, 2, 3: three walls met or more)
+ *   `orders`: which light shows (0: the bulb's direct light; 1, 2, 3: after that many walls or more)
  */
 
 /** The orders the light's chips show: direct, then after 1, 2, 3 or more walls. */
@@ -373,41 +375,158 @@ const ORDERS = [
   [3, '3+'],
 ];
 
-/** The last trace, kept while nothing it depends on changes (a zoom or a pan draws it again). */
-let lastTrace = /** @type {{ result: any, key: string, trace: ReturnType<typeof traceLight> } | null} */ (null);
+/** The dark ground the light shows on (sRGB). */
+const NIGHT = [6, 7, 10];
 
 /**
- * The bulb's light traced through the parts as the plan has them.
+ * The light being worked out, or worked out: for which scene (`key`), the picture so far, whether
+ * it's done. Kept while nothing it depends on changes (a zoom or a pan draws it again as it is).
+ * @type {{
+ *   key: string, id: number, result: import('./light2d.js').LightResult | null, done: boolean,
+ *   exposure: number, version: number, pic: { version: number, orders: string, url: string } | null,
+ *   worker: Worker | null, timer: any, failed: boolean,
+ * }}
+ */
+const glow = { key: '', id: 0, result: null, done: false, exposure: 1, version: 0, pic: null, worker: null, timer: null, failed: false };
+
+/**
+ * The light's scene (the shown parts as walls in their colours, the socket and cap in the way, the
+ * bulb's glass) and what it depends on.
  * @param {any} result
  * @param {Map<string, { points: number[][], width: number }>} parts
  * @param {NonNullable<PlanHandlers['fixture']>} fixture
  * @param {PlanLight} light
  * @param {Set<string>} hidden
  * @param {Map<string, number>} offsets
+ * @param {number[]} box
  */
-function lightOf(result, parts, fixture, light, hidden, offsets) {
+function lightScene(result, parts, fixture, light, hidden, offsets, box) {
   const shown = [...parts.keys()].filter((name) => !hidden.has(name));
   const looks = shown.map((name) => light.lookOf(name));
-  const key = JSON.stringify([fixture.face, fixture.up, fixture.bulb, /** @type {any} */ (fixture).bulbDrop || 0, shown, looks, [...offsets], light.rgb]);
-  if (lastTrace && lastTrace.result === result && lastTrace.key === key) return lastTrace.trace;
   const outline = fixtureOutline(fixture);
-  const trace = traceLight({
+  /** @type {import('./light2d.js').LightScene} */
+  const scene = {
     walls: shown.map((name, i) => {
       const { points, width } = /** @type {{ points: number[][], width: number }} */ (parts.get(name));
-      return { part: name, points, width, rgb: rgbOf(looks[i].color), opacity: looks[i].opacity };
+      return { part: name, points, width, rgb: rgbOf(looks[i].color), opacity: looks[i].opacity, rough: materialValues(looks[i].material).roughness };
     }),
     blockers: [outline.socket, outline.cap],
-    glass: outline.bulb,
-    emitters: outline.lights,
+    glow: outline.glow,
     light: light.rgb,
     up: [0, fixture.up],
-    rays: 180,
-    depth: 4,
-    reach: 6000,
-    offsets,
-  });
-  lastTrace = { result, key, trace };
-  return trace;
+    box,
+    offsets: [...offsets],
+  };
+  const key = JSON.stringify([fixture.face, fixture.up, fixture.bulb, /** @type {any} */ (fixture).bulbDrop || 0, shown, looks, scene.offsets, light.rgb, box]);
+  return { scene, key, result };
+}
+
+/** The result the light was worked out for (a new one: worked out again). */
+let lastResult = /** @type {any} */ (null);
+
+/**
+ * Starts working out the light for a scene (the one before dropped): in a worker, a batch at a
+ * time; on the page's thread, a batch at a time, where there's no worker.
+ * @param {{ scene: import('./light2d.js').LightScene, key: string, result: any }} job
+ */
+function startLight(job) {
+  glow.key = job.key;
+  glow.id += 1;
+  glow.result = null;
+  glow.done = false;
+  glow.pic = null;
+  lastResult = job.result;
+  const id = glow.id;
+  if (!glow.worker && !glow.failed) {
+    try {
+      glow.worker = new Worker(new URL('./light.worker.js', import.meta.url), { type: 'module' });
+      glow.worker.onmessage = (e) => took(e.data);
+      glow.worker.onerror = () => {
+        glow.failed = true;
+        glow.worker = null;
+      };
+    } catch {
+      glow.failed = true;
+    }
+  }
+  if (glow.worker) {
+    glow.worker.postMessage({ id, scene: job.scene });
+    return;
+  }
+  // No worker: here, between frames.
+  const sim = makeLight(job.scene);
+  const next = () => {
+    if (glow.id !== id) return;
+    sim.run(4000);
+    const res = sim.result();
+    took({ id, done: res.photons >= 60000, result: res });
+    if (res.photons < 60000) setTimeout(next, 0);
+  };
+  setTimeout(next, 0);
+}
+
+/** A batch's result: kept, and shown now and then (a picture each time is too slow to keep up). */
+function took(data) {
+  if (!data || data.id !== glow.id || !data.result) return;
+  glow.result = data.result;
+  glow.done = Boolean(data.done);
+  glow.version += 1;
+  if (glow.timer) return;
+  glow.timer = setTimeout(
+    () => {
+      glow.timer = null;
+      showLight();
+    },
+    glow.done ? 0 : 220,
+  );
+}
+
+/** The light's picture and numbers on the plan as they are now, without drawing the rest again. */
+function showLight() {
+  const host = drawn?.host;
+  const light = drawn?.handlers.light;
+  if (!host || !light || !glow.result || !host.isConnected) return;
+  const img = host.querySelector('image.plan-glow');
+  const out = host.querySelector('.plan-light-out');
+  if (!img || !out) {
+    draw();
+    return;
+  }
+  img.setAttribute('href', pictureOf(light.orders));
+  out.textContent = readout();
+}
+
+/**
+ * The light's picture (a data URL) for the orders shown, made once per batch and orders.
+ * @param {number[]} orders
+ */
+function pictureOf(orders) {
+  const res = glow.result;
+  if (!res) return '';
+  const key = orders.join();
+  if (glow.pic && glow.pic.version === glow.version && glow.pic.orders === key) return glow.pic.url;
+  // Exposed by all the light, so turning orders off dims the picture rather than brightening the rest.
+  if (!glow.pic || glow.pic.version !== glow.version) glow.exposure = exposureOf(res);
+  const { width, height, data } = lightPicture(res, orders, glow.exposure, NIGHT);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
+  const url = canvas.toDataURL('image/png');
+  glow.pic = { version: glow.version, orders: key, url };
+  return url;
+}
+
+/** Where the light goes (down, sideways, up; taken), or how far it has got. */
+function readout() {
+  const res = glow.result;
+  if (!res) return 'Working out the light…';
+  const pct = (v) => `${Math.round(100 * v)} %`;
+  const { out } = res;
+  const so = `↓ ${pct(out.down)} · ↔ ${pct(out.side)} · ↑ ${pct(out.up)} · taken ${pct(out.lost)}`;
+  return glow.done ? so : `${so} …`;
 }
 
 /**
@@ -672,9 +791,11 @@ function paint() {
   // A mark tapped (a piece of the shape with on/off settings): its own bar.
   const markOn = handlers.selectedMark ? marks.find((m) => markKey(m) === handlers.selectedMark) ?? null : null;
   const barred = selected || markOn;
-  // The light's bar takes room at the top while it shows.
-  const lightOn = Boolean(handlers.light?.on && handlers.fixture);
-  const inset = { ...INSET, top: INSET.top + (lightOn ? (W < 700 ? 80 : 50) : 0), bottom: INSET.bottom + (barred ? BAR : 0) };
+  // The bulb's bar takes room at the top (more while the light shows, with its chips and numbers).
+  const light = handlers.light && handlers.fixture ? handlers.light : null;
+  const lightOn = Boolean(light?.on);
+  const topBar = !light ? 0 : lightOn ? (W < 700 ? 80 : 50) : light.bulbs.length > 1 ? 44 : 0;
+  const inset = { ...INSET, top: INSET.top + topBar, bottom: INSET.bottom + (barred ? BAR : 0) };
   const k0 = Math.min((W - inset.left - inset.right) / (2 * rmax), (H - inset.top - inset.bottom) / Math.max(1, zmax - zmin));
   const k = Math.max(0.01, k0) * view.zoom;
   // Fitted: the drawing in the middle of the room left round it; then zoomed about the middle.
@@ -696,25 +817,24 @@ function paint() {
   };
   const line = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   node('line', { x1: X(0), y1: 0, x2: X(0), y2: H, class: 'plan-axis' });
-  // The light: each piece of a ray in its colour, as bright as the light it still carries;
-  // bounced light dashed. Under the parts and the fittings.
-  const light = handlers.light && handlers.fixture ? handlers.light : null;
-  const trace = light?.on ? lightOf(result, parts, /** @type {any} */ (handlers.fixture), light, hidden, offsets) : null;
-  if (trace && light) {
-    const g = node('g', { class: 'plan-light', 'aria-hidden': 'true' });
-    const shownOrders = new Set(light.orders);
-    for (const s of trace.segments) {
-      if (!shownOrders.has(Math.min(3, s.order))) continue;
-      // On screen (sRGB): the bulb's warm white pale, a tinted ray its colour.
-      const rgb = s.rgb.map((c) => Math.round(255 * Math.max(0, c) ** (1 / 2.2))).join(',');
-      const attrs = { x1: X(s.x1).toFixed(1), y1: Y(s.y1).toFixed(1), x2: X(s.x2).toFixed(1), y2: Y(s.y2).toFixed(1), stroke: `rgb(${rgb})`, 'stroke-opacity': (0.12 + 0.8 * Math.sqrt(s.energy)).toFixed(2) };
-      node('line', s.bounced ? { ...attrs, 'stroke-dasharray': '5 4' } : attrs, g);
-    }
+  // The light: a picture of it on a dark ground (as in a dark room), under the parts and the
+  // fittings; worked out again (in the background) when what it depends on changes.
+  if (light && lightOn && handlers.fixture) {
+    // Round the lamp, as far again as it's big (the light fades out at its edges).
+    const pad = Math.max(rmax, zmax - zmin) * 0.9 + 30;
+    const box = [-(rmax + pad), zmin - pad, rmax + pad, zmax + pad].map((v) => Math.round(v));
+    const job = lightScene(result, parts, handlers.fixture, light, hidden, offsets, box);
+    if (job.key !== glow.key || lastResult !== result) startLight(job);
+    node('rect', { x: 0, y: 0, width: W, height: H, class: 'plan-night', fill: `rgb(${NIGHT.join(',')})` });
+    const at = glow.result?.box || box;
+    node('image', { class: 'plan-glow', href: pictureOf(light.orders), x: X(at[0]).toFixed(1), y: Y(at[3]).toFixed(1), width: ((at[2] - at[0]) * k).toFixed(1), height: ((at[3] - at[1]) * k).toFixed(1), preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   }
   if (fittings) {
     const g = node('g', { class: 'plan-fixture', 'aria-hidden': 'true' });
     for (const [name, outline] of [['socket', fittings.socket], ['cap', fittings.cap], ['bulb', fittings.bulb]]) {
-      node('polygon', { points: line(outline.map(([r, z]) => [X(r), Y(z)])), class: `plan-${name}` }, g);
+      const shape = node('polygon', { points: line(outline.map(([r, z]) => [X(r), Y(z)])), class: `plan-${name}` }, g);
+      // Lit: the glass glows in the light's colour.
+      if (name === 'bulb' && lightOn && light) shape.setAttribute('style', `fill: rgb(${light.rgb.map((c) => Math.round(255 * Math.min(1, c) ** (1 / 2.2))).join(',')}); fill-opacity: 1`);
     }
     for (const edge of fittings.cable) node('polyline', { points: line(edge.map(([r, z]) => [X(r), Y(z)])), class: 'plan-cable' }, g);
   }
@@ -861,14 +981,16 @@ function paint() {
     b.addEventListener('click', () => handlers.onFittings?.(!fittingsShown));
     host.append(b);
   }
-  // The light: its button, and while it's on its bar (the bulb, which rays show, where the light goes).
+  // The light: its button; the bulb's bar (which bulb, and while the light shows, which light
+  // and where it goes).
+  host.classList.toggle('lit', lightOn);
   if (light) {
     const label = light.on ? 'Hide the light' : 'Show the light';
     const b = el('button', { type: 'button', className: 'plan-light-btn', 'aria-pressed': String(light.on), 'aria-label': label, title: label });
     b.append(raysIcon());
     b.addEventListener('click', () => light.onLight(!light.on));
     host.append(b);
-    if (trace) host.append(lightBar(light, trace.out));
+    if (topBar) host.append(lightBar(light));
   }
 
   if (markOn) host.append(markBar(result, markOn, markPart(markOn, partNames), handlers));
@@ -923,13 +1045,12 @@ function markBar(result, mark, part, handlers) {
 
 /** A bulb on its socket, outlined (the fittings' button). */
 /**
- * The light's bar: the bulb in the socket, which rays show (direct, after 1, 2, 3+ walls), and
- * where the light goes (down, sideways, up; the rest taken by the walls and the socket).
+ * The bulb's bar: the bulb in the socket; while the light shows, which light shows (direct, after
+ * 1, 2, 3+ walls) and where it goes (down, sideways, up; the rest taken by the walls and the socket).
  * @param {PlanLight} light
- * @param {{ down: number, side: number, up: number, lost: number }} out
  */
-function lightBar(light, out) {
-  const bar = el('div', { className: 'plan-light-bar', role: 'group', 'aria-label': 'Light' });
+function lightBar(light) {
+  const bar = el('div', { className: 'plan-light-bar', role: 'group', 'aria-label': light.on ? 'Light' : 'Bulb' });
   if (light.bulbs.length > 1) {
     const select = el('select', { 'aria-label': 'Bulb', title: 'Bulb' });
     for (const { id, label } of light.bulbs) select.append(el('option', { value: id, text: label }));
@@ -937,7 +1058,8 @@ function lightBar(light, out) {
     select.addEventListener('change', () => light.onBulb(/** @type {HTMLSelectElement} */ (select).value));
     bar.append(select);
   }
-  const chips = el('div', { className: 'plan-light-orders', role: 'group', 'aria-label': 'Rays shown' });
+  if (!light.on) return bar;
+  const chips = el('div', { className: 'plan-light-orders', role: 'group', 'aria-label': 'Light shown' });
   for (const [order, label] of ORDERS) {
     const on = light.orders.includes(/** @type {number} */ (order));
     const name = order === 0 ? 'Direct light' : `Light after ${label} wall${order === 1 ? '' : 's'}`;
@@ -949,8 +1071,7 @@ function lightBar(light, out) {
     chips.append(chip);
   }
   bar.append(chips);
-  const pct = (v) => `${Math.round(100 * v)} %`;
-  const goes = el('div', { className: 'plan-light-out', text: `↓ ${pct(out.down)} · ↔ ${pct(out.side)} · ↑ ${pct(out.up)} · taken ${pct(out.lost)}` });
+  const goes = el('div', { className: 'plan-light-out', text: readout() });
   goes.title = 'Of the bulb’s light: down, sideways, up; taken by the walls and the socket';
   bar.append(goes);
   return bar;

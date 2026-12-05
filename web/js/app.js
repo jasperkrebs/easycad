@@ -205,7 +205,7 @@ async function run(quality, how = {}) {
   renderCustomColors();
   renderPlanView(result);
   // The Render tab's materials follow the parts.
-  if (renderOn() && renderPanelKey !== `${projectName()}|${printsOf(result).map((p) => p.name).join()}`) renderPanel();
+  if (renderOn() && renderPanelKey !== renderPanelFor(result)) renderPanel();
 
   renderProject(result);
   renderPrintTab();
@@ -1088,28 +1088,52 @@ function planLight(result, fixture, colors, prints) {
     lookOf: (name) => partLook(colors, name, Math.max(0, prints.findIndex((p) => p.name === name))),
     rgb: kelvinColor(colors.render.kelvin),
     orders,
-    bulbs: bulbsFor(fixture).map((id) => ({ id, label: `${id === 'T20L' ? 'T20' : id} · ${BULBS[id].glass} × ${BULBS[id].glassL + (BULBS[id].socket === 'E27' ? 25 : 22)}` })),
+    bulbs: bulbChoices(fixture),
     bulb: fixture.bulb,
     onLight: (on) => {
       save(PLAN_LIGHT_KEY, on ? 'on' : 'off');
       renderPlanView(result);
     },
     onBulb: (id) => {
-      saveCustomColors({ ...customColors(), bulb: bulbId(id) });
-      state.unsaved = true;
-      autosave();
-      // The 3D view's, the render's and the plan's bulb.
-      if (state.last) {
-        viewport.setFixture(fixtureFor(state.last));
-        renderPlanView(state.last);
-      }
-      markRenderStale();
+      setBulb(id);
+      // The Render tab's choice too.
+      if (renderOn()) renderPanel();
     },
     onOrders: (next) => {
       saveJSON(PLAN_ORDERS_KEY, next);
       renderPlanView(result);
     },
   };
+}
+
+/**
+ * The bulbs the project's socket takes, with what they are (their glass: diameter × length,
+ * the cap included).
+ * @param {NonNullable<ReturnType<typeof fixtureFor>>} fixture
+ */
+function bulbChoices(fixture) {
+  return bulbsFor(fixture).map((id) => {
+    const b = BULBS[id];
+    return { id, label: `${id === 'T20L' ? 'T20' : id} · ${b.glass} × ${b.glassL + (b.socket === 'E27' ? 25 : 22)}` };
+  });
+}
+
+/** Another bulb in the socket: kept with the project's colours (so in its file); every view follows. */
+function setBulb(id) {
+  saveCustomColors({ ...customColors(), bulb: bulbId(id) });
+  state.unsaved = true;
+  autosave();
+  if (state.last) {
+    viewport.setFixture(fixtureFor(state.last));
+    renderPlanView(state.last);
+  }
+  markRenderStale();
+}
+
+/** What the Render tab is built for: the project, its parts, the bulbs its socket takes. */
+function renderPanelFor(result) {
+  const fx = fixtureFor(result);
+  return `${projectName()}|${printsOf(result).map((p) => p.name).join()}|${fx ? bulbsFor(fx).join() : ''}`;
 }
 
 /** The Plan button shows for recipes with parts or marks; the plan redraws with every result. */
@@ -1946,7 +1970,9 @@ function renderPanel() {
   const colors = customColors();
   const r = colors.render;
   const prints = printsOf(state.last);
-  renderPanelKey = `${projectName()}|${prints.map((p) => p.name).join()}`;
+  renderPanelKey = renderPanelFor(state.last);
+  const fixture = fixtureFor(state.last);
+  const bulbs = fixture ? bulbChoices(fixture) : [];
   const views = Object.entries(CAMERA_VIEWS);
   const plastics = Object.entries(PLASTICS);
   const pct = (x) => Math.round(x * 1000) / 10;
@@ -1956,7 +1982,8 @@ function renderPanel() {
     ['Light', 'render:light', [
       [renderParam('light', 'Light on', 'toggle'), r.light],
       [renderParam('hang', 'Shades hang (the socket points down)', 'choice', { choices: ['down', 'up'] }), colors.hang],
-      [renderParam('lumens', 'Bulb', 'number', { unit: 'lm', min: 50, max: 5000, step: 10 }), r.lumens],
+      ...(bulbs.length > 1 ? [[renderParam('bulb', 'Bulb (frosted)', 'choice', { choices: bulbs.map((b) => b.label) }), bulbs.find((b) => b.id === fixture?.bulb)?.label]] : []),
+      [renderParam('lumens', 'Bulb\'s light', 'number', { unit: 'lm', min: 50, max: 5000, step: 10 }), r.lumens],
       [renderParam('kelvin', 'Colour temperature', 'number', { unit: 'K', min: 1800, max: 6500, step: 50 }), r.kelvin],
       [renderParam('lightSize', 'Light size (of the bulb\'s glass; 0: a point)', 'number', { unit: '%', min: 0, max: 100, step: 5 }), pct(r.lightSize)],
       [renderParam('room', 'Room light (bulb on)', 'number', { unit: '%', min: 0, max: 100, step: 1 }), pct(r.room)],
@@ -2439,6 +2466,12 @@ function onRenderSetting(setting, value) {
         renderPlanView(state.last);
       }
       markRenderStale();
+      return;
+    }
+    case 'bulb': {
+      const fixture = fixtureFor(state.last);
+      const id = fixture ? bulbChoices(fixture).find((b) => b.label === value)?.id : null;
+      if (id) setBulb(id);
       return;
     }
     case 'lumens':

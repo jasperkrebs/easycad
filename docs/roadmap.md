@@ -63,10 +63,10 @@ so in the dev log); when something new comes up, add it here, not only in the de
 - **The Plan:** a selected tube offers four pairs of add buttons (crowded on a phone until zoomed);
   add buttons check the new shade's straight start, not its body (a shade that runs into another
   shows red once added).
-- **The Plan's light:** a sketch in the section (2D): bounces are mirrored (a printed wall
-  scatters them), a wall is its centre line, the light passing a part is its custom colour and
-  how solid it is (no plastic's own haze or thickness); a tube bulb glows from points along its
-  axis. The render's light is still a ball at the bulb's middle (a long tube's glow is longer).
+- **The Plan's light:** a sketch in the section (2D): a wall is its centre line, the light
+  passing a part is its custom colour, how solid it is and its plastic's roughness (no thickness);
+  the fall-off with distance stands in for the third dimension. The render's light is still a
+  ball at the bulb's middle (a long tube's glow is longer).
 - **Prints overview:** its colours follow the assembly's height, not each print's.
 - **Playback:** the progress slider steps by points, not by time.
 - **A first-turn helper:** the closed end's disc works out `vase_revolve`'s first turn in the recipe
