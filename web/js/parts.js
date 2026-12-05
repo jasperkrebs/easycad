@@ -6,6 +6,7 @@
 // which goes through the engine's commands (addPart, removePart, setting values).
 
 import { fixtureOutline } from './fixture.js';
+import { rgbOf, traceLight } from './light2d.js';
 import { el } from './dom.js';
 import { applies } from './settings.js';
 
@@ -344,8 +345,70 @@ export function fitPlan() {
  *   fixture?: ReturnType<typeof import('./fixture.js').fixtureOf>,
  *   fittingsShown?: boolean,
  *   onFittings?: (shown: boolean) => void,
+ *   light?: PlanLight,
  * }} PlanHandlers
  */
+
+/**
+ * The plan's light (its rays from the bulb), when the project has a bulb.
+ * @typedef {{
+ *   on: boolean,
+ *   lookOf: (name: string) => { color: string, opacity: number },
+ *   rgb: number[],
+ *   orders: number[],
+ *   bulbs: { id: string, label: string }[],
+ *   bulb: string,
+ *   onLight: (on: boolean) => void,
+ *   onBulb: (id: string) => void,
+ *   onOrders: (orders: number[]) => void,
+ * }} PlanLight
+ *   `orders`: which rays show (0: direct, 1, 2, 3: three walls met or more)
+ */
+
+/** The orders the light's chips show: direct, then after 1, 2, 3 or more walls. */
+const ORDERS = [
+  [0, 'Direct'],
+  [1, '1'],
+  [2, '2'],
+  [3, '3+'],
+];
+
+/** The last trace, kept while nothing it depends on changes (a zoom or a pan draws it again). */
+let lastTrace = /** @type {{ result: any, key: string, trace: ReturnType<typeof traceLight> } | null} */ (null);
+
+/**
+ * The bulb's light traced through the parts as the plan has them.
+ * @param {any} result
+ * @param {Map<string, { points: number[][], width: number }>} parts
+ * @param {NonNullable<PlanHandlers['fixture']>} fixture
+ * @param {PlanLight} light
+ * @param {Set<string>} hidden
+ * @param {Map<string, number>} offsets
+ */
+function lightOf(result, parts, fixture, light, hidden, offsets) {
+  const shown = [...parts.keys()].filter((name) => !hidden.has(name));
+  const looks = shown.map((name) => light.lookOf(name));
+  const key = JSON.stringify([fixture.face, fixture.up, fixture.bulb, /** @type {any} */ (fixture).bulbDrop || 0, shown, looks, [...offsets], light.rgb]);
+  if (lastTrace && lastTrace.result === result && lastTrace.key === key) return lastTrace.trace;
+  const outline = fixtureOutline(fixture);
+  const trace = traceLight({
+    walls: shown.map((name, i) => {
+      const { points, width } = /** @type {{ points: number[][], width: number }} */ (parts.get(name));
+      return { part: name, points, width, rgb: rgbOf(looks[i].color), opacity: looks[i].opacity };
+    }),
+    blockers: [outline.socket, outline.cap],
+    glass: outline.bulb,
+    emitters: outline.lights,
+    light: light.rgb,
+    up: [0, fixture.up],
+    rays: 180,
+    depth: 4,
+    reach: 6000,
+    offsets,
+  });
+  lastTrace = { result, key, trace };
+  return trace;
+}
 
 /**
  * Draws the plan: the assembly cut through its axis (both halves), each part in its colour (red
@@ -470,10 +533,10 @@ function wire(host) {
   );
   host.addEventListener('click', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
-    if (!t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings')) drawn?.handlers.onSelect(null);
+    if (!t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar')) drawn?.handlers.onSelect(null);
   });
   host.addEventListener('dblclick', (e) => {
-    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings'))) fitPlan();
+    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar'))) fitPlan();
   });
   host.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && drawn?.handlers.selected) drawn.handlers.onSelect(null);
@@ -609,7 +672,9 @@ function paint() {
   // A mark tapped (a piece of the shape with on/off settings): its own bar.
   const markOn = handlers.selectedMark ? marks.find((m) => markKey(m) === handlers.selectedMark) ?? null : null;
   const barred = selected || markOn;
-  const inset = { ...INSET, bottom: INSET.bottom + (barred ? BAR : 0) };
+  // The light's bar takes room at the top while it shows.
+  const lightOn = Boolean(handlers.light?.on && handlers.fixture);
+  const inset = { ...INSET, top: INSET.top + (lightOn ? (W < 700 ? 80 : 50) : 0), bottom: INSET.bottom + (barred ? BAR : 0) };
   const k0 = Math.min((W - inset.left - inset.right) / (2 * rmax), (H - inset.top - inset.bottom) / Math.max(1, zmax - zmin));
   const k = Math.max(0.01, k0) * view.zoom;
   // Fitted: the drawing in the middle of the room left round it; then zoomed about the middle.
@@ -631,6 +696,21 @@ function paint() {
   };
   const line = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   node('line', { x1: X(0), y1: 0, x2: X(0), y2: H, class: 'plan-axis' });
+  // The light: each piece of a ray in its colour, as bright as the light it still carries;
+  // bounced light dashed. Under the parts and the fittings.
+  const light = handlers.light && handlers.fixture ? handlers.light : null;
+  const trace = light?.on ? lightOf(result, parts, /** @type {any} */ (handlers.fixture), light, hidden, offsets) : null;
+  if (trace && light) {
+    const g = node('g', { class: 'plan-light', 'aria-hidden': 'true' });
+    const shownOrders = new Set(light.orders);
+    for (const s of trace.segments) {
+      if (!shownOrders.has(Math.min(3, s.order))) continue;
+      // On screen (sRGB): the bulb's warm white pale, a tinted ray its colour.
+      const rgb = s.rgb.map((c) => Math.round(255 * Math.max(0, c) ** (1 / 2.2))).join(',');
+      const attrs = { x1: X(s.x1).toFixed(1), y1: Y(s.y1).toFixed(1), x2: X(s.x2).toFixed(1), y2: Y(s.y2).toFixed(1), stroke: `rgb(${rgb})`, 'stroke-opacity': (0.12 + 0.8 * Math.sqrt(s.energy)).toFixed(2) };
+      node('line', s.bounced ? { ...attrs, 'stroke-dasharray': '5 4' } : attrs, g);
+    }
+  }
   if (fittings) {
     const g = node('g', { class: 'plan-fixture', 'aria-hidden': 'true' });
     for (const [name, outline] of [['socket', fittings.socket], ['cap', fittings.cap], ['bulb', fittings.bulb]]) {
@@ -729,7 +809,7 @@ function paint() {
     const ways0 = dirAsk ? [String(dirAsk.value)] : [''];
     pills.push({ port: null, along: 0, ways: ways0, ax: X(0), ay: Y(0), x: X(0) + 14 + BUTTON / 2, y: Y(0) - BUTTON / 2, w: BUTTON, h: BUTTON, side: 1 });
   }
-  spread(pills, W, H - (barred ? BAR : 0));
+  spread(pills, W, H - (barred ? BAR : 0), inset.top - INSET.top);
   if (pills.length || dots.length) {
     const stems = document.createElementNS(SVG, 'svg');
     stems.setAttribute('class', 'plan-stems');
@@ -780,6 +860,15 @@ function paint() {
     b.append(bulbIcon());
     b.addEventListener('click', () => handlers.onFittings?.(!fittingsShown));
     host.append(b);
+  }
+  // The light: its button, and while it's on its bar (the bulb, which rays show, where the light goes).
+  if (light) {
+    const label = light.on ? 'Hide the light' : 'Show the light';
+    const b = el('button', { type: 'button', className: 'plan-light-btn', 'aria-pressed': String(light.on), 'aria-label': label, title: label });
+    b.append(raysIcon());
+    b.addEventListener('click', () => light.onLight(!light.on));
+    host.append(b);
+    if (trace) host.append(lightBar(light, trace.out));
   }
 
   if (markOn) host.append(markBar(result, markOn, markPart(markOn, partNames), handlers));
@@ -833,6 +922,53 @@ function markBar(result, mark, part, handlers) {
 }
 
 /** A bulb on its socket, outlined (the fittings' button). */
+/**
+ * The light's bar: the bulb in the socket, which rays show (direct, after 1, 2, 3+ walls), and
+ * where the light goes (down, sideways, up; the rest taken by the walls and the socket).
+ * @param {PlanLight} light
+ * @param {{ down: number, side: number, up: number, lost: number }} out
+ */
+function lightBar(light, out) {
+  const bar = el('div', { className: 'plan-light-bar', role: 'group', 'aria-label': 'Light' });
+  if (light.bulbs.length > 1) {
+    const select = el('select', { 'aria-label': 'Bulb', title: 'Bulb' });
+    for (const { id, label } of light.bulbs) select.append(el('option', { value: id, text: label }));
+    /** @type {HTMLSelectElement} */ (select).value = light.bulb;
+    select.addEventListener('change', () => light.onBulb(/** @type {HTMLSelectElement} */ (select).value));
+    bar.append(select);
+  }
+  const chips = el('div', { className: 'plan-light-orders', role: 'group', 'aria-label': 'Rays shown' });
+  for (const [order, label] of ORDERS) {
+    const on = light.orders.includes(/** @type {number} */ (order));
+    const name = order === 0 ? 'Direct light' : `Light after ${label} wall${order === 1 ? '' : 's'}`;
+    const chip = el('button', { type: 'button', className: 'plan-light-order', text: String(label), 'aria-pressed': String(on), 'aria-label': name, title: name });
+    chip.addEventListener('click', () => {
+      const next = on ? light.orders.filter((o) => o !== order) : [...light.orders, /** @type {number} */ (order)].sort();
+      light.onOrders(next);
+    });
+    chips.append(chip);
+  }
+  bar.append(chips);
+  const pct = (v) => `${Math.round(100 * v)} %`;
+  const goes = el('div', { className: 'plan-light-out', text: `↓ ${pct(out.down)} · ↔ ${pct(out.side)} · ↑ ${pct(out.up)} · taken ${pct(out.lost)}` });
+  goes.title = 'Of the bulb’s light: down, sideways, up; taken by the walls and the socket';
+  bar.append(goes);
+  return bar;
+}
+
+/** The light button's icon: a bulb's rays. */
+function raysIcon() {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ['M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1']) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 function bulbIcon() {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -851,8 +987,9 @@ function bulbIcon() {
  * @param {{ x: number, y: number, w: number, h: number }[]} pills
  * @param {number} W
  * @param {number} H
+ * @param {number} [top] room kept at the top (the light's bar)
  */
-function spread(pills, W, H) {
+function spread(pills, W, H, top = 0) {
   const gap = 6;
   for (let round = 0; round < 40; round++) {
     let moved = false;
@@ -870,7 +1007,7 @@ function spread(pills, W, H) {
       }
     }
     for (const p of pills) {
-      const y = Math.min(H - p.h / 2 - 4, Math.max(p.h / 2 + 4, p.y));
+      const y = Math.min(H - p.h / 2 - 4, Math.max(top + p.h / 2 + 4, p.y));
       const x = Math.min(W - p.w / 2 - 4, Math.max(p.w / 2 + 4, p.x));
       if (x !== p.x || y !== p.y) moved = true;
       p.x = x;

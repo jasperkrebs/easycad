@@ -2340,6 +2340,109 @@ body[data-render] .view-legend {
   stroke-linejoin: round;
 }
 
+/* The plan's light: its button under the fittings', and while it's on, its bar at the top. */
+.plan-light-btn {
+  position: absolute;
+  top: 146px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.plan-light-btn[aria-pressed="true"] {
+  color: var(--warn);
+}
+
+.plan-light-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.plan-light line {
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.plan-light-bar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 56px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+  font-size: 0.8rem;
+}
+
+.plan-light-bar select {
+  min-height: 32px;
+  width: auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  padding: 0 6px;
+}
+
+.plan-light-orders {
+  display: flex;
+  gap: 2px;
+}
+
+.plan-light-order {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plan-light-order:first-child {
+  border-radius: 8px 2px 2px 8px;
+}
+
+.plan-light-order:last-child {
+  border-radius: 2px 8px 8px 2px;
+}
+
+.plan-light-order[aria-pressed="true"] {
+  background: var(--warn);
+  border-color: var(--warn);
+  color: var(--on-accent);
+}
+
+.plan-light-out {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
 /* The Render tab's batch: one line per saved setup (its name, what it is, a button to take it out). */
 .batch-list {
   display: flex;

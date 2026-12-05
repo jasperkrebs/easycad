@@ -18,6 +18,54 @@ export const FITTINGS = {
   E14: { capPitch: 2.822, capThread: 15, capDepth: 0.8, body: 28, pitch: 2, height: 45, gland: 11, glandH: 8, bulb: 'P45', cap: 14, glass: 45, glassL: 58, shoulder: 30 },
 };
 /**
+ * The bulbs each socket takes, all frosted (opal): the standard pear or round, and tubes (T and
+ * the diameter in mm) as sold for pendants: slimmer than the pear, so a shade can come closer to
+ * the bulb or end nearer its socket. `glass`: the glass's diameter; `glassL`: its length below the
+ * cap (overall length less the cap: E27 about 25 mm, E14 about 22 mm); `shoulder` (pears only):
+ * where the glass stops flaring. Sizes from makers' datasheets (Airam TUB37/TUB45 opal 38 × 126
+ * and 45 × 152; T25 E14 opal 25 × 85; T20 E14 20 × 115; the E14 "Tube 210" 20 × 210; T30 E27
+ * 30 × 130).
+ */
+export const BULBS = {
+  A60: { socket: 'E27', label: 'A60 pear', shape: 'pear', glass: 60, glassL: 83, shoulder: 45 },
+  T30: { socket: 'E27', label: 'T30 tube', shape: 'tube', glass: 30, glassL: 105 },
+  T38: { socket: 'E27', label: 'T38 tube', shape: 'tube', glass: 38, glassL: 101 },
+  T45: { socket: 'E27', label: 'T45 tube', shape: 'tube', glass: 45, glassL: 127 },
+  P45: { socket: 'E14', label: 'P45 round', shape: 'pear', glass: 45, glassL: 58, shoulder: 30 },
+  T20: { socket: 'E14', label: 'T20 tube', shape: 'tube', glass: 20, glassL: 93 },
+  T25: { socket: 'E14', label: 'T25 tube', shape: 'tube', glass: 25, glassL: 63 },
+  T20L: { socket: 'E14', label: 'T20 tube, long', shape: 'tube', glass: 20, glassL: 188 },
+};
+
+/**
+ * The bulbs a socket takes (by its kind, or for a custom socket the standard one its size is
+ * nearest), its own first.
+ * @param {ReturnType<typeof socketOf>} f
+ */
+export function bulbsFor(f) {
+  const own = BULBS[f.bulb]?.socket || 'E27';
+  return Object.keys(BULBS).filter((id) => BULBS[id].socket === own);
+}
+
+/**
+ * The fittings with another bulb in them (one the socket takes; anything else keeps its own).
+ * @template {ReturnType<typeof socketOf>} F
+ * @param {F} f
+ * @param {string | null | undefined} bulb
+ * @returns {F}
+ */
+export function withBulb(f, bulb) {
+  if (!f || !bulb || !Object.hasOwn(BULBS, bulb) || !bulbsFor(f).includes(bulb)) return f;
+  const { glass, glassL, shoulder } = BULBS[bulb];
+  return { ...f, bulb, glass, glassL, shoulder: shoulder ?? f.shoulder };
+}
+
+/** A bulb's shape ('pear' or 'tube'). */
+function shapeOf(f) {
+  return BULBS[f.bulb]?.shape || 'pear';
+}
+
+/**
  * The bulb's Edison screw cap (IEC 60061-1): its thread's pitch (E27 7 turns an inch, E14 9),
  * the threaded length and the thread's depth; the cap's diameter is `cap` (the thread's crests).
  * Screwed in, all of it but `CAP_SHOWS` is inside the holder.
@@ -56,12 +104,13 @@ export function socketOf(params) {
  * @param {'down' | 'up'} [hang]
  * @param {{ name: string, value: number[] }[]} [ports] the recipe's ports: a part's `start_out`
  *   gives its straight start exactly
+ * @param {string | null} [bulb] the bulb in it (`BULBS`; null or one the socket doesn't take: its own)
  * @returns {null | ReturnType<typeof socketOf> & { face: number, up: number, flipped: boolean, part: string | null }}
  *   `face`: the socket face's height in the recipe's z; `up`: which way the body rises in the
  *   recipe's z (+1 or -1)
  */
-export function fixtureOf(params, parts, hang = 'down', ports = []) {
-  const socket = socketOf(params);
+export function fixtureOf(params, parts, hang = 'down', ports = [], bulb = null) {
+  const socket = withBulb(socketOf(params), bulb);
   if (!socket) return null;
   const r0 = socket.body / 2;
   // The part with the most points round the body, and those points' heights.
@@ -167,6 +216,21 @@ function hermite(p0, t0, p1, t1, n) {
 export function bulbProfile(f) {
   const neck = f.cap / 2;
   const R = f.glass / 2;
+  if (shapeOf(f) === 'tube') {
+    // A tube: from the neck out to its diameter over a short shoulder, straight down, a round end.
+    const rise = Math.max(4, 1.2 * Math.abs(R - neck));
+    const c = f.glassL - R;
+    const pts = [[0, 0], [neck, 0]];
+    pts.push(...hermite([neck, 0], [0, rise], [R, rise], [0, rise], 8));
+    pts.push([R, Math.max(rise, c)]);
+    const steps = 16;
+    for (let i = 1; i <= steps; i++) {
+      const phi = Math.PI / 2 + (Math.PI / 2) * (i / steps);
+      pts.push([Math.max(0, R * Math.sin(phi)), c - R * Math.cos(phi)]);
+    }
+    pts[pts.length - 1][0] = 0;
+    return pts;
+  }
   const c = f.glassL - R;
   const phi0 = (f.shoulder * Math.PI) / 180;
   const shoulder = [R * Math.sin(phi0), c - R * Math.cos(phi0)];
@@ -182,9 +246,24 @@ export function bulbProfile(f) {
   return pts;
 }
 
-/** Where the light is: the glass's sphere's centre, below the glass's top. */
+/** Where the light is: the glass's sphere's centre (a tube's middle), below the glass's top. */
 export function bulbCentre(f) {
+  if (shapeOf(f) === 'tube') return f.glassL / 2 + Math.max(2, f.glass / 8);
   return f.glassL - f.glass / 2;
+}
+
+/**
+ * Where a frosted bulb's light comes from, as depths below the glass's top: the pear's sphere's
+ * centre; along a tube's length, its glow being as long as the tube.
+ * @param {ReturnType<typeof socketOf>} f
+ * @returns {number[]}
+ */
+export function bulbEmitters(f) {
+  if (shapeOf(f) !== 'tube') return [bulbCentre(f)];
+  const R = f.glass / 2;
+  const [a, b] = [Math.max(4, 1.2 * Math.abs(R - f.cap / 2)) + R / 2, f.glassL - R];
+  const n = Math.max(2, Math.min(7, Math.round((b - a) / 20) + 1));
+  return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
 }
 
 /**
@@ -309,7 +388,8 @@ export function socketSection(f, theta = 0) {
  * bulb) on both sides of the axis, and the cable's two edges going up `cable` mm.
  * @param {NonNullable<ReturnType<typeof fixtureOf>>} fx
  * @param {number} [cable]
- * @returns {{ socket: number[][], cap: number[][], bulb: number[][], cable: number[][][] }}
+ * @returns {{ socket: number[][], cap: number[][], bulb: number[][], cable: number[][][], lights: number[][] }}
+ *   `lights`: where the bulb's light comes from (`bulbEmitters`), on the axis
  */
 export function fixtureOutline(fx, cable = 1000) {
   const z = (s) => fx.face + fx.up * s;
@@ -330,6 +410,7 @@ export function fixtureOutline(fx, cable = 1000) {
     cap: [...capSection(fx, 0).map(([r, s]) => [r, z(s - drop)]), ...capSection(fx, Math.PI).map(([r, s]) => [-r, z(s - drop)]).reverse()],
     bulb: both(bulbProfile(fx), (s) => -(drop + CAP_SHOWS + s)),
     cable: [-1, 1].map((side) => [[(side * CABLE_D) / 2, z(top)], [(side * CABLE_D) / 2, z(top + cable)]]),
+    lights: bulbEmitters(fx).map((d) => [0, z(-(drop + CAP_SHOWS + d))]),
   };
 }
 

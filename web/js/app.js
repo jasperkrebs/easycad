@@ -14,7 +14,7 @@ import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, load
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
 import { assemblyMotion, assemblySteps, capturePlan, fitPlan, markKey, markToggles, newPartName, renderPlan, sections, shadeDefaults, shapeSwitch } from './parts.js';
-import { CAMERA_VIEWS, cleanRender, fixtureOf, fixtureTakenOut, partsExtent, renderFor } from './fixture.js';
+import { BULBS, CAMERA_VIEWS, bulbsFor, cleanRender, fixtureOf, fixtureTakenOut, kelvinColor, partsExtent, renderFor } from './fixture.js';
 import { PLASTICS, cleanMaterial, materialValues } from './materials.js';
 import {
   addBatchSetup,
@@ -66,6 +66,9 @@ const NOZZLE_KEY = 'easycad.nozzle';
 const CUSTOM_KEY = 'easycad.customColors';
 /** Whether the plan shows the lamp's fittings (socket, bulb, cable): 'on' (or unset) or 'off'. */
 const PLAN_FITTINGS_KEY = 'easycad.planFittings';
+/** The plan's light: shown or not, and which of its rays (direct, after 1, 2, 3+ walls). */
+const PLAN_LIGHT_KEY = 'easycad.planLight';
+const PLAN_ORDERS_KEY = 'easycad.planLightOrders';
 /** What the toolpath is coloured by. */
 const COLOR_KEY = 'easycad.colorMode';
 /** How fast the print plays back. */
@@ -442,11 +445,16 @@ function renderLegend() {
 /** Colours for parts with none chosen yet (the plan's, in order). */
 const PART_COLORS = ['#4f9dff', '#2bd9a0', '#ffb454', '#b58cff', '#3fd0d4', '#ff7ab6'];
 
+/** A bulb's id from anything (a file, storage): one of BULBS, or null (the socket's own). */
+function bulbId(v) {
+  return typeof v === 'string' && Object.hasOwn(BULBS, v) ? v : null;
+}
+
 /** This project's custom colours: `{ parts: { [name]: { color, opacity } }, light, shadow }`. */
 function customColors() {
   const all = loadJSON(CUSTOM_KEY, {});
   const mine = (all && typeof all === 'object' && all[projectName()]) || {};
-  return { parts: mine.parts || {}, light: mine.light ?? 0.5, shadow: mine.shadow ?? 0.5, hang: mine.hang === 'up' ? 'up' : 'down', render: renderFor(projectName(), mine.render) };
+  return { parts: mine.parts || {}, light: mine.light ?? 0.5, shadow: mine.shadow ?? 0.5, hang: mine.hang === 'up' ? 'up' : 'down', bulb: bulbId(mine.bulb), render: renderFor(projectName(), mine.render) };
 }
 
 /**
@@ -476,7 +484,7 @@ function restoreColors(colors) {
     }
   }
   const unit = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.5);
-  saveCustomColors({ parts: clean, light: unit(colors.light), shadow: unit(colors.shadow), hang: colors.hang === 'up' ? 'up' : 'down', render: renderFor(projectName(), colors.render) });
+  saveCustomColors({ parts: clean, light: unit(colors.light), shadow: unit(colors.shadow), hang: colors.hang === 'up' ? 'up' : 'down', bulb: bulbId(colors.bulb), render: renderFor(projectName(), colors.render) });
   customLayout = '';
   if (colors.custom) {
     const select = /** @type {HTMLSelectElement} */ ($('viewColor'));
@@ -1056,6 +1064,44 @@ let freshPart = null;
 /** Whether the plan is the view shown. */
 const planOn = () => $('viewPlan').getAttribute('aria-pressed') === 'true';
 
+/**
+ * The plan's light: the bulb's rays through the parts (in their custom colours and how solid they
+ * are), which bulb is in the socket (kept with the project's colours, so in its file), which rays
+ * show.
+ * @returns {import('./parts.js').PlanLight}
+ */
+function planLight(result, fixture, colors, prints) {
+  const stored = loadJSON(PLAN_ORDERS_KEY, null);
+  const orders = Array.isArray(stored) ? stored.filter((o) => [0, 1, 2, 3].includes(o)) : [0, 1, 2, 3];
+  return {
+    on: load(PLAN_LIGHT_KEY) === 'on',
+    lookOf: (name) => partLook(colors, name, Math.max(0, prints.findIndex((p) => p.name === name))),
+    rgb: kelvinColor(colors.render.kelvin),
+    orders,
+    bulbs: bulbsFor(fixture).map((id) => ({ id, label: `${id === 'T20L' ? 'T20' : id} · ${BULBS[id].glass} × ${BULBS[id].glassL + (BULBS[id].socket === 'E27' ? 25 : 22)}` })),
+    bulb: fixture.bulb,
+    onLight: (on) => {
+      save(PLAN_LIGHT_KEY, on ? 'on' : 'off');
+      renderPlanView(result);
+    },
+    onBulb: (id) => {
+      saveCustomColors({ ...customColors(), bulb: bulbId(id) });
+      state.unsaved = true;
+      autosave();
+      // The 3D view's, the render's and the plan's bulb.
+      if (state.last) {
+        viewport.setFixture(fixtureFor(state.last));
+        renderPlanView(state.last);
+      }
+      markRenderStale();
+    },
+    onOrders: (next) => {
+      saveJSON(PLAN_ORDERS_KEY, next);
+      renderPlanView(result);
+    },
+  };
+}
+
 /** The Plan button shows for recipes with parts or marks; the plan redraws with every result. */
 function renderPlanView(result) {
   const has = (result.components || []).length > 0 || (result.marks || []).length > 0;
@@ -1070,6 +1116,7 @@ function renderPlanView(result) {
   const colors = customColors();
   const prints = printsOf(result);
   const colorOf = (name) => partLook(colors, name, Math.max(0, prints.findIndex((p) => p.name === name))).color;
+  const fixture = fixtureFor(result);
   renderPlan($('plan'), result, {
     selected: selectedPart,
     hidden: hiddenParts,
@@ -1102,7 +1149,8 @@ function renderPlanView(result) {
     onOpen: (name) => openPart(name),
     onRemove: (name) => removePart(name),
     offsets: assemblyOffsets,
-    fixture: fixtureFor(result),
+    fixture,
+    light: fixture ? planLight(result, fixture, colors, prints) : undefined,
     fittingsShown: load(PLAN_FITTINGS_KEY) !== 'off',
     onFittings: (shown) => {
       save(PLAN_FITTINGS_KEY, shown ? 'on' : 'off');
@@ -1414,7 +1462,8 @@ async function openSketcher(data, name) {
 function fixtureFor(result, ctx = null) {
   if (!result) return null;
   const parts = sections(result);
-  const fx = fixtureOf(result.params, parts, ctx ? ctx.colors.hang : customColors().hang, result.ports || []);
+  const colors = ctx ? ctx.colors : customColors();
+  const fx = fixtureOf(result.params, parts, colors.hang, result.ports || [], colors.bulb);
   const steps = ctx ? assemblySteps(result) : assembly.steps;
   const u = ctx ? ctx.u : assembly.u;
   if (!fx || !steps.length || !(u > 0)) return fx;
@@ -1427,11 +1476,11 @@ function fixtureFor(result, ctx = null) {
  * What a render's picture is made of besides the recipe: the parts' looks and the way it hangs
  * (the custom colours' parts and hang), the parts hidden, how far it's taken apart. Now, or (a
  * batch setup's) as saved.
- * @returns {{ colors: { parts: Record<string, any>, hang?: string }, hidden: string[], u: number }}
+ * @returns {{ colors: { parts: Record<string, any>, hang?: string, bulb?: string | null }, hidden: string[], u: number }}
  */
 function renderContext() {
   const c = customColors();
-  return { colors: { parts: c.parts, hang: c.hang }, hidden: [...hiddenParts], u: assembly.u };
+  return { colors: { parts: c.parts, hang: c.hang, bulb: c.bulb }, hidden: [...hiddenParts], u: assembly.u };
 }
 
 const renderView = {
@@ -2052,7 +2101,7 @@ async function openBatchSetup(setup) {
     for (const name of r.hidden || []) hiddenParts.add(name);
     await openSource(r.source, 'opened');
     const colors = customColors();
-    saveCustomColors({ ...colors, parts: r.colors?.parts || {}, hang: r.colors?.hang === 'up' ? 'up' : 'down', render: cleanRender(setup.render) });
+    saveCustomColors({ ...colors, parts: r.colors?.parts || {}, hang: r.colors?.hang === 'up' ? 'up' : 'down', bulb: bulbId(r.colors?.bulb), render: cleanRender(setup.render) });
     applyCustomColors();
     renderPartToggles(state.last);
     setAssembly(r.u || 0);
