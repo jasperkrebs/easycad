@@ -14,7 +14,8 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   connector, lampshade, bend stool, vessel) plus the salt & pepper shaker, the **Lamp** (shades
   that screw into each other, [lamp-builder.md](lamp-builder.md)) and the **Petal** (the
   Thread Lampshade Sketcher's pendant, printable; it opens the sketcher's settings files,
-  [petal.md](petal.md)) and the **Nutcracker** (a cap and a key that screws
+  [petal.md](petal.md)) and the **Champagne glass** (a glass inside a straight cylinder, one line a
+  layer, [glass.md](glass.md)) and the **Nutcracker** (a cap and a key that screws
   into it, flattening into a handle, [nutcracker.md](nutcracker.md)) and the **Coat hanger**
   (EasyGCode's, simpler: hooks on the front, two hanging pockets, [coat-hanger.md](coat-hanger.md))
   and the **Pedestal table** (a printed foot and top mount joining a wooden top and post, shown
@@ -117,6 +118,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
 - **Petal** ([petal.md](petal.md)): a test print on E27; measure an E14
   barrel; maybe a pace for the wing rings (half a line a layer) instead of the max overhang; the
   floor lamp, linear pendant and screw part if wanted; Plan marks.
+- **Champagne glass** ([glass.md](glass.md)): a test print on the P1S (does the band hold
+  liquid, the ribs through clear plastic); an outside that isn't straight; compensation inside.
 - **Nutcracker** ([nutcracker.md](nutcracker.md)): printed (24 Nov) and done, in recycled PETG
   with a 3 mm nozzle on the G1 (the owner's notes: [printers.md](printers.md), "What the owner's
   prints taught"). Not reached: the thread's fit between the cap and the key; walls inconsistent

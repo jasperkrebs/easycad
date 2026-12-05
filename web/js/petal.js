@@ -149,7 +149,7 @@ export function presetRows(name, R, handles) {
 
 // ---- Drawing helpers
 
-const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+export const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 /**
  * A canvas that keeps its pixels sharp and its size from CSS, and the handle editing all three
@@ -160,7 +160,7 @@ const css = (name, fallback) => getComputedStyle(document.documentElement).getPr
  *   draw: (cx: CanvasRenderingContext2D, v: any, w: number, h: number) => void,
  *   onSelect?: (i: number, shift: boolean) => void, clampX?: (x: number) => number }} cfg
  */
-function handleCanvas(cfg) {
+export function handleCanvas(cfg) {
   const cv = /** @type {HTMLCanvasElement} */ (el('canvas', { className: 'petal-canvas' }));
   cv.style.height = `${cfg.height}px`;
   const cx = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
@@ -258,7 +258,7 @@ function handleCanvas(cfg) {
   return { canvas: cv, draw };
 }
 
-const dot = (cx, x, y, selected, corner) => {
+export const dot = (cx, x, y, selected, corner) => {
   cx.lineWidth = 1.5;
   cx.strokeStyle = css('--text', '#e7eaf0');
   if (corner) {
@@ -280,7 +280,7 @@ const dot = (cx, x, y, selected, corner) => {
 };
 
 /** A small labelled number field (mm, %) for the editors' own numbers. */
-function numberBox(label, unit, get, set, attrs = {}) {
+export function numberBox(label, unit, get, set, attrs = {}) {
   const input = /** @type {HTMLInputElement} */ (el('input', { type: 'number', className: 'petal-num', ...attrs }));
   const wrap = el('label', { className: 'petal-field' }, [el('span', { text: label }), input, el('span', { className: 'unit', text: unit })]);
   input.addEventListener('change', () => {

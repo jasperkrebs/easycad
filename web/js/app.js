@@ -36,12 +36,14 @@ import { beadExtremes, renderBeads } from './beads.js';
 import { SKETCHER_TEMPLATE, isSketcherSettings, sketcherToValues, valuesToSketcher } from './sketcher.js';
 import { isPetalProject, petalEditors, petalRedraw } from './petal.js';
 import { coilEditors, coilRedraw, isCoilProject } from './coil.js';
+import { glassEditors, glassRedraw, isGlassProject } from './glass.js';
 
 const TEMPLATES = [
   { id: 'lampshade', name: 'Lampshade' },
   { id: 'lamp', name: 'Lamp' },
   { id: 'petal', name: 'Petal' },
   { id: 'coil', name: 'Coil' },
+  { id: 'champagne-glass', name: 'Champagne glass' },
   { id: 'vessel', name: 'Vessel' },
   { id: 'salt-shaker', name: 'Salt & pepper shaker' },
   { id: 'nutcracker', name: 'Nutcracker' },
@@ -166,7 +168,7 @@ async function run(quality, how = {}) {
   const errors = result.diagnostics.filter((d) => d.severity === 'error').length;
   // The ports there are (with room) change what a part can be mounted on.
   const ports = (result.ports || []).map((p) => `${p.name}:${p.value[3] > 0}`).join();
-  const layout = layoutKey(result.params) + ports + (isPetalProject(result) ? '|petal' : '') + (isCoilProject(result) ? '|coil' : '');
+  const layout = layoutKey(result.params) + ports + (isPetalProject(result) ? '|petal' : '') + (isCoilProject(result) ? '|coil' : '') + (isGlassProject(result) ? '|glass' : '');
   if (how.fresh || layout !== state.layout) {
     state.layout = layout;
     renderSettings($('settings'), result.params, state.values, onSettingChange, {
@@ -177,11 +179,19 @@ async function run(quality, how = {}) {
       onRemovePart: (name) => removePart(name),
       // The Petal draws its shape, wings and wing path with the sketcher's editors (petal.js).
       // The Coil draws its sides and band, and shows its physics, the same way (coil.js).
-      custom: isPetalProject(result) ? petalEditors(result.params, state.values) : isCoilProject(result) ? coilEditors(result.params, state.values) : undefined,
+      // The Champagne glass draws its inside in section, inside its cylinder (glass.js).
+      custom: isPetalProject(result)
+        ? petalEditors(result.params, state.values)
+        : isCoilProject(result)
+          ? coilEditors(result.params, state.values)
+          : isGlassProject(result)
+            ? glassEditors(result.params, state.values)
+            : undefined,
     });
   }
   if (isPetalProject(result)) petalRedraw();
   if (isCoilProject(result)) coilRedraw();
+  if (isGlassProject(result)) glassRedraw();
   $('saveSketcher').hidden = !isPetalProject(result);
   viewport.show(result, { refit: refitNext });
   viewport.setFixture(fixtureFor(result));

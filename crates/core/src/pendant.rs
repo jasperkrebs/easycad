@@ -242,12 +242,12 @@ fn sorted(h: &[Handle]) -> Vec<Handle> {
 
 /// The outer wall's radius against height: a monotone cubic through the handles, with a
 /// corner at each sharp one (the pieces between corners are separate curves).
-struct Radius {
+pub(crate) struct Radius {
     pieces: Vec<(f64, Spline)>,
 }
 
 impl Radius {
-    fn new(profile: &[Handle], height: f64, scale: f64) -> Radius {
+    pub(crate) fn new(profile: &[Handle], height: f64, scale: f64) -> Radius {
         let p = sorted(profile);
         let mut groups: Vec<Vec<Handle>> = Vec::new();
         let mut cur: Vec<Handle> = Vec::new();
@@ -273,7 +273,7 @@ impl Radius {
         Radius { pieces }
     }
 
-    fn at(&self, z: f64) -> f64 {
+    pub(crate) fn at(&self, z: f64) -> f64 {
         for (z1, s) in &self.pieces {
             if z <= *z1 {
                 return s.at(z);
