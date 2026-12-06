@@ -8,6 +8,17 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-06: the socket turned round, and the cordless kit without a cable (claude/stoic-rubin-a9kl9m)
+
+- **Socket turned round** (`socket_turned` in the Lamp's Socket group): the holder end for end
+  where it sits, its cable end into the lamp and the bulb out of the start's end, for a lamp
+  that stands on a base with its battery. The fittings turn in the plan, 3D and render (no
+  cable there), the log spirals' light moves with the face (a Rust test).
+- The cordless kit's base is at the plan's **bottom** or **top** (was bulb end / cable end,
+  which swapped with a turned socket), and the plan hides the cable while the kit shows.
+- Open: the bulb of a turned socket at the top of a tube stands out of it; `along` moves the
+  holder down into the tube.
+
 ## 2026-12-06: the P1P's G-code for Bambu Connect (.gcode.3mf) (claude/stoic-rubin-a9kl9m)
 
 - On the P1P the Print tab has **Bambu Connect (.gcode.3mf)** beside each G-code button: the

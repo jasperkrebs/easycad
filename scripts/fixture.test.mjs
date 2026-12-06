@@ -466,10 +466,10 @@ function standingLamp(rEnd = 80, width = 6) {
   return new Map([['main', { points, width }]]);
 }
 
-test('the cordless kit sits on the lamp\'s far end under the bulb, and says what fits there', () => {
+test('the cordless kit sits on the lamp\'s bottom, and says what fits there', () => {
   const parts = standingLamp(80);
   const fx = fixtureOf(params({ socket: 'E27' }), parts);
-  const kit = wirelessKit(fx, parts, 'bulb');
+  const kit = wirelessKit(fx, parts, 'bottom');
   // The board: 70 mm across, its underside the floor's allowance up from the end's last point.
   const rs = kit.board.map(([r]) => r);
   assert.equal(Math.max(...rs) - Math.min(...rs), WIRELESS.board);
@@ -492,33 +492,53 @@ test('the cordless kit sits on the lamp\'s far end under the bulb, and says what
 test('a base 92 mm inside takes the button; a base narrower than the board does not take the kit', () => {
   const narrow = standingLamp(49);
   const fx = fixtureOf(params({ socket: 'E27' }), narrow);
-  const kit = wirelessKit(fx, narrow, 'bulb');
+  const kit = wirelessKit(fx, narrow, 'bottom');
   assert.ok(Math.abs(kit.base - 92) < 1e-9);
   assert.equal(kit.fits, true);
   assert.equal(kit.reaches, true);
-  // At the cable end, in the tube on the socket (40 mm inside): no room for the board, but the
-  // wires go straight to the socket's cable end, well within 300 mm.
-  const top = wirelessKit(fx, narrow, 'cable');
+  // At the top, in the tube on the socket (40 mm inside): no room for the board, but the wires go
+  // straight to the socket's cable end, well within 300 mm.
+  const top = wirelessKit(fx, narrow, 'top');
   assert.equal(top.fits, false);
   assert.equal(top.pastSocket, false);
   assert.ok(top.wireLength < WIRELESS.wires);
   assert.equal(top.wiresReach, true);
 });
 
-test('the cordless kit turns over with the lamp', () => {
+test('the cordless kit stays at the bottom of the drawing however the lamp hangs', () => {
   const parts = standingLamp(80);
-  const down = fixtureOf(params({ socket: 'E27' }), parts, 'down');
-  const up = fixtureOf(params({ socket: 'E27' }), parts, 'up');
-  assert.notEqual(down.up, up.up);
-  for (const fx of [down, up]) {
-    const kit = wirelessKit(fx, parts, 'bulb');
-    // On the end away from the cable as it hangs, the cell further into the lamp than the board.
-    const zs = kit.board.map(([, z]) => z);
-    const end = fx.up > 0 ? -280 : 0;
-    assert.ok(Math.abs(Math.min(...zs.map((z) => Math.abs(z - end))) - WIRELESS.floor) < 1e-9);
-    const cellMid = kit.cell.reduce((s, [, z]) => s + z, 0) / 4;
-    const boardMid = zs.reduce((s, z) => s + z, 0) / 4;
-    assert.ok(Math.abs(cellMid - end) > Math.abs(boardMid - end));
+  for (const hang of ['down', 'up']) {
+    const fx = fixtureOf(params({ socket: 'E27' }), parts, hang);
+    const kit = wirelessKit(fx, parts, 'bottom');
+    assert.ok(Math.abs(Math.min(...kit.board.map(([, z]) => z)) - (-280 + WIRELESS.floor)) < 1e-9, hang);
+    // The cell above the board, into the lamp.
+    assert.ok(Math.min(...kit.cell.map(([, z]) => z)) > Math.min(...kit.board.map(([, z]) => z)));
   }
-  assert.equal(wirelessKit(down, new Map(), 'bulb'), null);
+  assert.equal(wirelessKit(fixtureOf(params({ socket: 'E27' }), parts), new Map(), 'bottom'), null);
+});
+
+test('a socket turned round sits where it sat, end for end, and its wires go straight to the base', () => {
+  const parts = standingLamp(80);
+  const plain = fixtureOf(params({ socket: 'E27' }), parts);
+  const turned = fixtureOf(params({ socket: 'E27', socket_turned: true }), parts);
+  assert.equal(plain.turned, false);
+  assert.equal(turned.turned, true);
+  assert.equal(turned.up, -plain.up);
+  // The same body, from the other end: the face where the cable end was.
+  const span = (fx) => [fx.face, fx.face + fx.up * fx.height].sort((a, b) => a - b);
+  assert.deepEqual(span(turned), span(plain));
+  // Its cable end towards the base at the bottom: the wires straight down the axis.
+  const kit = wirelessKit(turned, parts, 'bottom');
+  assert.equal(kit.pastSocket, false);
+  assert.equal(kit.room, null);
+  assert.equal(kit.wires[0].length, 2);
+  assert.ok(kit.wireLength < wirelessKit(plain, parts, 'bottom').wireLength);
+  // The outline: the bulb on the other side of the face.
+  for (const fx of [plain, turned]) {
+    const beyond = fixtureOutline(fx).bulb.map(([, z]) => (z - fx.face) * fx.up);
+    assert.ok(Math.max(...beyond) <= 1e-9, 'the bulb on the face side away from the body');
+  }
+  // Turned, the bulb is where the plain socket's cable end was: the other side of the body.
+  const bulbMid = (fx) => fixtureOutline(fx).bulb.reduce((s, [, z]) => s + z, 0) / fixtureOutline(fx).bulb.length;
+  assert.ok((bulbMid(turned) - bulbMid(plain)) * plain.up > plain.height);
 });

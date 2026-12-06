@@ -360,9 +360,9 @@ export function fitPlan() {
  * shown or not, and at which end of the lamp its base is.
  * @typedef {{
  *   on: boolean,
- *   at: 'bulb' | 'cable',
+ *   at: 'bottom' | 'top',
  *   onKit: (on: boolean) => void,
- *   onAt: (at: 'bulb' | 'cable') => void,
+ *   onAt: (at: 'bottom' | 'top') => void,
  * }} PlanKit
  */
 
@@ -879,7 +879,8 @@ function paint() {
       // Lit: the glass glows in the light's colour.
       if (name === 'bulb' && lightOn && light) shape.setAttribute('style', `fill: rgb(${light.rgb.map((c) => Math.round(255 * Math.min(1, c) ** (1 / 2.2))).join(',')}); fill-opacity: 1`);
     }
-    for (const edge of fittings.cable) node('polyline', { points: line(edge.map(([r, z]) => [X(r), Y(z)])), class: 'plan-cable' }, g);
+    // Cordless (the kit showing): no cable.
+    if (!kit) for (const edge of fittings.cable) node('polyline', { points: line(edge.map(([r, z]) => [X(r), Y(z)])), class: 'plan-cable' }, g);
   }
   if (kit) {
     const g = node('g', { class: 'plan-kit', 'aria-hidden': 'true' });
@@ -1191,7 +1192,7 @@ function batteryIcon() {
 }
 
 /**
- * The cordless kit's bar: where its base is (under the bulb, or at the cable's end), and how it
+ * The cordless kit's bar: where its base is (at the lamp's bottom or top), and how it
  * fits there: the walls round it (the board's 70 mm in), the button's reach (bases 86 to 96 mm),
  * the wires (300 mm, and past the socket).
  * @param {ReturnType<typeof wirelessKit>} kit
@@ -1201,9 +1202,9 @@ function batteryIcon() {
 function kitBar(kit, cfg, barred) {
   const bar = el('div', { className: `plan-kit-bar${barred ? ' raised' : ''}`, role: 'group', 'aria-label': 'Cordless kit' });
   const select = el('select', { 'aria-label': 'Base', title: 'Base' });
-  for (const [value, text] of [['bulb', 'Bulb end'], ['cable', 'Cable end']]) select.append(el('option', { value, text }));
+  for (const [value, text] of [['bottom', 'Base at the bottom'], ['top', 'Base at the top']]) select.append(el('option', { value, text }));
   /** @type {HTMLSelectElement} */ (select).value = cfg.at;
-  select.addEventListener('change', () => cfg.onAt(/** @type {HTMLSelectElement} */ (select).value === 'cable' ? 'cable' : 'bulb'));
+  select.addEventListener('change', () => cfg.onAt(/** @type {HTMLSelectElement} */ (select).value === 'top' ? 'top' : 'bottom'));
   bar.append(select);
   if (!kit) return bar;
   const mm = (v) => `${Math.round(v)}`;

@@ -12,6 +12,7 @@ param thread_d     = 40 mm   in 5..300 step 0.1     "Custom thread diameter"  wh
 param thread_pitch = 2.5 mm  in 0.5..5 step 0.1     "Custom thread pitch (the layer height)"  when socket = "custom"
 param thread_len   = 50 mm   in 5..1000 step 1      "Custom thread length"  when socket = "custom"
 param light_at     = 0 mm    in 0..500 step 0.5     "Light's centre, past the socket face (0: the socket's own bulb)"
+param socket_turned = false                          "Socket turned round (its cable end into the lamp, the bulb towards the start's end)"
 
 group "Joints"
 param joint_fit  = 0 mm    in -2..2 step 0.05       "Thread fit between shades (+ looser, − tighter)"
@@ -57,6 +58,10 @@ pitch = item([2.5, 2, thread_pitch], row)
 # socket's own bulb: the glass's centre (an A60's 53 mm below the glass's top, a P45's 35.5) plus
 # the 3 mm of cap showing (web/js/fixture.js `bulbCentre`, `CAP_SHOWS`).
 light_off = pick(light_at, light_at, item([56, 38.5, 56], row))
+# The holder's height, face to cable end (web/js/fixture.js `FITTINGS`; a custom thread: the
+# standard holder nearest its diameter). Turned round, its face is at the other end of where it
+# sits, and the light past it the other way.
+holder_h = item([55, 45, pick(less(thread_d, 34), 45, 55)], row)
 # The socket as a port (see the shade's ports): the first shade's start runs half a line
 # outside the socket's thread; the socket fills its inside. Its seventh number, the holder's
 # thread length (E27 51 mm, E14 41 mm: the body less its bevelled edges), marks it as the socket
@@ -312,7 +317,7 @@ component shade "Shade"
   # would meet it) out to the opening.
   # The light in this shade's z: on the socket, where the start opens out less `along` (which
   # moves the holder back) plus how far in the light is; on another shade, from its port.
-  lg_L     = pick(m_root, hold - along + light_off, s * (item(mount, 7) - z0))
+  lg_L     = pick(m_root, pick(socket_turned, hold - along - holder_h - light_off, hold - along + light_off), s * (item(mount, 7) - z0))
   # In the curve's frame (the corner at height 0) the light sits where it will once the fillet
   # has moved the curve to the throat: a corner leaning a is shifted throat + fillet·tan(a / 2)
   # (exact for a straight wall; a spiral bends a little in the fillet), worked out three times.

@@ -653,9 +653,10 @@ async function saveFrom(page, selector) {
       await page.click('#plan .plan-kit-btn');
       if (!(await page.locator('#plan .plan-kit-board').count()) || (await page.locator('#plan .plan-kit-check').count()) !== 3) failures.push(`${name}: the cordless kit: ${await page.locator('#plan .plan-kit-bar').textContent().catch(() => 'no bar')}`);
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-lamp-kit.png`) });
-      await page.selectOption('#plan .plan-kit-bar select', 'cable');
-      if ((await page.inputValue('#plan .plan-kit-bar select')) !== 'cable' || !(await page.locator('#plan .plan-kit-board').count())) failures.push(`${name}: the kit at the cable end`);
-      await page.selectOption('#plan .plan-kit-bar select', 'bulb');
+      if (await page.locator('#plan .plan-cable').count()) failures.push(`${name}: the cable shows with the cordless kit`);
+      await page.selectOption('#plan .plan-kit-bar select', 'top');
+      if ((await page.inputValue('#plan .plan-kit-bar select')) !== 'top' || !(await page.locator('#plan .plan-kit-board').count())) failures.push(`${name}: the kit at the top`);
+      await page.selectOption('#plan .plan-kit-bar select', 'bottom');
       await page.click('#plan .plan-kit-btn');
       if (await page.locator('#plan .plan-kit').count()) failures.push(`${name}: the kit still shows`);
       // A shade hidden from the 3D view is faint in the plan, without add buttons.
