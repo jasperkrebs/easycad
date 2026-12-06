@@ -29,7 +29,8 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   wall (`tilt`), with the handover's start and end ([printers.md](printers.md)).
 - **The views:** shape, toolpath, both, the **Plan** (a cut through the axis: tap a part, its
   marks lead to their settings, add and remove shades; its **light**: the bulb's rays through the
-  shades, direct and after each wall, [lamp-builder.md](lamp-builder.md)), the **Prints** overview (each part on its
+  shades, direct and after each wall; the **cordless kit** in the base, with whether it fits,
+  [lamp-builder.md](lamp-builder.md)), the **Prints** overview (each part on its
   own bed); colour modes, beads at their real size or simulated, the nozzle upright or along the
   wall, playback, the lamp taken apart, PNG export. In the Lamp and the Lampshade, a section's
   mark carries its **pattern** switch ([patterns.md](patterns.md)).
@@ -110,7 +111,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
   go to the other (or the Lampshade becomes a one-part Lamp).
 - **Lamp:** `along` has a fixed range (it could follow the section's length); parts can't be
   renamed; a hanging lamp is the plan turned over; very thin shade layers (under ~0.4 mm, heavily
-  squeezed) can stop with an error; `shade_layer`/`shade_line` have no Plan marks.
+  squeezed) can stop with an error; `shade_layer`/`shade_line` have no Plan marks. The cordless
+  kit is a preview: its base is a shade of your own, and the kit's layout is from the shop's text.
 - **Marks** (tap in the Plan, jump to the setting): only the Lamp and the Lampshade have them.
 - **Ready to use** (from the app, 15 Nov): `when … and …`, so the wings' settings can hang off
   the shape and each other; `toolpath(…, layers: n)` for the wings' layer count; a group of its

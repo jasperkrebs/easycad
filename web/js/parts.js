@@ -5,7 +5,7 @@
 // values a new part starts with. Nothing here edits the recipe: every change is handed to app.js,
 // which goes through the engine's commands (addPart, removePart, setting values).
 
-import { fixtureOutline } from './fixture.js';
+import { WIRELESS, fixtureOutline, wirelessKit } from './fixture.js';
 import { exposureOf, lightPicture, makeLight, rgbOf } from './light2d.js';
 import { materialValues } from './materials.js';
 import { el } from './dom.js';
@@ -18,10 +18,14 @@ const COLORS = ['#4f9dff', '#2bd9a0', '#ffb454', '#b58cff', '#3fd0d4', '#ff7ab6'
 const PLAN_POINTS = 900;
 /** An add button's size on screen (px): a comfortable touch target. */
 const BUTTON = 40;
+/** A folded add button: a small `+` that opens into its pair. */
+const SMALL = 30;
 /** Room (px) kept round the drawing: labels on the left, add buttons on the right. */
 const INSET = { top: 14, right: 62, bottom: 14, left: 70 };
 /** Room (px) the selected part's bar takes at the bottom. */
 const BAR = 60;
+/** The cordless kit's bar, over the plan's foot (or over the part's bar). */
+const KIT_BAR = 48;
 /** How long a new part's straight start is unless the recipe says otherwise (the shade's default). */
 const HOLD = 20;
 
@@ -347,7 +351,19 @@ export function fitPlan() {
  *   fittingsShown?: boolean,
  *   onFittings?: (shown: boolean) => void,
  *   light?: PlanLight,
+ *   kit?: PlanKit,
  * }} PlanHandlers
+ */
+
+/**
+ * The cordless kit in the lamp's base (the plan's battery button), when the project has a socket:
+ * shown or not, and at which end of the lamp its base is.
+ * @typedef {{
+ *   on: boolean,
+ *   at: 'bulb' | 'cable',
+ *   onKit: (on: boolean) => void,
+ *   onAt: (at: 'bulb' | 'cable') => void,
+ * }} PlanKit
  */
 
 /**
@@ -652,10 +668,11 @@ function wire(host) {
   );
   host.addEventListener('click', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
-    if (!t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar')) drawn?.handlers.onSelect(null);
+    // (A button the tap took away, a small `+` opened into its pair, was not a tap on nothing.)
+    if (t.isConnected && !t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar')) drawn?.handlers.onSelect(null);
   });
   host.addEventListener('dblclick', (e) => {
-    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar'))) fitPlan();
+    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar'))) fitPlan();
   });
   host.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && drawn?.handlers.selected) drawn.handlers.onSelect(null);
@@ -788,7 +805,10 @@ function paint() {
   // with them, so no add buttons until it's together again.
   const offsets = handlers.offsets || new Map();
   const apart = [...offsets.values()].some((dz) => Math.abs(dz) > 1e-6);
-  const free = component && !apart ? freePorts(result, parts, hidden) : [];
+  // The cordless kit in the base, while its button is on: no add buttons over it, unless a part
+  // is selected (its own).
+  const kitOn = Boolean(handlers.kit?.on && handlers.fixture);
+  const free = component && !apart && !(kitOn && !handlers.selected) ? freePorts(result, parts, hidden) : [];
   // No part yet: one add button where the first one goes (on what its input is by default).
   const empty = component && !partNames.size;
 
@@ -807,6 +827,9 @@ function paint() {
   const fittingsShown = handlers.fittingsShown !== false;
   const fittings = handlers.fixture && fittingsShown ? fixtureOutline(handlers.fixture) : null;
   if (fittings) for (const outline of [fittings.socket, fittings.bulb]) for (const [r, z] of outline) take(r, z);
+  // (Drawn together, not taken apart.)
+  const kit = kitOn && handlers.fixture && !apart ? wirelessKit(handlers.fixture, parts, handlers.kit?.at) : null;
+  if (kit) for (const outline of [kit.board, kit.cell, ...kit.wires]) for (const [r, z] of outline) take(r, z);
   if (!Number.isFinite(zmin)) [zmin, zmax, rmax] = [0, 100, 50];
   // A mark tapped (a piece of the shape with on/off settings): its own bar.
   const markOn = handlers.selectedMark ? marks.find((m) => markKey(m) === handlers.selectedMark) ?? null : null;
@@ -815,7 +838,7 @@ function paint() {
   const light = handlers.light && handlers.fixture ? handlers.light : null;
   const lightOn = Boolean(light?.on);
   const topBar = !light ? 0 : lightOn ? (W < 700 ? 80 : 50) : light.bulbs.length > 1 ? 44 : 0;
-  const inset = { ...INSET, top: INSET.top + topBar, bottom: INSET.bottom + (barred ? BAR : 0) };
+  const inset = { ...INSET, top: INSET.top + topBar, bottom: INSET.bottom + (barred ? BAR : 0) + (kitOn ? KIT_BAR : 0) };
   const k0 = Math.min((W - inset.left - inset.right) / (2 * rmax), (H - inset.top - inset.bottom) / Math.max(1, zmax - zmin));
   const k = Math.max(0.01, k0) * view.zoom;
   // Fitted: the drawing in the middle of the room left round it; then zoomed about the middle.
@@ -857,6 +880,13 @@ function paint() {
       if (name === 'bulb' && lightOn && light) shape.setAttribute('style', `fill: rgb(${light.rgb.map((c) => Math.round(255 * Math.min(1, c) ** (1 / 2.2))).join(',')}); fill-opacity: 1`);
     }
     for (const edge of fittings.cable) node('polyline', { points: line(edge.map(([r, z]) => [X(r), Y(z)])), class: 'plan-cable' }, g);
+  }
+  if (kit) {
+    const g = node('g', { class: 'plan-kit', 'aria-hidden': 'true' });
+    kit.wires.forEach((wire, i) => node('polyline', { points: line(wire.map(([r, z]) => [X(r), Y(z)])), class: `plan-kit-wire ${i ? 'black' : 'red'}${kit.wiresReach ? '' : ' short'}` }, g));
+    for (const [name, outline] of [['board', kit.board], ['cell', kit.cell], ['usb', kit.usb], ...kit.button.map((b) => ['button', b])]) {
+      node('polygon', { points: line(/** @type {number[][]} */ (outline).map(([r, z]) => [X(r), Y(z)])), class: `plan-kit-${name}` }, g);
+    }
   }
 
   // The parts, the selected one with a halo; the others a little fainter while one is selected.
@@ -918,13 +948,15 @@ function paint() {
   }
   host.append(svg);
 
-  // The add buttons: a pair (up, down) beside every free port of the selected part (of the only
-  // part, when there's one), on the face's side of the wall (outside to the right of it, inside
-  // to the left), a stem to where it screws on. The other parts' free ports are dots.
+  // The add buttons, on the face's side of the wall (outside to the right of it, inside to the
+  // left), a stem to where it screws on. With one part, or one selected: a pair (up, down) at each
+  // of its free ports (the other parts' free ports are dots). With several and none selected:
+  // one small `+` at every free port, that opens into its pair.
   const active = selected ?? (partNames.size === 1 ? [...partNames][0] : null);
   const dirAsk = askOf(component, 'direction');
   const ways = dirAsk ? dirAsk.choices.map(String) : [''];
-  /** @type {{ port: any, along: number, ways: string[], ax: number, ay: number, x: number, y: number, w: number, h: number, side: number }[]} */
+  const pairH = ways.length * BUTTON + (ways.length - 1) * 2;
+  /** @type {{ port: any, along: number, ways: string[], ax: number, ay: number, x: number, y: number, w: number, h: number, side: number, folded: boolean }[]} */
   const pills = [];
   /** @type {number[][]} */
   const dots = [];
@@ -936,18 +968,19 @@ function paint() {
     const ax = X(r);
     const ay = Y(za + inward * Math.min(4, port.value[3] / 4));
     // The project's own ports (the socket: no part) always take a shade.
-    if (port.part !== active && port.part !== '') {
+    if (active && port.part !== active && port.part !== '') {
       dots.push([ax, ay]);
       continue;
     }
-    const h = ways.length * BUTTON + (ways.length - 1) * 2;
-    pills.push({ port, along, ways, ax, ay, x: ax + side * (14 + BUTTON / 2), y: ay, w: BUTTON, h, side });
+    const folded = !active && port.part !== '' && ways.length > 1;
+    const [w, h] = folded ? [SMALL, SMALL] : [BUTTON, pairH];
+    pills.push({ port, along, ways, ax, ay, x: ax + side * (14 + w / 2), y: ay, w, h, side, folded });
   }
   // With no shade yet, the socket's own buttons are the first (or, a project without the socket
   // as a port, one button there).
   if (empty && !pills.some((p) => p.port && p.port.part === '')) {
     const ways0 = dirAsk ? [String(dirAsk.value)] : [''];
-    pills.push({ port: null, along: 0, ways: ways0, ax: X(0), ay: Y(0), x: X(0) + 14 + BUTTON / 2, y: Y(0) - BUTTON / 2, w: BUTTON, h: BUTTON, side: 1 });
+    pills.push({ port: null, along: 0, ways: ways0, ax: X(0), ay: Y(0), x: X(0) + 14 + BUTTON / 2, y: Y(0) - BUTTON / 2, w: BUTTON, h: BUTTON, side: 1, folded: false });
   }
   spread(pills, W, H - (barred ? BAR : 0), inset.top - INSET.top);
   if (pills.length || dots.length) {
@@ -964,24 +997,55 @@ function paint() {
     }
     host.append(stems);
   }
+  /** @type {(() => void)[]} */
+  const folds = [];
   for (const p of pills) {
     const where = p.port ? (p.port.part ? `${p.port.part} · ${p.port.label}` : p.port.label) : 'first';
-    const group = el('div', { className: `plan-add${p.side < 0 ? ' inside' : ''}`, role: 'group', 'aria-label': `Add ${String(component?.label || 'part').toLowerCase()}: ${where}` });
-    group.style.left = `${p.x - p.w / 2}px`;
-    group.style.top = `${p.y - p.h / 2}px`;
-    for (const way of p.ways) {
-      const label = `Add ${String(component?.label || 'part').toLowerCase()}: ${where}${way ? `, going ${way}` : ''}`;
-      const b = el('button', { type: 'button', className: 'plan-add-btn', 'aria-label': label, title: label, 'data-way': way, 'data-port': p.port?.name ?? '' });
-      b.append(addIcon(way));
+    const what = `Add ${String(component?.label || 'part').toLowerCase()}: ${where}`;
+    const group = el('div', { className: `plan-add${p.side < 0 ? ' inside' : ''}`, role: 'group', 'aria-label': what });
+    const place = (w, h) => {
+      // Opened, a small `+` grows into its pair from its wall's side, kept inside the plan.
+      const x = p.x - p.side * (p.w / 2) + p.side * (w / 2);
+      group.style.left = `${Math.min(W - w - 4, Math.max(4, x - w / 2))}px`;
+      group.style.top = `${Math.min(H - h - 4, Math.max(4, p.y - h / 2))}px`;
+    };
+    const pair = () => {
+      group.replaceChildren();
+      group.classList.remove('folded');
+      group.classList.toggle('open', p.folded);
+      for (const way of p.ways) {
+        const label = `${what}${way ? `, going ${way}` : ''}`;
+        const b = el('button', { type: 'button', className: 'plan-add-btn', 'aria-label': label, title: label, 'data-way': way, 'data-port': p.port?.name ?? '' });
+        b.append(addIcon(way));
+        b.addEventListener('click', () => {
+          /** @type {Record<string, unknown>} */
+          const values = {};
+          if (way) values.direction = way;
+          if (p.along > 0) values.along = p.along;
+          handlers.onAdd({ port: p.port, values });
+        });
+        group.append(b);
+      }
+      place(BUTTON, pairH);
+    };
+    const fold = () => {
+      group.replaceChildren();
+      group.classList.add('folded');
+      group.classList.remove('open');
+      const b = el('button', { type: 'button', className: 'plan-add-btn plan-add-more', 'aria-label': what, title: what, 'aria-expanded': 'false', 'data-port': p.port?.name ?? '' });
+      b.append(addIcon(''));
       b.addEventListener('click', () => {
-        /** @type {Record<string, unknown>} */
-        const values = {};
-        if (way) values.direction = way;
-        if (p.along > 0) values.along = p.along;
-        handlers.onAdd({ port: p.port, values });
+        for (const f of folds) f();
+        pair();
+        group.querySelector('button')?.focus();
       });
       group.append(b);
-    }
+      place(SMALL, SMALL);
+    };
+    if (p.folded) {
+      fold();
+      folds.push(() => !group.classList.contains('folded') && fold());
+    } else pair();
     host.append(group);
   }
 
@@ -1011,6 +1075,17 @@ function paint() {
     b.addEventListener('click', () => light.onLight(!light.on));
     host.append(b);
     if (topBar) host.append(lightBar(light));
+  }
+
+  // The cordless kit: its button; while it shows, its bar (which end its base is at, and whether
+  // it fits).
+  if (handlers.kit && handlers.fixture) {
+    const label = kitOn ? 'Hide the cordless kit' : 'Show the cordless kit';
+    const b = el('button', { type: 'button', className: 'plan-kit-btn', 'aria-pressed': String(kitOn), 'aria-label': label, title: label });
+    b.append(batteryIcon());
+    b.addEventListener('click', () => handlers.kit?.onKit(!kitOn));
+    host.append(b);
+    if (kitOn) host.append(kitBar(kit, handlers.kit, Boolean(barred)));
   }
 
   if (markOn) host.append(markBar(result, markOn, markPart(markOn, partNames), handlers));
@@ -1108,6 +1183,41 @@ function raysIcon() {
     svg.append(path);
   }
   return svg;
+}
+
+/** A battery, outlined (the cordless kit's button). */
+function batteryIcon() {
+  return icon('M4 8h14v8H4zM18 10.5h2v3h-2M7 10.5v3M10 10.5v3');
+}
+
+/**
+ * The cordless kit's bar: where its base is (under the bulb, or at the cable's end), and how it
+ * fits there: the walls round it (the board's 70 mm in), the button's reach (bases 86 to 96 mm),
+ * the wires (300 mm, and past the socket).
+ * @param {ReturnType<typeof wirelessKit>} kit
+ * @param {PlanKit} cfg
+ * @param {boolean} barred another bar along the plan's foot
+ */
+function kitBar(kit, cfg, barred) {
+  const bar = el('div', { className: `plan-kit-bar${barred ? ' raised' : ''}`, role: 'group', 'aria-label': 'Cordless kit' });
+  const select = el('select', { 'aria-label': 'Base', title: 'Base' });
+  for (const [value, text] of [['bulb', 'Bulb end'], ['cable', 'Cable end']]) select.append(el('option', { value, text }));
+  /** @type {HTMLSelectElement} */ (select).value = cfg.at;
+  select.addEventListener('change', () => cfg.onAt(/** @type {HTMLSelectElement} */ (select).value === 'cable' ? 'cable' : 'bulb'));
+  bar.append(select);
+  if (!kit) return bar;
+  const mm = (v) => `${Math.round(v)}`;
+  const [lo, hi] = WIRELESS.buttonBase;
+  const base = kit.base === null ? '–' : mm(kit.base);
+  const items = [
+    [kit.fits, `Ø${base}`, `Board Ø${WIRELESS.board} in a base Ø${base} mm`],
+    [kit.reaches, 'Button', `Button: bases Ø${lo}–${hi} mm; here Ø${base}`],
+    kit.pastSocket
+      ? [false, 'Wires', `Wires: no room past the socket (Ø${mm(kit.room ?? 0)} round it)`]
+      : [kit.wireLength <= WIRELESS.wires, `${mm(kit.wireLength)} mm`, `Wires: ${mm(kit.wireLength)} of ${WIRELESS.wires} mm`],
+  ];
+  for (const [ok, text, title] of items) bar.append(el('span', { className: `plan-kit-check ${ok ? 'ok' : 'warn'}`, text: `${ok ? '✓' : '✗'} ${text}`, title: String(title), 'aria-label': `${ok ? '' : '✗ '}${title}` }));
+  return bar;
 }
 
 function bulbIcon() {

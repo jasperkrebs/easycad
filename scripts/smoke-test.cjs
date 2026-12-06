@@ -619,6 +619,21 @@ async function saveFrom(page, selector) {
       await ready();
       await page.mouse.click(...(await page.locator('#plan').boundingBox().then((b) => [b.x + 6, b.y + 6])));
       if (!(await page.waitForSelector('#plan .plan-bar', { state: 'detached', timeout: 5000 }).then(() => true, () => false))) failures.push(`${name}: tapping nothing kept the selection`);
+      // Two shades, neither selected: a small `+` at every free port, each opening into its pair.
+      const more = await page.locator('#plan .plan-add-more').count();
+      if (more < 2 || (await page.locator('#plan .plan-add-btn[data-way]').count())) failures.push(`${name}: none selected, the add buttons: ${more} small, ${await page.locator('#plan .plan-add-btn[data-way]').count()} pairs`);
+      await page.click('#plan .plan-add-more[data-port="tube.end_in"]');
+      const opened = await page.locator('#plan .plan-add.open .plan-add-btn[data-port="tube.end_in"]').evaluateAll((b) => b.map((x) => x.dataset.way).join());
+      if (opened !== 'up,down' || (await page.locator('#plan .plan-add-more').count()) !== more - 1) failures.push(`${name}: the small + opened into: ${opened}`);
+      // The cordless kit in the base: shown with its bar, at either end, and hidden again.
+      await page.click('#plan .plan-kit-btn');
+      if (!(await page.locator('#plan .plan-kit-board').count()) || (await page.locator('#plan .plan-kit-check').count()) !== 3) failures.push(`${name}: the cordless kit: ${await page.locator('#plan .plan-kit-bar').textContent().catch(() => 'no bar')}`);
+      if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-lamp-kit.png`) });
+      await page.selectOption('#plan .plan-kit-bar select', 'cable');
+      if ((await page.inputValue('#plan .plan-kit-bar select')) !== 'cable' || !(await page.locator('#plan .plan-kit-board').count())) failures.push(`${name}: the kit at the cable end`);
+      await page.selectOption('#plan .plan-kit-bar select', 'bulb');
+      await page.click('#plan .plan-kit-btn');
+      if (await page.locator('#plan .plan-kit').count()) failures.push(`${name}: the kit still shows`);
       // A shade hidden from the 3D view is faint in the plan, without add buttons.
       await page.click('#viewParts button:text("tube")');
       if (!(await page.locator('#plan .plan-part[data-part="tube"].off').count()) || (await page.locator('#plan .plan-add-btn[data-port^="tube."]').count())) failures.push(`${name}: the hidden tube in the plan`);

@@ -69,6 +69,9 @@ const NOZZLE_KEY = 'easycad.nozzle';
 const CUSTOM_KEY = 'easycad.customColors';
 /** Whether the plan shows the lamp's fittings (socket, bulb, cable): 'on' (or unset) or 'off'. */
 const PLAN_FITTINGS_KEY = 'easycad.planFittings';
+/** Whether the plan shows the cordless kit in the lamp's base ('on' or unset), and at which end ('bulb' or 'cable'). */
+const PLAN_KIT_KEY = 'easycad.planKit';
+const PLAN_KIT_AT_KEY = 'easycad.planKitAt';
 /** The plan's light: shown or not, and which of its rays (direct, after 1, 2, 3+ walls). */
 const PLAN_LIGHT_KEY = 'easycad.planLight';
 const PLAN_ORDERS_KEY = 'easycad.planLightOrders';
@@ -1235,6 +1238,20 @@ function renderPlanView(result) {
       save(PLAN_FITTINGS_KEY, shown ? 'on' : 'off');
       renderPlanView(result);
     },
+    kit: fixture
+      ? {
+          on: load(PLAN_KIT_KEY) === 'on',
+          at: load(PLAN_KIT_AT_KEY) === 'cable' ? 'cable' : 'bulb',
+          onKit: (on) => {
+            save(PLAN_KIT_KEY, on ? 'on' : 'off');
+            renderPlanView(result);
+          },
+          onAt: (at) => {
+            save(PLAN_KIT_AT_KEY, at);
+            renderPlanView(result);
+          },
+        }
+      : undefined,
   });
 }
 

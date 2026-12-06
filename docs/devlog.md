@@ -8,6 +8,21 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-06: add buttons on a phone, and the cordless kit in the plan (claude/stoic-rubin-a9kl9m)
+
+- **Add buttons:** with several shades and none selected, the plan showed only dots at the
+  free ports (the buttons were the selected shade's), so adding a shade seemed impossible. Now
+  every free port gets a small round `+` that opens into its up/down pair. A tap that opened one
+  no longer counts as a tap on nothing (which redrew the plan and closed it again).
+- **Cordless kit** ([lamp-builder.md](lamp-builder.md)): the battery button in the plan draws
+  Creative Cables' battery kit (board Ø70 with USB-C, 18650 cell, button, 300 mm wires) in the
+  lamp's base, at the bulb end or the cable end, and its bar checks the room round it, the
+  button's reach (bases 86–96 mm) and the wires (length, and past the socket). Remembered
+  on the device, like the fittings' button.
+- Open: the base itself is still a shade of your own (a closed tube on the straight end); the
+  kit's board layout (where the cell and the button's two places are) is from the shop's text,
+  not measured; the threaded holder's pitch isn't published.
+
 ## 2026-12-05: the plan's light traced in 3D, and kept in the PNG (claude/stoic-rubin-a9kl9m)
 
 - The plan's light (`web/js/light2d.js`) follows each particle in 3D through the walls turned
