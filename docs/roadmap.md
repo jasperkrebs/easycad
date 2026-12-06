@@ -34,7 +34,8 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   own bed); colour modes, beads at their real size or simulated, the nozzle upright or along the
   wall, playback, the lamp taken apart, PNG export. In the Lamp and the Lampshade, a section's
   mark carries its **pattern** switch ([patterns.md](patterns.md)).
-- **Exports:** G-code per part, STL, **STEP** (exact faces for shapes of revolution).
+- **Exports:** G-code per part (on the P1P also as a `.gcode.3mf` for Bambu Connect,
+  [printers.md](printers.md)), STL, **STEP** (exact faces for shapes of revolution).
 - **The AI** (Chat tab): Claude with the owner's key behind a password proxy, writing and editing
   recipes; when no combination of steps can do it, it files a feature request that a Claude Code
   run builds ([feature-requests.md](feature-requests.md)).

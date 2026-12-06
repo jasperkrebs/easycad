@@ -412,6 +412,13 @@ function renderExports(result) {
     const name = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${printExtension()}`;
     b.addEventListener('click', () => saveFile(i ? `print:${i}` : 'print', name, true));
     host.append(b);
+    // The P1P: the same G-code as Bambu's sliced file (.gcode.3mf), which Bambu Connect sends.
+    if (state.printer === 'p1p') {
+      const bambu = el('button', { className: 'btn', type: 'button', text: `Bambu Connect (.gcode.3mf)${several ? `: ${part.name}` : ''}`, title: 'The G-code packaged for Bambu Connect and Bambu Studio' });
+      const file = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}.gcode.3mf`;
+      bambu.addEventListener('click', () => saveFile(i ? `bambu:${i}` : 'bambu', file, true));
+      host.append(bambu);
+    }
   });
   result.exports.forEach((x, i) => {
     const b = el('button', { className: 'btn', type: 'button', text: x.file });

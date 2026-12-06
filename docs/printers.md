@@ -178,6 +178,26 @@ A filament printer (1.75 mm, a 0.4 mm nozzle, a 256 × 256 × 256 mm bed), with 
 Marlin-style start and end blocks. Its hotend manages about 20 mm³/s with PLA (the max-flow
 check). Line widths between 1 and 2 times the nozzle pass the check.
 
+### Sending a print to the P1P
+
+Since Bambu's authorization firmware (2025) Bambu Studio won't send a plain `.gcode` (its Print
+button stays grey), and outside software can only reach the printer itself in LAN-only mode
+with Developer Mode on. So EasyCAD packages the G-code the way Bambu Studio does: on the P1P the
+Print tab has **Bambu Connect (.gcode.3mf)** beside the G-code (one a part). Drag the file into
+**Bambu Connect**, pick the printer, Send; Bambu Studio opens it as a sliced plate too. A
+microSD card with the plain G-code still works, from the printer's screen.
+
+The file (`crates/core/src/bambu.rs`, `exportFile(…, "bambu")`) is a 3MF (a stored ZIP):
+- `Metadata/plate_1.gcode`: EasyCAD's G-code, byte for byte, and `plate_1.gcode.md5` (its MD5,
+  upper-case hex, which the firmware checks);
+- `Metadata/slice_info.config`: the printer (`C11`, the P1P), the 0.4 nozzle, the time and the
+  weight as the Print tab estimates them, one filament (PLA, white, metres and grams);
+- `Metadata/model_settings.config` (the plate's G-code), an empty model, and the package's
+  content types and relationship.
+
+No thumbnail, no project settings. Not yet tried on the printer: if Bambu Connect refuses it or
+warns, the error goes here, and a `.gcode.3mf` Bambu Studio sliced for the P1P shows what to add.
+
 ## The KUKA KR50 (the SPHR cell)
 
 ### Bead centreline: a handover for the cell's own pipeline

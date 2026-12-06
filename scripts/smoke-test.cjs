@@ -177,6 +177,23 @@ async function saveFrom(page, selector) {
       const stats = await page.locator('#stats .stat').count();
       if (stats !== 6) failures.push(`${name}: expected 6 print stats, got ${stats}`);
       if ((await page.inputValue('#printer')) !== 'p1p') failures.push(`${name}: the vase should pick the P1P`);
+      // On the P1P, the G-code packaged for Bambu Connect: a stored zip holding the same G-code.
+      await page.click('#tab-settings');
+      const plain = await saveFrom(page, '#exportButtons button.primary');
+      const bambu = await saveFrom(page, '#exportButtons button:text-matches("Bambu Connect")');
+      const inner = (() => {
+        const z = bambu.data;
+        for (let at = 0; z.readUInt32LE(at) === 0x04034b50; ) {
+          const [size, len, extra] = [z.readUInt32LE(at + 18), z.readUInt16LE(at + 26), z.readUInt16LE(at + 28)];
+          const fileName = z.subarray(at + 30, at + 30 + len).toString();
+          const data = z.subarray(at + 30 + len + extra, at + 30 + len + extra + size);
+          if (fileName === 'Metadata/plate_1.gcode') return data;
+          at += 30 + len + extra + size;
+        }
+        return null;
+      })();
+      if (!bambu.name.endsWith('.gcode.3mf') || !inner || !inner.equals(plain.data)) failures.push(`${name}: the Bambu file ${bambu.name} doesn't hold the G-code`);
+      await page.click('#tab-print');
 
       // The project survives a reload (remembered on the device).
       await page.reload();
@@ -620,11 +637,18 @@ async function saveFrom(page, selector) {
       await page.mouse.click(...(await page.locator('#plan').boundingBox().then((b) => [b.x + 6, b.y + 6])));
       if (!(await page.waitForSelector('#plan .plan-bar', { state: 'detached', timeout: 5000 }).then(() => true, () => false))) failures.push(`${name}: tapping nothing kept the selection`);
       // Two shades, neither selected: a small `+` at every free port, each opening into its pair.
-      const more = await page.locator('#plan .plan-add-more').count();
+      // (Once the plan has settled: the same count twice, a moment apart.)
+      let more = -1;
+      for (let tries = 0; tries < 20; tries++) {
+        const now = await page.locator('#plan .plan-add-more').count();
+        if (now === more) break;
+        more = now;
+        await page.waitForTimeout(300);
+      }
       if (more < 2 || (await page.locator('#plan .plan-add-btn[data-way]').count())) failures.push(`${name}: none selected, the add buttons: ${more} small, ${await page.locator('#plan .plan-add-btn[data-way]').count()} pairs`);
       await page.click('#plan .plan-add-more[data-port="tube.end_in"]');
       const opened = await page.locator('#plan .plan-add.open .plan-add-btn[data-port="tube.end_in"]').evaluateAll((b) => b.map((x) => x.dataset.way).join());
-      if (opened !== 'up,down' || (await page.locator('#plan .plan-add-more').count()) !== more - 1) failures.push(`${name}: the small + opened into: ${opened}`);
+      if (opened !== 'up,down' || (await page.locator('#plan .plan-add-more').count()) !== more - 1) failures.push(`${name}: the small + opened into: ${opened}, ${await page.locator("#plan .plan-add-more").count()} of ${more} still small`);
       // The cordless kit in the base: shown with its bar, at either end, and hidden again.
       await page.click('#plan .plan-kit-btn');
       if (!(await page.locator('#plan .plan-kit-board').count()) || (await page.locator('#plan .plan-kit-check').count()) !== 3) failures.push(`${name}: the cordless kit: ${await page.locator('#plan .plan-kit-bar').textContent().catch(() => 'no bar')}`);

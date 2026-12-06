@@ -10,6 +10,7 @@
 //! Rules (see `CLAUDE.md`): no UI, no I/O, no panics. Bad input of any kind becomes a message.
 
 pub mod assembly;
+pub mod bambu;
 pub mod bead;
 pub mod beads;
 pub mod curve;
@@ -38,6 +39,7 @@ pub mod toolpath_ops;
 pub mod value;
 pub mod wall;
 pub mod weave;
+pub mod zip;
 
 pub use eval::{
     Diagnostic, Evaluation, Export, ExportKind, ParamInfo, PrintInfo, Quality, Severity, StepInfo,

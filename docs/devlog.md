@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-06: the P1P's G-code for Bambu Connect (.gcode.3mf) (claude/stoic-rubin-a9kl9m)
+
+- On the P1P the Print tab has **Bambu Connect (.gcode.3mf)** beside each G-code button: the
+  same G-code packaged as Bambu Studio's sliced plate (with its MD5 and the plate's time, weight
+  and filament), for Bambu Connect, since Bambu Studio no longer sends a plain `.gcode`
+  ([printers.md](printers.md)). In the engine (`bambu.rs`, `Which::Bambu`), so the CLI and MCP
+  get it too; the stored ZIP writer moved from the robot's program to `zip.rs`, shared.
+- Open: not yet tried with Bambu Connect on the printer; no thumbnail; the P1P only (a P1S or
+  an A1 has another model id).
+
 ## 2026-12-06: add buttons on a phone, and the cordless kit in the plan (claude/stoic-rubin-a9kl9m)
 
 - **Add buttons:** with several shades and none selected, the plan showed only dots at the
