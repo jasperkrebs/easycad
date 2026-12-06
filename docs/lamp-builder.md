@@ -196,7 +196,9 @@ The lamp builder is a new template, **Lamp**.
     the shade (`addPart`) with the component's default shape, its sizes scaled to where it goes,
     and it arrives selected, its own add buttons showing, so the next one is one tap more. The
     other shades' free ports are dots. Buttons are 40 px, pushed apart along the wall where
-    they'd overlap.
+    they'd overlap. With several shades and none selected (6 Dec 2026), every free port gets a
+    small round `+` (30 px, a finger's touch area round it) that opens into its pair on a tap;
+    before, only dots showed there and the add buttons seemed gone.
   - **Which ports are free** comes from the drawing: a port with a straight section, and room on
     its face for a straight start (20 mm, or the section's length) that no shade's beads lie on.
     Where one already sits (a shade at a tube's end), the new one goes further along (`along`)
@@ -224,6 +226,22 @@ The lamp builder is a new template, **Lamp**.
     The Plan shows the shades where they are (no add buttons while it's apart). A view only.
     (Dragging a shade along its thread, 10 Nov, was dropped: on a phone it fought the pan.)
   - With no shade at all, one add button (up) puts the first on the socket.
+  - **Cordless kit** (6 Dec 2026; the battery button under the light's): Creative Cables'
+    battery kit drawn in the lamp's base, to see whether it has room. The board (Ø70, its USB-C
+    port at the edge) 3 mm up on the base's floor, the 18650 cell over it (65 × 18.5), the
+    button's arm out to the wall (it reaches bases 86 to 96 mm across), and the red and black
+    wires (300 mm) to the socket's cable end. The base is at one end of the lamp as it hangs:
+    **Bulb end** (the far end from the cable) or **Cable end**, on the lamp's last point there.
+    Its bar checks three things: the walls' inside diameter round the kit (the board's 70 mm and
+    1 mm each side in), the button (the wall at the board 86 to 96 mm inside) and the wires (300
+    mm is enough, and, from the bulb end, whether they get past the socket: a shade screwed on
+    the socket leaves them no room, dashed). The add buttons stay away while it shows, unless a
+    shade is selected. A preview only (`wirelessKit` in `web/js/fixture.js`); the base that
+    holds it is a shade of its own (a closed tube on the lamp's straight end, say), and the kit
+    then sits on its disc.
+    The kit takes 5 V bulbs only. From the bulb end the wires have to pass the socket: turn the
+    socket round (its cable end towards the base, the bulb pointing up into the lamp) or put the
+    base at the cable end.
   - **Bulb** (5 Dec 2026): the bulb in the socket (the socket's own pear or a tube,
     [rendering.md](rendering.md)), chosen at the plan's top whether the light shows or not (and in
     the Render tab's Light group); the project's (kept in its file), shown in every view.

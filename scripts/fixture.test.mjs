@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { touching } from '../web/js/wall.js';
 import { PLASTICS, cleanMaterial, materialValues, physicalOf } from '../web/js/materials.js';
-import { FITTINGS, RENDER_DEFAULTS, bulbProfile, cleanRender, fixtureOf, fixtureOutline, kelvinColor, socketOf, socketProfile } from '../web/js/fixture.js';
+import { FITTINGS, RENDER_DEFAULTS, WIRELESS, bulbProfile, cleanRender, fixtureOf, fixtureOutline, kelvinColor, socketOf, socketProfile, wirelessKit } from '../web/js/fixture.js';
 
 const params = (values) => Object.entries(values).map(([name, value]) => ({ name, value }));
 
@@ -452,4 +452,73 @@ test("a project's own render defaults: the coat hanger turned over against its w
   assert.equal(renderFor('Coat hanger', { turn: false }).turn, false, 'turned back by hand: kept');
   assert.equal(renderFor('Lamp', undefined).turn, false, "others aren't turned");
   assert.equal(renderFor('Lamp', { turn: 'yes' }).turn, false);
+});
+
+/**
+ * A lamp as in the owner's sketch, hanging: a tube on the socket (r 23) going down 120 mm, a cone
+ * out to `rEnd`, a straight end 30 mm long (higher than the kit); the bead `width`.
+ */
+function standingLamp(rEnd = 80, width = 6) {
+  const points = [];
+  for (let z = 0; z >= -120; z -= 2.5) points.push([23, z]);
+  for (let k = 1; k <= 50; k++) points.push([23 + ((rEnd - 23) * k) / 50, -120 - (130 * k) / 50]);
+  for (let z = -252.5; z >= -280; z -= 2.5) points.push([rEnd, z]);
+  return new Map([['main', { points, width }]]);
+}
+
+test('the cordless kit sits on the lamp\'s far end under the bulb, and says what fits there', () => {
+  const parts = standingLamp(80);
+  const fx = fixtureOf(params({ socket: 'E27' }), parts);
+  const kit = wirelessKit(fx, parts, 'bulb');
+  // The board: 70 mm across, its underside the floor's allowance up from the end's last point.
+  const rs = kit.board.map(([r]) => r);
+  assert.equal(Math.max(...rs) - Math.min(...rs), WIRELESS.board);
+  assert.ok(Math.abs(Math.min(...kit.board.map(([, z]) => z)) - (-280 + WIRELESS.floor)) < 1e-9);
+  // The cell over it, inside the lamp.
+  assert.ok(Math.min(...kit.cell.map(([, z]) => z)) > Math.min(...kit.board.map(([, z]) => z)));
+  // Inside the walls: 160 less a bead.
+  assert.ok(Math.abs(kit.base - 154) < 1e-9);
+  assert.equal(kit.fits, true);
+  // Too wide for the button (it reaches bases 86 to 96 mm across).
+  assert.equal(kit.reaches, false);
+  // The socket's cable end faces away, and the tube screwed on it leaves the wires no way past.
+  assert.equal(kit.pastSocket, true);
+  assert.equal(kit.wiresReach, false);
+  // The two wires, one each side of the axis.
+  assert.equal(kit.wires.length, 2);
+  assert.ok(kit.wires[0].every(([r]) => r > 0) && kit.wires[1].every(([r]) => r < 0));
+});
+
+test('a base 92 mm inside takes the button; a base narrower than the board does not take the kit', () => {
+  const narrow = standingLamp(49);
+  const fx = fixtureOf(params({ socket: 'E27' }), narrow);
+  const kit = wirelessKit(fx, narrow, 'bulb');
+  assert.ok(Math.abs(kit.base - 92) < 1e-9);
+  assert.equal(kit.fits, true);
+  assert.equal(kit.reaches, true);
+  // At the cable end, in the tube on the socket (40 mm inside): no room for the board, but the
+  // wires go straight to the socket's cable end, well within 300 mm.
+  const top = wirelessKit(fx, narrow, 'cable');
+  assert.equal(top.fits, false);
+  assert.equal(top.pastSocket, false);
+  assert.ok(top.wireLength < WIRELESS.wires);
+  assert.equal(top.wiresReach, true);
+});
+
+test('the cordless kit turns over with the lamp', () => {
+  const parts = standingLamp(80);
+  const down = fixtureOf(params({ socket: 'E27' }), parts, 'down');
+  const up = fixtureOf(params({ socket: 'E27' }), parts, 'up');
+  assert.notEqual(down.up, up.up);
+  for (const fx of [down, up]) {
+    const kit = wirelessKit(fx, parts, 'bulb');
+    // On the end away from the cable as it hangs, the cell further into the lamp than the board.
+    const zs = kit.board.map(([, z]) => z);
+    const end = fx.up > 0 ? -280 : 0;
+    assert.ok(Math.abs(Math.min(...zs.map((z) => Math.abs(z - end))) - WIRELESS.floor) < 1e-9);
+    const cellMid = kit.cell.reduce((s, [, z]) => s + z, 0) / 4;
+    const boardMid = zs.reduce((s, z) => s + z, 0) / 4;
+    assert.ok(Math.abs(cellMid - end) > Math.abs(boardMid - end));
+  }
+  assert.equal(wirelessKit(down, new Map(), 'bulb'), null);
 });

@@ -1722,6 +1722,39 @@ body[data-plan] .view-legend {
   transform: scale(0.94);
 }
 
+/* A small `+` opened into its pair: over the others. */
+.plan-add.open {
+  z-index: 3;
+}
+
+/* Folded: a small round `+`, its touch area a finger's size. */
+.plan-add.folded {
+  width: 30px;
+  border-radius: 50%;
+}
+
+.plan-add-more {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+
+.plan-add-btn.plan-add-more {
+  border-radius: 50%;
+}
+
+.plan-add-more::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.plan-add-more svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* The selected part's bar: along the plan's foot, scrolling sideways when it doesn't fit. */
 .plan-bar {
   position: absolute;
@@ -2519,4 +2552,126 @@ body[data-render] .view-legend {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
+}
+
+/* The cordless kit in the base: its button under the light's, its bar along the plan's foot. */
+.plan-kit-btn {
+  position: absolute;
+  top: 194px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.plan-kit-btn[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.plan-kit-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.plan-kit-board {
+  fill: #2f7d4f;
+  fill-opacity: 0.85;
+  stroke: #1f5a37;
+  stroke-width: 1;
+}
+
+.plan-kit-cell {
+  fill: #3b6fd6;
+  fill-opacity: 0.5;
+  stroke: #2a55a8;
+  stroke-width: 1;
+}
+
+.plan-kit-usb,
+.plan-kit-button {
+  fill: #c9a227;
+  fill-opacity: 0.85;
+  stroke: #8a6d12;
+  stroke-width: 1;
+}
+
+.plan-kit-wire {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.plan-kit-wire.red {
+  stroke: #d33;
+}
+
+.plan-kit-wire.black {
+  stroke: #222;
+}
+
+.plan-kit-wire.short {
+  stroke-dasharray: 4 3;
+}
+
+.plan-kit-bar {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 64px);
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+  font-size: 0.8rem;
+}
+
+.plan-kit-bar.raised {
+  bottom: 68px;
+}
+
+.plan-kit-bar select {
+  min-height: 32px;
+  width: auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 0.8rem;
+  padding: 0 6px;
+}
+
+.plan-kit-check {
+  padding: 3px 7px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.plan-kit-check.ok {
+  color: var(--accent2, var(--accent));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.plan-kit-check.warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
