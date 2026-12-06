@@ -253,20 +253,6 @@ export function bulbCentre(f) {
 }
 
 /**
- * Where a frosted bulb's light comes from, as depths below the glass's top: the pear's sphere's
- * centre; along a tube's length, its glow being as long as the tube.
- * @param {ReturnType<typeof socketOf>} f
- * @returns {number[]}
- */
-export function bulbEmitters(f) {
-  if (shapeOf(f) !== 'tube') return [bulbCentre(f)];
-  const R = f.glass / 2;
-  const [a, b] = [Math.max(4, 1.2 * Math.abs(R - f.cap / 2)) + R / 2, f.glassL - R];
-  const n = Math.max(2, Math.min(7, Math.round((b - a) / 20) + 1));
-  return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
-}
-
-/**
  * The holder as a closed lathe profile [radius, height above the socket face]: the body (its
  * edges softened), then the cable gland on top.
  * @param {ReturnType<typeof socketOf>} f
@@ -388,8 +374,9 @@ export function socketSection(f, theta = 0) {
  * bulb) on both sides of the axis, and the cable's two edges going up `cable` mm.
  * @param {NonNullable<ReturnType<typeof fixtureOf>>} fx
  * @param {number} [cable]
- * @returns {{ socket: number[][], cap: number[][], bulb: number[][], cable: number[][][], lights: number[][] }}
- *   `lights`: where the bulb's light comes from (`bulbEmitters`), on the axis
+ * @returns {{ socket: number[][], cap: number[][], bulb: number[][], cable: number[][][], glow: number[][] }}
+ *   `glow`: the bulb's glass that gives the light (frosted: all of it), one side of the axis, from
+ *   the cap to the tip
  */
 export function fixtureOutline(fx, cable = 1000) {
   const z = (s) => fx.face + fx.up * s;
@@ -410,7 +397,110 @@ export function fixtureOutline(fx, cable = 1000) {
     cap: [...capSection(fx, 0).map(([r, s]) => [r, z(s - drop)]), ...capSection(fx, Math.PI).map(([r, s]) => [-r, z(s - drop)]).reverse()],
     bulb: both(bulbProfile(fx), (s) => -(drop + CAP_SHOWS + s)),
     cable: [-1, 1].map((side) => [[(side * CABLE_D) / 2, z(top)], [(side * CABLE_D) / 2, z(top + cable)]]),
-    lights: bulbEmitters(fx).map((d) => [0, z(-(drop + CAP_SHOWS + d))]),
+    glow: bulbProfile(fx).slice(1).map(([r, s]) => [r, z(-(drop + CAP_SHOWS + s))]),
+  };
+}
+
+/**
+ * The cordless kit (Creative Cables' battery kit, as sold): a round board with the USB-C port at
+ * its edge and the 18650 cell over it, the button on an arm reaching a base's wall (two places
+ * on the board, for bases 86 to 96 mm across), and its two wires (300 mm) to the socket.
+ * Sizes in mm; the cell is the bare 18650's, the board's parts and standoffs an allowance.
+ */
+export const WIRELESS = { board: 70, boardT: 1.6, floor: 3, cell: 18.5, cellL: 65, usbW: 9, usbH: 3.3, button: 9.5, buttonBase: /** @type {[number, number]} */ ([86, 96]), wires: 300, clearance: 1 };
+
+/**
+ * The cordless kit in a lamp's base, for the plan: where it sits, its outlines, its two wires to
+ * the socket's cable end, and whether it fits. The base is at one end of the lamp as it hangs:
+ * `at` 'bulb' (below the bulb, the far end from the cable) or 'cable' (the end the cable goes
+ * to). It sits on the lamp's last point there (its board `floor` mm up on the base's own), and
+ * reads the walls round it.
+ * @param {NonNullable<ReturnType<typeof fixtureOf>>} fx
+ * @param {Map<string, { points: number[][], width: number }>} parts
+ * @param {'bulb' | 'cable'} [at]
+ * @returns {null | {
+ *   board: number[][], cell: number[][], usb: number[][], button: number[][][], wires: number[][][],
+ *   base: number | null, room: number | null, fits: boolean, reaches: boolean,
+ *   wireLength: number, wiresReach: boolean, pastSocket: boolean
+ * }} outlines as [radius, z] in the recipe's frame; `base`: the walls' inside diameter round the
+ *   kit (null: nothing round it); `room`: the inside diameter beside the socket where the wires
+ *   go past it (null: they don't have to); `fits`: the board and the cell inside; `reaches`: the
+ *   button reaches the wall (86 to 96 mm); `wiresReach`: 300 mm is enough and they get past the socket
+ */
+export function wirelessKit(fx, parts, at = 'bulb') {
+  const W = WIRELESS;
+  const up = fx.up;
+  // Heights as the lamp hangs (h = z·up: the cable goes up from the socket's face).
+  const all = [];
+  for (const [, { points, width }] of parts || new Map()) for (const [r, z] of points) all.push([r, z * up, width || 0]);
+  if (!all.length) return null;
+  const hs = all.map(([, h]) => h);
+  // The base's floor and which way the kit stacks from it (into the lamp).
+  const d = at === 'cable' ? -1 : 1;
+  const floor = d > 0 ? Math.min(...hs) : Math.max(...hs);
+  const H = (k) => floor + d * k;
+  const Z = (h) => h * up;
+  /** A box from radius r0 to r1, kit heights k0 to k1, as a closed [radius, z] outline. */
+  const box = (r0, r1, k0, k1) => [[r0, Z(H(k0))], [r1, Z(H(k0))], [r1, Z(H(k1))], [r0, Z(H(k1))]];
+  const board0 = W.floor;
+  const board1 = board0 + W.boardT;
+  const top = board1 + W.cell;
+  // The walls' inside radius over kit heights k0..k1 (points away from the axis: not a disc's).
+  const inside = (k0, k1) => {
+    let m = Infinity;
+    for (const [r, h, w] of all) {
+      const k = (h - floor) * d;
+      if (k >= k0 && k <= k1 && r > 10) m = Math.min(m, r - w / 2);
+    }
+    return Number.isFinite(m) ? m : null;
+  };
+  const wall = inside(0.5, top);
+  const base = wall === null ? null : 2 * wall;
+  const fits = base !== null && base >= W.board + 2 * W.clearance;
+  // The button's arm goes out from the board to the wall: the wall where the board is.
+  const atBoard = inside(Math.max(0.5, board0 - 2), board1 + 6);
+  const reaches = atBoard !== null && 2 * atBoard >= W.buttonBase[0] - 0.5 && 2 * atBoard <= W.buttonBase[1] + 0.5;
+  const R = W.board / 2;
+  const cell = W.cellL / 2;
+  // The arm and the button's cap, on the left, to the wall (or as far as the smallest base).
+  const reach = Math.max(R + 2, Math.min(atBoard ?? W.buttonBase[0] / 2, W.buttonBase[1] / 2));
+  const button = [box(-(reach - 2), -R, board1, board1 + 2), box(-reach, -(reach - 2), board1 - W.button / 2 + 1, board1 + W.button / 2 + 1)];
+  // The wires: from the board, beside the cell, to the socket's cable end (its gland's top).
+  const face = fx.face * up;
+  const gland = face + fx.height + fx.glandH;
+  const start = H(top);
+  const sideR = 4;
+  /** @type {number[][]} */
+  let route;
+  let room = null;
+  if (d < 0 || gland <= start) {
+    // The cable end faces the base: straight along the axis.
+    route = [[sideR, start], [sideR, gland]];
+  } else {
+    // The cable end faces away: up beside the bulb and the socket, over its top, in to the gland.
+    const bulbR = Math.max(...bulbProfile(fx).map(([r]) => r));
+    const pastR = Math.max(bulbR, fx.body / 2) + 2;
+    const aside = inside((face - floor) * d, (face + fx.height - floor) * d);
+    room = aside === null ? null : 2 * aside;
+    route = [[sideR, start], [pastR, start + 10], [pastR, gland + 6], [sideR, gland + 6], [sideR, gland]];
+  }
+  let wireLength = 0;
+  for (let i = 1; i < route.length; i++) wireLength += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]);
+  const pastSocket = room !== null && room < fx.body + 2 * 2;
+  const wires = [1, -1].map((s) => route.map(([r, h]) => [s * r, Z(h)]));
+  return {
+    board: box(-R, R, board0, board1),
+    cell: box(-cell, cell, board1, top),
+    usb: box(R - W.usbW / 2 - 2, R, board1, board1 + W.usbH),
+    button,
+    wires,
+    base,
+    room,
+    fits,
+    reaches,
+    wireLength,
+    wiresReach: wireLength <= W.wires && !pastSocket,
+    pastSocket,
   };
 }
 

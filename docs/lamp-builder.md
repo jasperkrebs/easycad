@@ -19,6 +19,7 @@ its own, without asking the AI.
 | What connects | A shade's straight start and straight end, inside and outside. A long tube can hold several shades, each sitting further along it. |
 | Assembly order | Not checked. Only collisions are. |
 | Printing | Each shade is its own G-code file, printed alone in the middle of the bed. |
+| Shades in between (5 Dec 2026) | A setting on the outer shade, "Shades in between": that many shades are written between it and the shade it's on, each threaded on the one inside it, its curve a tween of the two (by arc length, as Grasshopper's Tween Curve), its numbers part way between theirs. They stay live: change the inner or outer shade and they follow. |
 | New shapes | Tube, bell in-out (opens and closes again; optionally straight for a while at its widest, `widest_len`), cone in-out (straight lines out and in; the same straight band, and its corners at the widest rounded, `widest_fillet`). Tube with wings (15 Nov 2026, [tube-with-wings.md](tube-with-wings.md)): its straight start screws on, the wings stop at its straight end. |
 
 ## How it fits the thread
@@ -88,8 +89,9 @@ writes a new `part` line; `removePart(name)` removes it and the parts mounted on
 The lampshade's profile code, generalised:
 - the start is a straight holder at the mount's radius (the throat on the socket), its length
   the shade's start length or the global joint length;
-- shapes: tube, cone, bell, dome, sphere, flat sphere, bell in-out, cone in-out, own; any of them
-  with wings ([tube-with-wings.md](tube-with-wings.md));
+- shapes: tube, cone, bell, dome, sphere, flat sphere, bell in-out, cone in-out, own, **log
+  spiral** (below); any of them with wings ([tube-with-wings.md](tube-with-wings.md)); and
+  **blend**, a shade in between (below);
 - an optional straight end for every shape (the spheres' lip, for all), its length the shade's
   end length or the global joint length;
 - where it sits: on a port, going up or down, and how far along the straight section it sits
@@ -98,6 +100,72 @@ The lampshade's profile code, generalised:
   when the shade is on the socket; the end's only when there's a straight end); a tube with
   wings also wings outside or inside, where its full wings take a thread
   ([tube-with-wings.md](tube-with-wings.md)).
+
+**Shades in between.** The outer shade's **Shades in between** (0–30; also on its Plan bar,
+"N between") writes that many parts between it and the shade it's mounted on (the inner one):
+`outer_1`, `outer_2`, …, each mounted on the one before, the outer on the last, so the throats
+step out a line plus the fit at a time. Each has the shape `blend`: its hidden inputs
+`blend_from` and `blend_to` read the inner and outer shades' curves (`shape_curve`, flattened as
+`[count, r…, z…]`), and its hidden `blend` (k/(N+1)) says how far along it is. The blend takes
+both curves by their arc length, mixes them point for point, and moves the result onto its own
+throat; its start length, fillet and the other numbers both shades give are written part way
+between theirs. It's the `set_between` rewrite (`crates/lang/src/rewrite.rs`): changing the
+count rewrites the parts, 0 takes them out; removing one of them lowers the count. A part
+mounted on one of them has to come off first.
+
+The blends are the base; each one can then be **fine-tuned** in its own settings: its **Blend**
+(how far from the inner shade to the outer one it sits), **Opening wider by** (diameter, growing
+along the curve, the throat staying), **Taller by**, and a **Bulge** (out in the middle, or in),
+as well as its start length, fillet and the rest. The settings only a blend has (`when shape =
+"blend"`) stay with it when the number in between changes (by name: `outer_2` keeps its tuning);
+its blend is set again from its place.
+
+The shades in between sit a line apart at the throat; higher up they only keep apart if the inner
+and outer shade drift apart there. Shades of about the same height, the outer's throat shorter
+(each shade leaving the one inside it a little lower, the start lengths stepping down), nest
+without touching: a cone 160/200 with a 100 mm start inside a bell 400/230 with a 20 mm start,
+4 between (`shades_in_between_of_a_similar_pair_nest_without_touching`). Shades of very
+different heights (a 90 mm cone in a 230 mm bell) run into each other near the top, and the
+collision warning says where.
+
+**Log spiral** (5 Dec 2026, an homage to Poul Henningsen's shades): the shade is a logarithmic
+spiral round the light, so every ray from the bulb meets the wall at the same angle, the
+**Spiral angle** (`spiral`, default 60°; 90° would be a sphere round the light). Seen from the
+light, at angle ψ from the shade's axis and distance ρ: ρ = ρc·e^((ψc − ψ)·cot γ), leaning ψ − γ
+from vertical, widest where ψ = γ. It runs from the throat's corner (where the straight start
+meets it, the fillet rounding it as on every shape) out to the **Opening**; there's no height
+setting, the spiral decides it. An opening past the spiral's widest stops at its widest.
+- **The light** is the socket's bulb: where the first shade's start opens out, less its `along`
+  (which moves the holder back), plus **Light's centre** (Socket group, `light_at`; 0: the
+  socket's own bulb, an A60's glass centre 56 mm past the socket face, a P45's 38.5 mm). Every
+  port carries it on as its eighth number (its seventh is the socket's thread length, so the
+  socket's own port, seven numbers, still marks the socket), so every shade in the lamp spirals
+  round the same point.
+- In the curve's frame the light sits where it ends up once the fillet has moved the curve to
+  the throat: throat + fillet·tan(lean / 2) past the corner, exact for a straight wall, worked
+  out three times. The rays meet the printed wall within 1.5° of the spiral angle
+  (`a_log_spiral_shade_meets_every_ray_at_the_spiral_angle`).
+- **Nesting:** spirals of one angle round one point are turned copies of each other and never
+  cross, so log spiral shades nest without touching. **Shades in between** two log spirals are
+  log spirals too: each spiral's `shape_curve` carries its opening and angle after its points, and
+  a blend between two of them takes its opening and angle part way between theirs (its
+  **Opening wider by** still works; **Taller by** and **Bulge** don't apply).
+- PH-style: a first shade with a long start (the stem, 140 mm) and an outer one on its start's
+  outside with a short start, 3 between: each throat further back along the stem, each spiral
+  bigger, the tiers fanning out over the bulb as it hangs
+  (`log_spirals_in_between_nest_on_the_light_past_90_on_the_robot`). Their throats sit above
+  the light, so they leave the stem leaning past 90° (a little back down as printed): along the
+  surface, on the robot (below).
+
+**Past 90°** (5 Dec 2026): a wall that leans past 90° comes back down as printed. By height
+that's an error saying how (slice along the surface, print on the robot); a bell or dome wider
+than it is tall says so too. **Along the surface** (Overhangs, Slicing) the turns step along the
+profile, so it may come back down (`vase_revolve` with `surface: true` takes such a profile), and
+the shade warns that it's for the robot. What's read by height from the throat (the fillet's
+blend into the shade's layer and line, the flow ramp) reads instead how far the wall has risen
+and fallen. A wall that comes down past the bed is an error. **Robot arm** (Overhangs, as the
+Petal's): the nozzle along the wall (`tilt`, at most 45° by default, less near the bed); beads
+already full (along the surface, or squeezed by layer height) stay as they are.
 
 The single-shade lampshade template has the same shade arithmetic (since 12 Nov 2026: every
 shape, a lip on any shape, the closed end), with its own setting names (`throat`, `lip`), and
@@ -120,6 +188,7 @@ The lamp builder is a new template, **Lamp**.
     flip), settings, remove, its on/off settings that apply (a straight end, printed wide edge
     down) and done. Tap it again, tap nothing, or Escape, to deselect. With the Settings tab
     showing, its fold-out comes into sight.
+  - **N between** (on the bar of a shade mounted on another one): the shades in between, above.
   - **Add buttons:** beside every free port of the selected shade (of the only shade, when
     there's one), one button per way a new shade can go: a `+` with an arrow up or down (the
     component's `direction` choices), on the side of the wall it screws onto (outside: to the
@@ -127,7 +196,9 @@ The lamp builder is a new template, **Lamp**.
     the shade (`addPart`) with the component's default shape, its sizes scaled to where it goes,
     and it arrives selected, its own add buttons showing, so the next one is one tap more. The
     other shades' free ports are dots. Buttons are 40 px, pushed apart along the wall where
-    they'd overlap.
+    they'd overlap. With several shades and none selected (6 Dec 2026), every free port gets a
+    small round `+` (30 px, a finger's touch area round it) that opens into its pair on a tap;
+    before, only dots showed there and the add buttons seemed gone.
   - **Which ports are free** comes from the drawing: a port with a straight section, and room on
     its face for a straight start (20 mm, or the section's length) that no shade's beads lie on.
     Where one already sits (a shade at a tube's end), the new one goes further along (`along`)
@@ -155,22 +226,50 @@ The lamp builder is a new template, **Lamp**.
     The Plan shows the shades where they are (no add buttons while it's apart). A view only.
     (Dragging a shade along its thread, 10 Nov, was dropped: on a phone it fought the pan.)
   - With no shade at all, one add button (up) puts the first on the socket.
-  - **Light** (5 Dec 2026; the rays button under the bulb button): a sketch of where the bulb's
-    light goes, in the section (`web/js/light2d.js`), like the light illustrations made for the
-    Thread Lamp. Rays leave the bulb's glass (a pear from its middle, a tube from points along
-    its length) evenly all round; at each shade a ray splits: what the shade lets through goes
-    on straight, in the shade's colour (its custom colour; how much: 1 − how solid it is), what
-    it doesn't comes back off it, mirrored, in its colour too (dashed), less what a dark colour
-    eats (white plastic gives back 85 %). The socket and the bulb's cap take what reaches them.
-    A ray is followed through four walls, until it carries under 2 % of the light. Drawn in the
-    light's colour (the render's colour temperature) as bright as the light it still carries.
-    Its bar (at the plan's top): the **bulb** (the socket's own or a tube, [rendering.md](rendering.md)),
-    which rays show (**Direct**, after **1**, **2**, **3+** walls) and where the light goes:
-    down, sideways (within 60° of level), up, and taken (by the walls and the socket). The
-    shares count each ray by the ring it stands for round the axis, so they're about the 3D
-    lamp's. Shown or not and which rays are remembered on the device; the bulb is the project's.
-    A sketch, not a measurement: 2D, mirror bounces (a printed wall scatters them), a wall is
-    its centre line (met once, however thick).
+  - **Cordless kit** (6 Dec 2026; the battery button under the light's): Creative Cables'
+    battery kit drawn in the lamp's base, to see whether it has room. The board (Ø70, its USB-C
+    port at the edge) 3 mm up on the base's floor, the 18650 cell over it (65 × 18.5), the
+    button's arm out to the wall (it reaches bases 86 to 96 mm across), and the red and black
+    wires (300 mm) to the socket's cable end. The base is at one end of the lamp as it hangs:
+    **Bulb end** (the far end from the cable) or **Cable end**, on the lamp's last point there.
+    Its bar checks three things: the walls' inside diameter round the kit (the board's 70 mm and
+    1 mm each side in), the button (the wall at the board 86 to 96 mm inside) and the wires (300
+    mm is enough, and, from the bulb end, whether they get past the socket: a shade screwed on
+    the socket leaves them no room, dashed). The add buttons stay away while it shows, unless a
+    shade is selected. A preview only (`wirelessKit` in `web/js/fixture.js`); the base that
+    holds it is a shade of its own (a closed tube on the lamp's straight end, say), and the kit
+    then sits on its disc.
+    The kit takes 5 V bulbs only. From the bulb end the wires have to pass the socket: turn the
+    socket round (its cable end towards the base, the bulb pointing up into the lamp) or put the
+    base at the cable end.
+  - **Bulb** (5 Dec 2026): the bulb in the socket (the socket's own pear or a tube,
+    [rendering.md](rendering.md)), chosen at the plan's top whether the light shows or not (and in
+    the Render tab's Light group); the project's (kept in its file), shown in every view.
+  - **Light** (5 Dec 2026, redone the same day; the rays button under the bulb button): a picture
+    of where the bulb's light goes in the section, on a dark ground, like the light illustrations
+    made for the Thread Lamp (`web/js/light2d.js`, worked out in a worker, `light.worker.js`).
+    90,000 light particles leave the frosted glass from all over its surface (by area: a pear and
+    a tube alike), each spread round its way out by the cosine law, and are **followed in 3D**
+    (since 5 Dec 2026; before, in the flat section): each wall is its profile
+    turned round the axis (cones' bands, rings, cylinders), so light crosses the lamp, passes
+    beside the axis and meets a wall at a slant as it does. At a shade each one goes through in
+    the shade's colour (its custom colour; by 1 − how solid it is) or comes back off it in its
+    colour too, less what a dark colour takes (white plastic gives back 85 %); the plastic's
+    roughness spreads both (most of the light a printed wall lets through leaves it scattered all
+    round). The socket and the cap take what reaches them. The picture is how much light passes
+    through each cell of the section: the path through the cell's ring round the axis per the
+    ring's size (the fluence: what a camera sees of the light in a slightly hazy room), one grid
+    per how many walls it has met, blurred a little and brought into the screen's range (the
+    brightest 1 % white). So it falls off with the distance squared, as light does, with no
+    made-up fall-off (`traced in 3D: in the open the light falls off as the distance squared`). It
+    works out in a second or two, sharper batch by batch, and again when the parts, their looks,
+    the bulb or how far apart they're taken change while it shows. The bar: which light shows
+    (**Direct**, after **1**, **2**, **3+** walls) and where it goes: down, sideways (within 60°
+    of level), up, and taken (by the walls and the socket), each particle's own way out of the 3D
+    lamp. Shown or not and which light are remembered on the device. Not a photometric
+    measurement (a wall is its centre line, one albedo for every plastic), but the geometry and
+    the fall-off are real. The view's **PNG** keeps the light: its ground and picture are painted
+    under the drawing (Safari leaves a picture inside an SVG out when it draws one).
 - A setting changed anywhere (the bar, a slider) writes only that setting into the part's line.
 - **Shade layers** (12 Nov 2026; the Print group's `shade_layer` and `shade_line`, 0: the pitch
   and the line): the threads print at the pitch and the line, the shades between them at their

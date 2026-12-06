@@ -55,6 +55,8 @@ pub struct Input {
     pub name: String,
     pub default: Expr,
     pub label: Option<String>,
+    /// `@hidden`: not in the settings window (a value the app writes, not one to pick).
+    pub attrs: Vec<String>,
     pub span: Span,
 }
 

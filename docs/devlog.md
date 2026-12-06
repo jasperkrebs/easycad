@@ -8,6 +8,86 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-06: add buttons on a phone, and the cordless kit in the plan (claude/stoic-rubin-a9kl9m)
+
+- **Add buttons:** with several shades and none selected, the plan showed only dots at the
+  free ports (the buttons were the selected shade's), so adding a shade seemed impossible. Now
+  every free port gets a small round `+` that opens into its up/down pair. A tap that opened one
+  no longer counts as a tap on nothing (which redrew the plan and closed it again).
+- **Cordless kit** ([lamp-builder.md](lamp-builder.md)): the battery button in the plan draws
+  Creative Cables' battery kit (board Ø70 with USB-C, 18650 cell, button, 300 mm wires) in the
+  lamp's base, at the bulb end or the cable end, and its bar checks the room round it, the
+  button's reach (bases 86–96 mm) and the wires (length, and past the socket). Remembered
+  on the device, like the fittings' button.
+- Open: the base itself is still a shade of your own (a closed tube on the straight end); the
+  kit's board layout (where the cell and the button's two places are) is from the shop's text,
+  not measured; the threaded holder's pitch isn't published.
+
+## 2026-12-05: the plan's light traced in 3D, and kept in the PNG (claude/stoic-rubin-a9kl9m)
+
+- The plan's light (`web/js/light2d.js`) follows each particle in 3D through the walls turned
+  round the axis (exact ray–cone crossings), and the picture is the light through each cell's
+  ring round the axis: it falls off with the distance squared, as light does; the made-up
+  fall-off and the ring weighting of the shares are gone. The glass sends light by area.
+- The view's PNG keeps the light: its dark ground and picture are painted onto the canvas under
+  the drawing (Safari left the picture inside the SVG out).
+- Open: a wall is still its centre line, every plastic gives back 85 %.
+
+## 2026-12-05: log spiral shades (PH), and walls past 90° on the robot (claude/stoic-rubin-a9kl9m)
+
+- **Log spiral** shade shape in the lamp ([lamp-builder.md](lamp-builder.md)): a logarithmic
+  spiral round the bulb's centre, every ray meeting the wall at the **Spiral angle**; from the
+  fillet out to the opening. The light (the socket face plus **Light's centre**, 0: the
+  socket's own bulb) rides along every port as its eighth number. Shades in between two log
+  spirals are log spirals on the same light, so they nest, PH-style.
+- **Past 90°:** along the surface a wall may lean past 90° and come back down (`vase_revolve`
+  with `surface: true` takes such a profile); the shade warns it's for the robot. By height it's
+  an error saying so (a bell or dome wider than it is tall too, instead of only "make it
+  smaller"). The lamp has the Petal's **Robot arm** switch (`tilt`).
+- Opening diameters up to 1000 mm.
+- Open: not printed. The robot hasn't printed a wall past 90° yet (the nozzle tilts at most 60°,
+  so past 90° it lays the bead at 30°+ off the wall). The app's bulb choice (Plan, Render) and the
+  recipe's Light's centre are set separately.
+
+## 2026-12-05: the Ampersand logo, one continuous line woven where it crosses (claude/stoic-rubin-a9kl9m)
+
+- **Ampersand logo** template (`logo.easycad`, [logo.md](logo.md)): the owner's ampersand, one
+  stroke, printed on the G1 as **one continuous line**: back and forth a layer a pass, climbing
+  before each end and turning back on itself, no travel. Each crossing is shared: the first
+  passage to arrive dips and lays half the layer, the second runs across on top; the roles swap
+  every pass, so the strands interlace, and the last pass puts the later stroke on top.
+- **`weave`** (`crates/core/src/weave.rs`): any flat stroke; every move extrudes what's empty under
+  the nozzle (a height map of the passes so far), so nothing is laid twice and whatever a pass
+  leaves short the next one fills. **`toolpath(…, layered: true)`**: passes that start where the
+  last ended carry straight on, each counted as a layer.
+- The template tests' hang check leaves out the two bead widths after a turn back on itself: the
+  simulation takes the fresh bead under the nozzle for its own and reads the turn as hanging.
+- Seen in the fuzz test: the Champagne glass with a 1 mm arc step (a damaged recipe) takes over
+  20 s in a debug build; a template named to sort first lands a case on it. Not changed here.
+- Open: not printed yet. The turns lay a little extra on the ends (a line's length at 70 % of a
+  layer where there's nothing to fill); a stroke bolder than one bead.
+
+
+## 2026-12-05: shades in between, fine-tuned one by one (claude/stoic-rubin-a9kl9m)
+
+- The shades in between are the base, each one then tunable: **Blend** (now shown), **Opening
+  wider by**, **Taller by** and **Bulge**, on top of its blended curve. `set_between` keeps a
+  shade's own blend-only settings when the number in between changes.
+
+
+## 2026-12-05: shades in between (claude/stoic-rubin-a9kl9m)
+
+- **Lamp: "Shades in between"** on a shade mounted on another (its settings and its Plan bar,
+  "N between"): that many shades between the two, each threaded on the one inside it, their
+  curves tweened from the inner shade's to the outer's by arc length, their numbers part way.
+  They follow the two shades live. A new shape, `blend`, and the `set_between` rewrite (also
+  the `setBetween` command); inputs can be `@hidden`.
+- Tests: the throats step a line plus the fit, the openings step evenly, the rewrite writes,
+  replaces and removes them, and a similar cone/bell pair with staggered throats nests with no
+  collisions.
+- Open: shades of very different heights converge near the top and touch (the collision warning
+  shows it); a blend that keeps a minimum gap is a possible next step.
+
 
 ## 2026-12-05: the Champagne glass, the Petal's wings round a glass (Brunos-branch)
 
@@ -27,18 +107,24 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 ## 2026-12-05: light in the Plan; tube bulbs (claude/stoic-rubin-a9kl9m)
 
-- **Light in the Plan** (the rays button): the bulb's light traced through the shades in the
-  section, a ray splitting at each shade: through it in its colour (1 − how solid), back off it
-  mirrored (dashed), the rest taken by dark colours; the socket and cap take what reaches them.
-  Chips show direct light and light after 1, 2, 3+ walls; the bar gives where it goes (down,
-  sideways, up, taken), each ray counted by the ring it lights round the axis. 180 rays, four
-  walls deep, about 550 lines for the Lamp; traced again only when the parts, looks or bulb change.
-  `web/js/light2d.js`, tests in `scripts/light.test.mjs`.
+- **Light in the Plan** (the rays button): a soft picture of where the bulb's light goes in the
+  section, on a dark ground. First made as ray lines (180 rays, mirror bounces): the light after
+  a shade looked as hard as the direct light, so redone the same day as many light particles
+  added into a grid. 90,000 particles leave the bulb's frosted glass from all over it (a pear and
+  a tube alike; the first version had a pear's light from one point, a tube's from several), go
+  through a shade in its colour or back off it, spread by the plastic's roughness; their paths
+  are added into a grid per how many walls they've met, mirrored, blurred and toned to the screen.
+  Worked out in a worker (`web/js/light.worker.js`), batch by batch (about a second on a laptop),
+  and again when what it shows changes. Chips show direct light and light after 1, 2, 3+ walls;
+  the bar gives where it goes (down, sideways, up, taken). `web/js/light2d.js`, tests in
+  `scripts/light.test.mjs`.
 - **Tube bulbs:** E27 T30, T38, T45; E14 T20, T25, T20 long, besides the A60 and P45, frosted,
-  sizes from makers' datasheets ([rendering.md](rendering.md)). Chosen in the light's bar, kept
-  with the project's colours (in its file), shown in the 3D view, the Plan and the render.
-- Open: bounces are mirrored (a printed wall scatters them); 2D only; the render's light is a ball
-  at a tube's middle, not along it.
+  sizes from makers' datasheets ([rendering.md](rendering.md)). Chosen at the Plan's top (whether
+  the light shows or not) and in the Render tab's Light group, kept with the project's colours (in
+  its file), shown in the 3D view, the Plan and the render. The Render tab's "Bulb" (lumens) is now
+  "Bulb's light".
+- Open: 2D only (a fall-off with distance stands in for the third dimension); walls are thin; the
+  render's light is a ball at a tube's middle, not along it.
 
 ## 2026-12-02: a brim for any print, the Coil's Start group, every template's start checked (start-group)
 

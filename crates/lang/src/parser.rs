@@ -203,10 +203,16 @@ impl Parser<'_> {
                     "param" => program.params.push(self.param(span)?),
                     "input" => {
                         let (name, default, label) = self.named_expr("the input's name")?;
+                        let mut attrs = Vec::new();
+                        while let Tok::Attr(attr) = self.peek().clone() {
+                            self.pos += 1;
+                            attrs.push(attr);
+                        }
                         program.inputs.push(Input {
                             name,
                             default,
                             label,
+                            attrs,
                             span,
                         });
                     }

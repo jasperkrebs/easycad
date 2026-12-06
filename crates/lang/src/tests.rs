@@ -770,3 +770,17 @@ fn parts_are_added_and_removed_with_what_is_mounted_on_them() {
     assert!(!gone.contains("part "), "{gone}");
     assert!(crate::remove_part(&out, "z").is_err());
 }
+
+#[test]
+fn an_input_can_be_hidden() {
+    let src = "component c\n  input mount = base \"On\"\n  input from = none \"From\" @hidden\n  port out = mount\nend\nbase = 1\nnone = 0\npart a = c()\npart b = c(mount: a.out, from: a.out)\n";
+    let p = parse(src).unwrap();
+    let inputs = &p.components[0].body.inputs;
+    assert!(inputs[0].attrs.is_empty());
+    assert_eq!(inputs[1].attrs, ["hidden"]);
+    let e = expand(&p);
+    assert!(e.errors.is_empty(), "{:?}", e.errors);
+    let b_from = e.inputs.iter().find(|i| i.name == "b.from").unwrap();
+    assert_eq!(b_from.attrs, ["hidden"]);
+    assert_eq!(b_from.value, "a.out");
+}

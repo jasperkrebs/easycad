@@ -48,6 +48,8 @@ pub struct InputInfo {
     pub given: bool,
     /// The name the component's default reads, when it's one name (`on_socket`).
     pub default: String,
+    /// Its `@attributes` (`@hidden`: not in the settings window).
+    pub attrs: Vec<String>,
     pub span: Span,
 }
 
@@ -220,6 +222,7 @@ fn expand_part(part: &Part, c: &Component, out: &mut Expanded) {
                 Expr::Ident { name, .. } => name.clone(),
                 _ => String::new(),
             },
+            attrs: i.attrs.clone(),
             span: i.span,
         });
         out.program.bindings.push(Binding {

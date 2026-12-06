@@ -5,8 +5,9 @@
 // values a new part starts with. Nothing here edits the recipe: every change is handed to app.js,
 // which goes through the engine's commands (addPart, removePart, setting values).
 
-import { fixtureOutline } from './fixture.js';
-import { rgbOf, traceLight } from './light2d.js';
+import { WIRELESS, fixtureOutline, wirelessKit } from './fixture.js';
+import { exposureOf, lightPicture, makeLight, rgbOf } from './light2d.js';
+import { materialValues } from './materials.js';
 import { el } from './dom.js';
 import { applies } from './settings.js';
 
@@ -17,10 +18,14 @@ const COLORS = ['#4f9dff', '#2bd9a0', '#ffb454', '#b58cff', '#3fd0d4', '#ff7ab6'
 const PLAN_POINTS = 900;
 /** An add button's size on screen (px): a comfortable touch target. */
 const BUTTON = 40;
+/** A folded add button: a small `+` that opens into its pair. */
+const SMALL = 30;
 /** Room (px) kept round the drawing: labels on the left, add buttons on the right. */
 const INSET = { top: 14, right: 62, bottom: 14, left: 70 };
 /** Room (px) the selected part's bar takes at the bottom. */
 const BAR = 60;
+/** The cordless kit's bar, over the plan's foot (or over the part's bar). */
+const KIT_BAR = 48;
 /** How long a new part's straight start is unless the recipe says otherwise (the shade's default). */
 const HOLD = 20;
 
@@ -346,14 +351,27 @@ export function fitPlan() {
  *   fittingsShown?: boolean,
  *   onFittings?: (shown: boolean) => void,
  *   light?: PlanLight,
+ *   kit?: PlanKit,
  * }} PlanHandlers
  */
 
 /**
- * The plan's light (its rays from the bulb), when the project has a bulb.
+ * The cordless kit in the lamp's base (the plan's battery button), when the project has a socket:
+ * shown or not, and at which end of the lamp its base is.
  * @typedef {{
  *   on: boolean,
- *   lookOf: (name: string) => { color: string, opacity: number },
+ *   at: 'bulb' | 'cable',
+ *   onKit: (on: boolean) => void,
+ *   onAt: (at: 'bulb' | 'cable') => void,
+ * }} PlanKit
+ */
+
+/**
+ * The plan's light (a picture of where the bulb's light goes), when the project has a bulb; the
+ * bulb in the socket, which shows in the plan whether the light does or not.
+ * @typedef {{
+ *   on: boolean,
+ *   lookOf: (name: string) => { color: string, opacity: number, material?: any },
  *   rgb: number[],
  *   orders: number[],
  *   bulbs: { id: string, label: string }[],
@@ -362,7 +380,7 @@ export function fitPlan() {
  *   onBulb: (id: string) => void,
  *   onOrders: (orders: number[]) => void,
  * }} PlanLight
- *   `orders`: which rays show (0: direct, 1, 2, 3: three walls met or more)
+ *   `orders`: which light shows (0: the bulb's direct light; 1, 2, 3: after that many walls or more)
  */
 
 /** The orders the light's chips show: direct, then after 1, 2, 3 or more walls. */
@@ -373,41 +391,158 @@ const ORDERS = [
   [3, '3+'],
 ];
 
-/** The last trace, kept while nothing it depends on changes (a zoom or a pan draws it again). */
-let lastTrace = /** @type {{ result: any, key: string, trace: ReturnType<typeof traceLight> } | null} */ (null);
+/** The dark ground the light shows on (sRGB). */
+const NIGHT = [6, 7, 10];
 
 /**
- * The bulb's light traced through the parts as the plan has them.
+ * The light being worked out, or worked out: for which scene (`key`), the picture so far, whether
+ * it's done. Kept while nothing it depends on changes (a zoom or a pan draws it again as it is).
+ * @type {{
+ *   key: string, id: number, result: import('./light2d.js').LightResult | null, done: boolean,
+ *   exposure: number, version: number, pic: { version: number, orders: string, url: string } | null,
+ *   worker: Worker | null, timer: any, failed: boolean,
+ * }}
+ */
+const glow = { key: '', id: 0, result: null, done: false, exposure: 1, version: 0, pic: null, worker: null, timer: null, failed: false };
+
+/**
+ * The light's scene (the shown parts as walls in their colours, the socket and cap in the way, the
+ * bulb's glass) and what it depends on.
  * @param {any} result
  * @param {Map<string, { points: number[][], width: number }>} parts
  * @param {NonNullable<PlanHandlers['fixture']>} fixture
  * @param {PlanLight} light
  * @param {Set<string>} hidden
  * @param {Map<string, number>} offsets
+ * @param {number[]} box
  */
-function lightOf(result, parts, fixture, light, hidden, offsets) {
+function lightScene(result, parts, fixture, light, hidden, offsets, box) {
   const shown = [...parts.keys()].filter((name) => !hidden.has(name));
   const looks = shown.map((name) => light.lookOf(name));
-  const key = JSON.stringify([fixture.face, fixture.up, fixture.bulb, /** @type {any} */ (fixture).bulbDrop || 0, shown, looks, [...offsets], light.rgb]);
-  if (lastTrace && lastTrace.result === result && lastTrace.key === key) return lastTrace.trace;
   const outline = fixtureOutline(fixture);
-  const trace = traceLight({
+  /** @type {import('./light2d.js').LightScene} */
+  const scene = {
     walls: shown.map((name, i) => {
       const { points, width } = /** @type {{ points: number[][], width: number }} */ (parts.get(name));
-      return { part: name, points, width, rgb: rgbOf(looks[i].color), opacity: looks[i].opacity };
+      return { part: name, points, width, rgb: rgbOf(looks[i].color), opacity: looks[i].opacity, rough: materialValues(looks[i].material).roughness };
     }),
     blockers: [outline.socket, outline.cap],
-    glass: outline.bulb,
-    emitters: outline.lights,
+    glow: outline.glow,
     light: light.rgb,
     up: [0, fixture.up],
-    rays: 180,
-    depth: 4,
-    reach: 6000,
-    offsets,
-  });
-  lastTrace = { result, key, trace };
-  return trace;
+    box,
+    offsets: [...offsets],
+  };
+  const key = JSON.stringify([fixture.face, fixture.up, fixture.bulb, /** @type {any} */ (fixture).bulbDrop || 0, shown, looks, scene.offsets, light.rgb, box]);
+  return { scene, key, result };
+}
+
+/** The result the light was worked out for (a new one: worked out again). */
+let lastResult = /** @type {any} */ (null);
+
+/**
+ * Starts working out the light for a scene (the one before dropped): in a worker, a batch at a
+ * time; on the page's thread, a batch at a time, where there's no worker.
+ * @param {{ scene: import('./light2d.js').LightScene, key: string, result: any }} job
+ */
+function startLight(job) {
+  glow.key = job.key;
+  glow.id += 1;
+  glow.result = null;
+  glow.done = false;
+  glow.pic = null;
+  lastResult = job.result;
+  const id = glow.id;
+  if (!glow.worker && !glow.failed) {
+    try {
+      glow.worker = new Worker(new URL('./light.worker.js', import.meta.url), { type: 'module' });
+      glow.worker.onmessage = (e) => took(e.data);
+      glow.worker.onerror = () => {
+        glow.failed = true;
+        glow.worker = null;
+      };
+    } catch {
+      glow.failed = true;
+    }
+  }
+  if (glow.worker) {
+    glow.worker.postMessage({ id, scene: job.scene });
+    return;
+  }
+  // No worker: here, between frames.
+  const sim = makeLight(job.scene);
+  const next = () => {
+    if (glow.id !== id) return;
+    sim.run(4000);
+    const res = sim.result();
+    took({ id, done: res.photons >= 60000, result: res });
+    if (res.photons < 60000) setTimeout(next, 0);
+  };
+  setTimeout(next, 0);
+}
+
+/** A batch's result: kept, and shown now and then (a picture each time is too slow to keep up). */
+function took(data) {
+  if (!data || data.id !== glow.id || !data.result) return;
+  glow.result = data.result;
+  glow.done = Boolean(data.done);
+  glow.version += 1;
+  if (glow.timer) return;
+  glow.timer = setTimeout(
+    () => {
+      glow.timer = null;
+      showLight();
+    },
+    glow.done ? 0 : 220,
+  );
+}
+
+/** The light's picture and numbers on the plan as they are now, without drawing the rest again. */
+function showLight() {
+  const host = drawn?.host;
+  const light = drawn?.handlers.light;
+  if (!host || !light || !glow.result || !host.isConnected) return;
+  const img = host.querySelector('image.plan-glow');
+  const out = host.querySelector('.plan-light-out');
+  if (!img || !out) {
+    draw();
+    return;
+  }
+  img.setAttribute('href', pictureOf(light.orders));
+  out.textContent = readout();
+}
+
+/**
+ * The light's picture (a data URL) for the orders shown, made once per batch and orders.
+ * @param {number[]} orders
+ */
+function pictureOf(orders) {
+  const res = glow.result;
+  if (!res) return '';
+  const key = orders.join();
+  if (glow.pic && glow.pic.version === glow.version && glow.pic.orders === key) return glow.pic.url;
+  // Exposed by all the light, so turning orders off dims the picture rather than brightening the rest.
+  if (!glow.pic || glow.pic.version !== glow.version) glow.exposure = exposureOf(res);
+  const { width, height, data } = lightPicture(res, orders, glow.exposure, NIGHT);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
+  const url = canvas.toDataURL('image/png');
+  glow.pic = { version: glow.version, orders: key, url };
+  return url;
+}
+
+/** Where the light goes (down, sideways, up; taken), or how far it has got. */
+function readout() {
+  const res = glow.result;
+  if (!res) return 'Working out the light…';
+  const pct = (v) => `${Math.round(100 * v)} %`;
+  const { out } = res;
+  const so = `↓ ${pct(out.down)} · ↔ ${pct(out.side)} · ↑ ${pct(out.up)} · taken ${pct(out.lost)}`;
+  return glow.done ? so : `${so} …`;
 }
 
 /**
@@ -533,10 +668,11 @@ function wire(host) {
   );
   host.addEventListener('click', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
-    if (!t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar')) drawn?.handlers.onSelect(null);
+    // (A button the tap took away, a small `+` opened into its pair, was not a tap on nothing.)
+    if (t.isConnected && !t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar')) drawn?.handlers.onSelect(null);
   });
   host.addEventListener('dblclick', (e) => {
-    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar'))) fitPlan();
+    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar'))) fitPlan();
   });
   host.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && drawn?.handlers.selected) drawn.handlers.onSelect(null);
@@ -551,8 +687,8 @@ const DRAWN = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity
 
 /**
  * The plan as it's shown, as a PNG (a data URL), at `scale` times the screen: the parts where
- * they are (taken apart too), their names, the axis; not the controls (add buttons, zoom, the
- * bar) nor the marks.
+ * they are (taken apart too), their names, the axis, the light when it shows; not the controls
+ * (add buttons, zoom, the bar) nor the marks.
  * @param {HTMLElement} host
  * @param {number} [scale]
  * @returns {Promise<string>}
@@ -566,6 +702,26 @@ export async function capturePlan(host, scale = 2) {
   ctx.fillStyle = getComputedStyle(host).backgroundColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const svg = host.querySelector(':scope > svg:not(.plan-stems)');
+  // The light (when it shows): its dark ground and its picture painted here, under the drawing,
+  // rather than left inside the SVG, where Safari leaves a picture out when it draws the SVG.
+  const lit = svg?.querySelector('image.plan-glow');
+  const night = svg?.querySelector('rect.plan-night');
+  if (night) {
+    ctx.fillStyle = night.getAttribute('fill') || '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  const href = lit?.getAttribute('href');
+  if (svg && lit && href) {
+    const pic = new Image();
+    pic.src = href;
+    await pic.decode();
+    const at = lit.getBoundingClientRect();
+    const box = svg.getBoundingClientRect();
+    const sx = canvas.width / (box.width || 1);
+    const sy = canvas.height / (box.height || 1);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pic, (at.left - box.left) * sx, (at.top - box.top) * sy, at.width * sx, at.height * sy);
+  }
   if (svg) {
     const copy = /** @type {SVGSVGElement} */ (svg.cloneNode(true));
     // Each element's look, from the page's styles, written onto the copy.
@@ -576,7 +732,7 @@ export async function capturePlan(host, scale = 2) {
       const css = DRAWN.map((k) => `${k}:${style.getPropertyValue(k)}`).join(';');
       to[i].setAttribute('style', css);
     });
-    for (const n of copy.querySelectorAll('.plan-mark, .plan-hit, .plan-halo, title')) n.remove();
+    for (const n of copy.querySelectorAll('.plan-mark, .plan-hit, .plan-halo, title, image.plan-glow, rect.plan-night')) n.remove();
     // Every part as plainly as the others, selected or not (one hidden from the 3D view stays
     // faint, as it's shown).
     for (const n of copy.querySelectorAll('.plan-part.dim:not(.off) .plan-wall')) /** @type {SVGElement} */ (n).style.opacity = '0.92';
@@ -649,7 +805,10 @@ function paint() {
   // with them, so no add buttons until it's together again.
   const offsets = handlers.offsets || new Map();
   const apart = [...offsets.values()].some((dz) => Math.abs(dz) > 1e-6);
-  const free = component && !apart ? freePorts(result, parts, hidden) : [];
+  // The cordless kit in the base, while its button is on: no add buttons over it, unless a part
+  // is selected (its own).
+  const kitOn = Boolean(handlers.kit?.on && handlers.fixture);
+  const free = component && !apart && !(kitOn && !handlers.selected) ? freePorts(result, parts, hidden) : [];
   // No part yet: one add button where the first one goes (on what its input is by default).
   const empty = component && !partNames.size;
 
@@ -668,13 +827,18 @@ function paint() {
   const fittingsShown = handlers.fittingsShown !== false;
   const fittings = handlers.fixture && fittingsShown ? fixtureOutline(handlers.fixture) : null;
   if (fittings) for (const outline of [fittings.socket, fittings.bulb]) for (const [r, z] of outline) take(r, z);
+  // (Drawn together, not taken apart.)
+  const kit = kitOn && handlers.fixture && !apart ? wirelessKit(handlers.fixture, parts, handlers.kit?.at) : null;
+  if (kit) for (const outline of [kit.board, kit.cell, ...kit.wires]) for (const [r, z] of outline) take(r, z);
   if (!Number.isFinite(zmin)) [zmin, zmax, rmax] = [0, 100, 50];
   // A mark tapped (a piece of the shape with on/off settings): its own bar.
   const markOn = handlers.selectedMark ? marks.find((m) => markKey(m) === handlers.selectedMark) ?? null : null;
   const barred = selected || markOn;
-  // The light's bar takes room at the top while it shows.
-  const lightOn = Boolean(handlers.light?.on && handlers.fixture);
-  const inset = { ...INSET, top: INSET.top + (lightOn ? (W < 700 ? 80 : 50) : 0), bottom: INSET.bottom + (barred ? BAR : 0) };
+  // The bulb's bar takes room at the top (more while the light shows, with its chips and numbers).
+  const light = handlers.light && handlers.fixture ? handlers.light : null;
+  const lightOn = Boolean(light?.on);
+  const topBar = !light ? 0 : lightOn ? (W < 700 ? 80 : 50) : light.bulbs.length > 1 ? 44 : 0;
+  const inset = { ...INSET, top: INSET.top + topBar, bottom: INSET.bottom + (barred ? BAR : 0) + (kitOn ? KIT_BAR : 0) };
   const k0 = Math.min((W - inset.left - inset.right) / (2 * rmax), (H - inset.top - inset.bottom) / Math.max(1, zmax - zmin));
   const k = Math.max(0.01, k0) * view.zoom;
   // Fitted: the drawing in the middle of the room left round it; then zoomed about the middle.
@@ -696,27 +860,33 @@ function paint() {
   };
   const line = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   node('line', { x1: X(0), y1: 0, x2: X(0), y2: H, class: 'plan-axis' });
-  // The light: each piece of a ray in its colour, as bright as the light it still carries;
-  // bounced light dashed. Under the parts and the fittings.
-  const light = handlers.light && handlers.fixture ? handlers.light : null;
-  const trace = light?.on ? lightOf(result, parts, /** @type {any} */ (handlers.fixture), light, hidden, offsets) : null;
-  if (trace && light) {
-    const g = node('g', { class: 'plan-light', 'aria-hidden': 'true' });
-    const shownOrders = new Set(light.orders);
-    for (const s of trace.segments) {
-      if (!shownOrders.has(Math.min(3, s.order))) continue;
-      // On screen (sRGB): the bulb's warm white pale, a tinted ray its colour.
-      const rgb = s.rgb.map((c) => Math.round(255 * Math.max(0, c) ** (1 / 2.2))).join(',');
-      const attrs = { x1: X(s.x1).toFixed(1), y1: Y(s.y1).toFixed(1), x2: X(s.x2).toFixed(1), y2: Y(s.y2).toFixed(1), stroke: `rgb(${rgb})`, 'stroke-opacity': (0.12 + 0.8 * Math.sqrt(s.energy)).toFixed(2) };
-      node('line', s.bounced ? { ...attrs, 'stroke-dasharray': '5 4' } : attrs, g);
-    }
+  // The light: a picture of it on a dark ground (as in a dark room), under the parts and the
+  // fittings; worked out again (in the background) when what it depends on changes.
+  if (light && lightOn && handlers.fixture) {
+    // Round the lamp, as far again as it's big (the light fades out at its edges).
+    const pad = Math.max(rmax, zmax - zmin) * 0.9 + 30;
+    const box = [-(rmax + pad), zmin - pad, rmax + pad, zmax + pad].map((v) => Math.round(v));
+    const job = lightScene(result, parts, handlers.fixture, light, hidden, offsets, box);
+    if (job.key !== glow.key || lastResult !== result) startLight(job);
+    node('rect', { x: 0, y: 0, width: W, height: H, class: 'plan-night', fill: `rgb(${NIGHT.join(',')})` });
+    const at = glow.result?.box || box;
+    node('image', { class: 'plan-glow', href: pictureOf(light.orders), x: X(at[0]).toFixed(1), y: Y(at[3]).toFixed(1), width: ((at[2] - at[0]) * k).toFixed(1), height: ((at[3] - at[1]) * k).toFixed(1), preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   }
   if (fittings) {
     const g = node('g', { class: 'plan-fixture', 'aria-hidden': 'true' });
     for (const [name, outline] of [['socket', fittings.socket], ['cap', fittings.cap], ['bulb', fittings.bulb]]) {
-      node('polygon', { points: line(outline.map(([r, z]) => [X(r), Y(z)])), class: `plan-${name}` }, g);
+      const shape = node('polygon', { points: line(outline.map(([r, z]) => [X(r), Y(z)])), class: `plan-${name}` }, g);
+      // Lit: the glass glows in the light's colour.
+      if (name === 'bulb' && lightOn && light) shape.setAttribute('style', `fill: rgb(${light.rgb.map((c) => Math.round(255 * Math.min(1, c) ** (1 / 2.2))).join(',')}); fill-opacity: 1`);
     }
     for (const edge of fittings.cable) node('polyline', { points: line(edge.map(([r, z]) => [X(r), Y(z)])), class: 'plan-cable' }, g);
+  }
+  if (kit) {
+    const g = node('g', { class: 'plan-kit', 'aria-hidden': 'true' });
+    kit.wires.forEach((wire, i) => node('polyline', { points: line(wire.map(([r, z]) => [X(r), Y(z)])), class: `plan-kit-wire ${i ? 'black' : 'red'}${kit.wiresReach ? '' : ' short'}` }, g));
+    for (const [name, outline] of [['board', kit.board], ['cell', kit.cell], ['usb', kit.usb], ...kit.button.map((b) => ['button', b])]) {
+      node('polygon', { points: line(/** @type {number[][]} */ (outline).map(([r, z]) => [X(r), Y(z)])), class: `plan-kit-${name}` }, g);
+    }
   }
 
   // The parts, the selected one with a halo; the others a little fainter while one is selected.
@@ -778,13 +948,15 @@ function paint() {
   }
   host.append(svg);
 
-  // The add buttons: a pair (up, down) beside every free port of the selected part (of the only
-  // part, when there's one), on the face's side of the wall (outside to the right of it, inside
-  // to the left), a stem to where it screws on. The other parts' free ports are dots.
+  // The add buttons, on the face's side of the wall (outside to the right of it, inside to the
+  // left), a stem to where it screws on. With one part, or one selected: a pair (up, down) at each
+  // of its free ports (the other parts' free ports are dots). With several and none selected:
+  // one small `+` at every free port, that opens into its pair.
   const active = selected ?? (partNames.size === 1 ? [...partNames][0] : null);
   const dirAsk = askOf(component, 'direction');
   const ways = dirAsk ? dirAsk.choices.map(String) : [''];
-  /** @type {{ port: any, along: number, ways: string[], ax: number, ay: number, x: number, y: number, w: number, h: number, side: number }[]} */
+  const pairH = ways.length * BUTTON + (ways.length - 1) * 2;
+  /** @type {{ port: any, along: number, ways: string[], ax: number, ay: number, x: number, y: number, w: number, h: number, side: number, folded: boolean }[]} */
   const pills = [];
   /** @type {number[][]} */
   const dots = [];
@@ -796,18 +968,19 @@ function paint() {
     const ax = X(r);
     const ay = Y(za + inward * Math.min(4, port.value[3] / 4));
     // The project's own ports (the socket: no part) always take a shade.
-    if (port.part !== active && port.part !== '') {
+    if (active && port.part !== active && port.part !== '') {
       dots.push([ax, ay]);
       continue;
     }
-    const h = ways.length * BUTTON + (ways.length - 1) * 2;
-    pills.push({ port, along, ways, ax, ay, x: ax + side * (14 + BUTTON / 2), y: ay, w: BUTTON, h, side });
+    const folded = !active && port.part !== '' && ways.length > 1;
+    const [w, h] = folded ? [SMALL, SMALL] : [BUTTON, pairH];
+    pills.push({ port, along, ways, ax, ay, x: ax + side * (14 + w / 2), y: ay, w, h, side, folded });
   }
   // With no shade yet, the socket's own buttons are the first (or, a project without the socket
   // as a port, one button there).
   if (empty && !pills.some((p) => p.port && p.port.part === '')) {
     const ways0 = dirAsk ? [String(dirAsk.value)] : [''];
-    pills.push({ port: null, along: 0, ways: ways0, ax: X(0), ay: Y(0), x: X(0) + 14 + BUTTON / 2, y: Y(0) - BUTTON / 2, w: BUTTON, h: BUTTON, side: 1 });
+    pills.push({ port: null, along: 0, ways: ways0, ax: X(0), ay: Y(0), x: X(0) + 14 + BUTTON / 2, y: Y(0) - BUTTON / 2, w: BUTTON, h: BUTTON, side: 1, folded: false });
   }
   spread(pills, W, H - (barred ? BAR : 0), inset.top - INSET.top);
   if (pills.length || dots.length) {
@@ -824,24 +997,55 @@ function paint() {
     }
     host.append(stems);
   }
+  /** @type {(() => void)[]} */
+  const folds = [];
   for (const p of pills) {
     const where = p.port ? (p.port.part ? `${p.port.part} · ${p.port.label}` : p.port.label) : 'first';
-    const group = el('div', { className: `plan-add${p.side < 0 ? ' inside' : ''}`, role: 'group', 'aria-label': `Add ${String(component?.label || 'part').toLowerCase()}: ${where}` });
-    group.style.left = `${p.x - p.w / 2}px`;
-    group.style.top = `${p.y - p.h / 2}px`;
-    for (const way of p.ways) {
-      const label = `Add ${String(component?.label || 'part').toLowerCase()}: ${where}${way ? `, going ${way}` : ''}`;
-      const b = el('button', { type: 'button', className: 'plan-add-btn', 'aria-label': label, title: label, 'data-way': way, 'data-port': p.port?.name ?? '' });
-      b.append(addIcon(way));
+    const what = `Add ${String(component?.label || 'part').toLowerCase()}: ${where}`;
+    const group = el('div', { className: `plan-add${p.side < 0 ? ' inside' : ''}`, role: 'group', 'aria-label': what });
+    const place = (w, h) => {
+      // Opened, a small `+` grows into its pair from its wall's side, kept inside the plan.
+      const x = p.x - p.side * (p.w / 2) + p.side * (w / 2);
+      group.style.left = `${Math.min(W - w - 4, Math.max(4, x - w / 2))}px`;
+      group.style.top = `${Math.min(H - h - 4, Math.max(4, p.y - h / 2))}px`;
+    };
+    const pair = () => {
+      group.replaceChildren();
+      group.classList.remove('folded');
+      group.classList.toggle('open', p.folded);
+      for (const way of p.ways) {
+        const label = `${what}${way ? `, going ${way}` : ''}`;
+        const b = el('button', { type: 'button', className: 'plan-add-btn', 'aria-label': label, title: label, 'data-way': way, 'data-port': p.port?.name ?? '' });
+        b.append(addIcon(way));
+        b.addEventListener('click', () => {
+          /** @type {Record<string, unknown>} */
+          const values = {};
+          if (way) values.direction = way;
+          if (p.along > 0) values.along = p.along;
+          handlers.onAdd({ port: p.port, values });
+        });
+        group.append(b);
+      }
+      place(BUTTON, pairH);
+    };
+    const fold = () => {
+      group.replaceChildren();
+      group.classList.add('folded');
+      group.classList.remove('open');
+      const b = el('button', { type: 'button', className: 'plan-add-btn plan-add-more', 'aria-label': what, title: what, 'aria-expanded': 'false', 'data-port': p.port?.name ?? '' });
+      b.append(addIcon(''));
       b.addEventListener('click', () => {
-        /** @type {Record<string, unknown>} */
-        const values = {};
-        if (way) values.direction = way;
-        if (p.along > 0) values.along = p.along;
-        handlers.onAdd({ port: p.port, values });
+        for (const f of folds) f();
+        pair();
+        group.querySelector('button')?.focus();
       });
       group.append(b);
-    }
+      place(SMALL, SMALL);
+    };
+    if (p.folded) {
+      fold();
+      folds.push(() => !group.classList.contains('folded') && fold());
+    } else pair();
     host.append(group);
   }
 
@@ -861,14 +1065,27 @@ function paint() {
     b.addEventListener('click', () => handlers.onFittings?.(!fittingsShown));
     host.append(b);
   }
-  // The light: its button, and while it's on its bar (the bulb, which rays show, where the light goes).
+  // The light: its button; the bulb's bar (which bulb, and while the light shows, which light
+  // and where it goes).
+  host.classList.toggle('lit', lightOn);
   if (light) {
     const label = light.on ? 'Hide the light' : 'Show the light';
     const b = el('button', { type: 'button', className: 'plan-light-btn', 'aria-pressed': String(light.on), 'aria-label': label, title: label });
     b.append(raysIcon());
     b.addEventListener('click', () => light.onLight(!light.on));
     host.append(b);
-    if (trace) host.append(lightBar(light, trace.out));
+    if (topBar) host.append(lightBar(light));
+  }
+
+  // The cordless kit: its button; while it shows, its bar (which end its base is at, and whether
+  // it fits).
+  if (handlers.kit && handlers.fixture) {
+    const label = kitOn ? 'Hide the cordless kit' : 'Show the cordless kit';
+    const b = el('button', { type: 'button', className: 'plan-kit-btn', 'aria-pressed': String(kitOn), 'aria-label': label, title: label });
+    b.append(batteryIcon());
+    b.addEventListener('click', () => handlers.kit?.onKit(!kitOn));
+    host.append(b);
+    if (kitOn) host.append(kitBar(kit, handlers.kit, Boolean(barred)));
   }
 
   if (markOn) host.append(markBar(result, markOn, markPart(markOn, partNames), handlers));
@@ -923,13 +1140,12 @@ function markBar(result, mark, part, handlers) {
 
 /** A bulb on its socket, outlined (the fittings' button). */
 /**
- * The light's bar: the bulb in the socket, which rays show (direct, after 1, 2, 3+ walls), and
- * where the light goes (down, sideways, up; the rest taken by the walls and the socket).
+ * The bulb's bar: the bulb in the socket; while the light shows, which light shows (direct, after
+ * 1, 2, 3+ walls) and where it goes (down, sideways, up; the rest taken by the walls and the socket).
  * @param {PlanLight} light
- * @param {{ down: number, side: number, up: number, lost: number }} out
  */
-function lightBar(light, out) {
-  const bar = el('div', { className: 'plan-light-bar', role: 'group', 'aria-label': 'Light' });
+function lightBar(light) {
+  const bar = el('div', { className: 'plan-light-bar', role: 'group', 'aria-label': light.on ? 'Light' : 'Bulb' });
   if (light.bulbs.length > 1) {
     const select = el('select', { 'aria-label': 'Bulb', title: 'Bulb' });
     for (const { id, label } of light.bulbs) select.append(el('option', { value: id, text: label }));
@@ -937,7 +1153,8 @@ function lightBar(light, out) {
     select.addEventListener('change', () => light.onBulb(/** @type {HTMLSelectElement} */ (select).value));
     bar.append(select);
   }
-  const chips = el('div', { className: 'plan-light-orders', role: 'group', 'aria-label': 'Rays shown' });
+  if (!light.on) return bar;
+  const chips = el('div', { className: 'plan-light-orders', role: 'group', 'aria-label': 'Light shown' });
   for (const [order, label] of ORDERS) {
     const on = light.orders.includes(/** @type {number} */ (order));
     const name = order === 0 ? 'Direct light' : `Light after ${label} wall${order === 1 ? '' : 's'}`;
@@ -949,8 +1166,7 @@ function lightBar(light, out) {
     chips.append(chip);
   }
   bar.append(chips);
-  const pct = (v) => `${Math.round(100 * v)} %`;
-  const goes = el('div', { className: 'plan-light-out', text: `↓ ${pct(out.down)} · ↔ ${pct(out.side)} · ↑ ${pct(out.up)} · taken ${pct(out.lost)}` });
+  const goes = el('div', { className: 'plan-light-out', text: readout() });
   goes.title = 'Of the bulb’s light: down, sideways, up; taken by the walls and the socket';
   bar.append(goes);
   return bar;
@@ -967,6 +1183,41 @@ function raysIcon() {
     svg.append(path);
   }
   return svg;
+}
+
+/** A battery, outlined (the cordless kit's button). */
+function batteryIcon() {
+  return icon('M4 8h14v8H4zM18 10.5h2v3h-2M7 10.5v3M10 10.5v3');
+}
+
+/**
+ * The cordless kit's bar: where its base is (under the bulb, or at the cable's end), and how it
+ * fits there: the walls round it (the board's 70 mm in), the button's reach (bases 86 to 96 mm),
+ * the wires (300 mm, and past the socket).
+ * @param {ReturnType<typeof wirelessKit>} kit
+ * @param {PlanKit} cfg
+ * @param {boolean} barred another bar along the plan's foot
+ */
+function kitBar(kit, cfg, barred) {
+  const bar = el('div', { className: `plan-kit-bar${barred ? ' raised' : ''}`, role: 'group', 'aria-label': 'Cordless kit' });
+  const select = el('select', { 'aria-label': 'Base', title: 'Base' });
+  for (const [value, text] of [['bulb', 'Bulb end'], ['cable', 'Cable end']]) select.append(el('option', { value, text }));
+  /** @type {HTMLSelectElement} */ (select).value = cfg.at;
+  select.addEventListener('change', () => cfg.onAt(/** @type {HTMLSelectElement} */ (select).value === 'cable' ? 'cable' : 'bulb'));
+  bar.append(select);
+  if (!kit) return bar;
+  const mm = (v) => `${Math.round(v)}`;
+  const [lo, hi] = WIRELESS.buttonBase;
+  const base = kit.base === null ? '–' : mm(kit.base);
+  const items = [
+    [kit.fits, `Ø${base}`, `Board Ø${WIRELESS.board} in a base Ø${base} mm`],
+    [kit.reaches, 'Button', `Button: bases Ø${lo}–${hi} mm; here Ø${base}`],
+    kit.pastSocket
+      ? [false, 'Wires', `Wires: no room past the socket (Ø${mm(kit.room ?? 0)} round it)`]
+      : [kit.wireLength <= WIRELESS.wires, `${mm(kit.wireLength)} mm`, `Wires: ${mm(kit.wireLength)} of ${WIRELESS.wires} mm`],
+  ];
+  for (const [ok, text, title] of items) bar.append(el('span', { className: `plan-kit-check ${ok ? 'ok' : 'warn'}`, text: `${ok ? '✓' : '✗'} ${text}`, title: String(title), 'aria-label': `${ok ? '' : '✗ '}${title}` }));
+  return bar;
 }
 
 function bulbIcon() {
@@ -1076,9 +1327,12 @@ function partBar(result, name, component, handlers) {
   // The `@ask` settings, a list (the shape) before a flip (up, down).
   const asked = new Set((component?.ask || []).map((p) => p.name));
   const askedHere = params.filter((p) => asked.has(own(p)) && p.kind === 'choice').sort((a, b) => b.choices.length - a.choices.length);
+  // A shade in between (a blend) has its shape from the shades round it.
+  const blend = values[`${name}.shape`] === 'blend';
   for (const p of askedHere) {
     const key = own(p);
     const value = String(p.value);
+    if (key === 'shape' && blend) continue;
     if (p.choices.length === 2) {
       const next = String(p.choices.find((c) => String(c) !== value));
       const arrows = value === 'up' || value === 'down';
@@ -1088,11 +1342,23 @@ function partBar(result, name, component, handlers) {
       b.addEventListener('click', () => handlers.onSet(name, { [key]: next }));
       bar.append(b);
     } else {
-      const select = /** @type {HTMLSelectElement} */ (el('select', { className: 'plan-bar-select', 'data-set': key, 'aria-label': p.label, title: p.label }, p.choices.map((c) => el('option', { value: String(c), text: String(c) }))));
+      // (A blend is made by "Shades in between", not chosen.)
+      const choices = p.choices.filter((c) => !(key === 'shape' && c === 'blend'));
+      const select = /** @type {HTMLSelectElement} */ (el('select', { className: 'plan-bar-select', 'data-set': key, 'aria-label': p.label, title: p.label }, choices.map((c) => el('option', { value: String(c), text: String(c) }))));
       select.value = value;
       select.addEventListener('change', () => handlers.onSet(name, { [key]: select.value }));
       bar.append(select);
     }
+  }
+  // On another shade: how many shades in between (blending from that one into this one).
+  const between = params.find((p) => own(p) === 'between');
+  const on = String(values[`${name}.mount`] ?? '').split('.')[0];
+  if (between && !blend && partNamesOf(result).has(on)) {
+    const label = `Shades in between (blending from ${on} into ${name})`;
+    const select = /** @type {HTMLSelectElement} */ (el('select', { className: 'plan-bar-select', 'data-set': 'between', 'aria-label': label, title: label }, Array.from({ length: 31 }, (_, k) => el('option', { value: String(k), text: `${k} between` }))));
+    select.value = String(Math.round(Number(between.value) || 0));
+    select.addEventListener('change', () => handlers.onSet(name, { between: Number(select.value) }));
+    bar.append(select);
   }
   bar.append(tool('settings', ICONS.settings, `${name}: settings`, () => handlers.onOpen(name)), tool('remove', ICONS.remove, `Remove ${name}`, () => handlers.onRemove(name)));
   // Its on/off settings that apply (a straight end, …).
@@ -1106,6 +1372,11 @@ function partBar(result, name, component, handlers) {
   }
   bar.append(tool('close', ICONS.close, 'Done', () => handlers.onSelect(null)));
   return bar;
+}
+
+/** The project's parts' names. */
+function partNamesOf(result) {
+  return new Set((result.partList || []).map((p) => p.name));
 }
 
 /**
@@ -1136,7 +1407,7 @@ export function shadeDefaults(shape, port) {
   const values = { direction: port[2] < 0 ? 'up' : 'down' };
   // Outside it opens out (as the template's shade does from the socket); inside, it narrows.
   const out = (extra) => d(inside ? 2 * r - extra / 2 : 2 * r + extra);
-  if (['cone', 'bell', 'dome', 'own'].includes(shape)) values.opening = out(104);
+  if (['cone', 'bell', 'dome', 'own', 'log spiral'].includes(shape)) values.opening = out(104);
   if (['sphere', 'flat sphere'].includes(shape)) {
     values.sphere = d(2 * r + (inside ? 20 : 154));
     values.opening = out(104);
