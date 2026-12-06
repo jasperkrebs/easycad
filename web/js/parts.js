@@ -670,8 +670,8 @@ const DRAWN = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity
 
 /**
  * The plan as it's shown, as a PNG (a data URL), at `scale` times the screen: the parts where
- * they are (taken apart too), their names, the axis; not the controls (add buttons, zoom, the
- * bar) nor the marks.
+ * they are (taken apart too), their names, the axis, the light when it shows; not the controls
+ * (add buttons, zoom, the bar) nor the marks.
  * @param {HTMLElement} host
  * @param {number} [scale]
  * @returns {Promise<string>}
@@ -685,6 +685,26 @@ export async function capturePlan(host, scale = 2) {
   ctx.fillStyle = getComputedStyle(host).backgroundColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const svg = host.querySelector(':scope > svg:not(.plan-stems)');
+  // The light (when it shows): its dark ground and its picture painted here, under the drawing,
+  // rather than left inside the SVG, where Safari leaves a picture out when it draws the SVG.
+  const lit = svg?.querySelector('image.plan-glow');
+  const night = svg?.querySelector('rect.plan-night');
+  if (night) {
+    ctx.fillStyle = night.getAttribute('fill') || '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  const href = lit?.getAttribute('href');
+  if (svg && lit && href) {
+    const pic = new Image();
+    pic.src = href;
+    await pic.decode();
+    const at = lit.getBoundingClientRect();
+    const box = svg.getBoundingClientRect();
+    const sx = canvas.width / (box.width || 1);
+    const sy = canvas.height / (box.height || 1);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pic, (at.left - box.left) * sx, (at.top - box.top) * sy, at.width * sx, at.height * sy);
+  }
   if (svg) {
     const copy = /** @type {SVGSVGElement} */ (svg.cloneNode(true));
     // Each element's look, from the page's styles, written onto the copy.
@@ -695,7 +715,7 @@ export async function capturePlan(host, scale = 2) {
       const css = DRAWN.map((k) => `${k}:${style.getPropertyValue(k)}`).join(';');
       to[i].setAttribute('style', css);
     });
-    for (const n of copy.querySelectorAll('.plan-mark, .plan-hit, .plan-halo, title')) n.remove();
+    for (const n of copy.querySelectorAll('.plan-mark, .plan-hit, .plan-halo, title, image.plan-glow, rect.plan-night')) n.remove();
     // Every part as plainly as the others, selected or not (one hidden from the 3D view stays
     // faint, as it's shown).
     for (const n of copy.querySelectorAll('.plan-part.dim:not(.off) .plan-wall')) /** @type {SVGElement} */ (n).style.opacity = '0.92';

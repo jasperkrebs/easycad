@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-05: the plan's light traced in 3D, and kept in the PNG (claude/stoic-rubin-a9kl9m)
+
+- The plan's light (`web/js/light2d.js`) follows each particle in 3D through the walls turned
+  round the axis (exact ray–cone crossings), and the picture is the light through each cell's
+  ring round the axis: it falls off with the distance squared, as light does; the made-up
+  fall-off and the ring weighting of the shares are gone. The glass sends light by area.
+- The view's PNG keeps the light: its dark ground and picture are painted onto the canvas under
+  the drawing (Safari left the picture inside the SVG out).
+- Open: a wall is still its centre line, every plastic gives back 85 %.
+
 ## 2026-12-05: log spiral shades (PH), and walls past 90° on the robot (claude/stoic-rubin-a9kl9m)
 
 - **Log spiral** shade shape in the lamp ([lamp-builder.md](lamp-builder.md)): a logarithmic
