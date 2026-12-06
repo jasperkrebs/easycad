@@ -8,6 +8,13 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-06: the plan's light reaches the edges of the view (claude/stoic-rubin-a9kl9m)
+
+- The light was worked out only in a box round the lamp, so with few or no shades it stopped
+  in a rectangle round the bulb. The box now covers the whole view and a quarter more (where
+  it fades out, out of sight), rounded out to steps of the view's size, so a small pan doesn't
+  start it again.
+
 ## 2026-12-06: no dark line down the middle of the plan's light (claude/stoic-rubin-a9kl9m)
 
 - The light's picture showed a dark line on the axis: each point's light was divided by its

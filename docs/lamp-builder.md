@@ -253,6 +253,9 @@ The lamp builder is a new template, **Lamp**.
   - **Light** (5 Dec 2026, redone the same day; the rays button under the bulb button): a picture
     of where the bulb's light goes in the section, on a dark ground, like the light illustrations
     made for the Thread Lamp (`web/js/light2d.js`, worked out in a worker, `light.worker.js`).
+    It covers everything the plan shows and a quarter more past its edges (6 Dec 2026; before,
+    only round the lamp, so a bulb without shades lit a rectangle), worked out again when a
+    pan or zoom takes the view past that.
     90,000 light particles leave the frosted glass from all over its surface (by area: a pear and
     a tube alike), each spread round its way out by the cosine law, and are **followed in 3D**
     (since 5 Dec 2026; before, in the flat section): each wall is its profile

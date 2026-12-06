@@ -865,7 +865,16 @@ function paint() {
   if (light && lightOn && handlers.fixture) {
     // Round the lamp, as far again as it's big (the light fades out at its edges).
     const pad = Math.max(rmax, zmax - zmin) * 0.9 + 30;
-    const box = [-(rmax + pad), zmin - pad, rmax + pad, zmax + pad].map((v) => Math.round(v));
+    // As far as the plan shows, and a quarter more (the light fades out at the box's edges, out
+    // of sight), rounded out to steps of the view's size so a small pan doesn't start it again.
+    // Never less than round the lamp. Even round the axis (the light is mirrored across it).
+    const seenX = Math.max(Math.abs(X(0)), Math.abs(W - X(0))) / k;
+    const [seenLo, seenHi] = [(Y(0) - H) / k, Y(0) / k];
+    const span = Math.max(2 * seenX, seenHi - seenLo);
+    const q = 10 ** Math.floor(Math.log10(Math.max(1, span))) / 2;
+    const out = (v, up) => (up ? Math.ceil(v / q) : Math.floor(v / q)) * q;
+    const R = out(Math.max(rmax + pad, 1.25 * seenX), true);
+    const box = [-R, out(Math.min(zmin - pad, seenLo - 0.25 * span), false), R, out(Math.max(zmax + pad, seenHi + 0.25 * span), true)].map((v) => Math.round(v));
     const job = lightScene(result, parts, handlers.fixture, light, hidden, offsets, box);
     if (job.key !== glow.key || lastResult !== result) startLight(job);
     node('rect', { x: 0, y: 0, width: W, height: H, class: 'plan-night', fill: `rgb(${NIGHT.join(',')})` });
