@@ -1,27 +1,19 @@
 easycad 0.1
 project "Champagne glass"
 printer "Bambu P1P 0.4"
-note "A straight cylinder with a glass inside it: the bowl holds the drink, the stem runs down to the foot, and both are a second wall inside the cylinder, held to it by ribs. Each layer is one line, as the Petal's: the outer wall round (rising a layer a turn, no seam), and at each rib the line turns in, runs round the glass's wall (two lines thick) across its sector and back out. Air pockets between the walls; under the rim they close at the max overhang until the layers are solid."
-note "The foot, the bowl's floor and a solid stem are flat spirals, joined to the line by one travel a layer. The settings window draws the inside with handles. Printed on a Bambu P1S with the P1P's profile (same bed and motion); a printed glass isn't food-safe as it is."
+note "The Petal's wings around a glass: a straight cylinder outside and, every layer, the Petal's wing-zone layer as one line. The outer wall rises a layer a turn with no seam; at each of two entries the line turns in through the Petal's slot, out along the middle ring to a tip, round onto the inner ring and along it to the other tip, back along the middle ring and out. The wings reach all the way round, their tips running a little past each other so the beads fuse: the inner rings are the glass's wall, and its inside follows the curve you draw, from the bed to the top."
+note "Open between the cylinder and the wings at both ends, as the Petal is. The glass's bottom is a flat spiral on the bed inside the inner ring. Printed on a Bambu P1S with the P1P's profile (same bed and motion); a printed glass isn't food-safe as it is."
 
 group "Glass"
-param height     = 220 mm in 40..256 step 1       "Height"
-param diameter   = 70 mm  in 20..256 step 0.5     "Outer Ø"
-param profile    = [[0, 3.5], [0.44, 3.5], [0.5, 9], [0.6, 17], [0.75, 24], [0.9, 26.5], [1, 26]] "Inside: [height 0..1, radius of the glass's inside (the drink, the stem's outside), 1 for a corner]"
-param bowl       = 100 mm in 0..256 step 0.5      "Bowl starts at (below: the stem)"
-param bowl_floor = 1.2 mm in 0.2..20 step 0.2     "Bowl floor"
-param solid_stem = true                           "Solid stem"
-
-group "Structure"
-param ribs         = 4      in 1..12 step 1       "Ribs"
-param rotation     = 0 deg  in 0..359 step 1      "Rib rotation"
-param foot         = 1.2 mm in 0..20 step 0.2     "Solid foot"
-param rim          = 2 mm   in 0..40 step 0.5     "Solid under the rim"
-param max_overhang = 45 deg in 10..80 step 1      "Max overhang (the pockets close at it; the inside is checked against it)"
+param height   = 220 mm in 40..256 step 1    "Height"
+param diameter = 70 mm  in 20..256 step 0.5  "Outer Ø"
+param profile  = [[0, 6], [0.15, 12], [0.5, 22], [0.85, 26.5], [1, 26]] "Inside: [height 0..1, radius of the glass's inside, 1 for a corner]"
+param bottom   = 1.2 mm in 0.2..20 step 0.2  "Bottom (a spiral on the bed)"
 
 group "Print"
-param line       = 0.45 mm in 0.3..1 step 0.01   "Line width"
+param line       = 0.45 mm in 0.3..1 step 0.01    "Line width"
 param layer      = 0.2 mm  in 0.08..0.4 step 0.02 "Layer height"
+param overlap    = 0.25 mm in 0..1 step 0.05      "Wing tips overlap (so they fuse)"
 param flow       = 6       in 1..20               "Flow (mm³/s)"
 param resolution = "draft" of ["draft", "fine"]   "Resolution"
 
@@ -30,25 +22,23 @@ fine     = less(abs(index_of(["draft", "fine"], resolution) - 1), 0.5)
 step_len = pick(fine, 2, 5)
 sag      = pick(fine, 0.03, 0.1)
 
-# ---- The glass as lines (each carrying its bead), the block's outline, and what came out:
-# [layers, steepest lean of the inside (°), where (mm), inside pushed in, thinnest from the
-# cavity to the outside (mm), volume to the brim (ml), solid from (mm), widest pocket (mm),
-# tightest sector on the inner ring (mm)].
-lines   = double_wall(profile, height, diameter, bowl: bowl, floor: bowl_floor, foot: foot, rim: rim, ribs: ribs, rotation: rotation, solid_stem: solid_stem, max_overhang: max_overhang, line: line, layer: layer, step: step_len, tolerance: sag, output: "path")
-outline = double_wall(profile, height, diameter, bowl: bowl, floor: bowl_floor, foot: foot, rim: rim, ribs: ribs, rotation: rotation, solid_stem: solid_stem, max_overhang: max_overhang, line: line, layer: layer, step: step_len, tolerance: sag, output: "outline")
-info    = double_wall(profile, height, diameter, bowl: bowl, floor: bowl_floor, foot: foot, rim: rim, ribs: ribs, rotation: rotation, solid_stem: solid_stem, max_overhang: max_overhang, line: line, layer: layer, step: step_len, tolerance: sag, output: "info")
+# ---- The glass as lines (each carrying its bead), its inside, and what came out:
+# [layers, inside pushed in, the most the inner ring moves in or out a layer (mm), where (mm),
+# the drink's volume (ml)].
+lines  = petal_glass(profile, height, diameter, bottom: bottom, overlap: min(overlap, line), line: line, layer: layer, step: step_len, tolerance: sag, output: "path")
+inside = petal_glass(profile, height, diameter, bottom: bottom, overlap: min(overlap, line), line: line, layer: layer, step: step_len, tolerance: sag, output: "inside")
+info   = petal_glass(profile, height, diameter, bottom: bottom, overlap: min(overlap, line), line: line, layer: layer, step: step_len, tolerance: sag, output: "info")
 
 checked = lines
-  |> require(less(bowl + bowl_floor, height - rim), "The bowl starts above the rim: lower it, or make the glass taller")
-  |> require(1 - item(info, 3), "The inside comes closer to the outside than the glass's wall, a pocket and the cylinder allow, so it was pushed in: a narrower inside or a wider cylinder", warn: true)
-  |> require(less(item(info, 1), max_overhang + 0.5), "The inside leans more than the max overhang in places (red in the editor), so the glass's rings hang off the ones below: a gentler curve there", warn: true)
-  |> require(greater(item(info, 8), 4 * line), "The sectors on the stem are under four lines wide: fewer ribs, or a thicker stem", warn: true)
+  |> require(1 - item(info, 1), "The inside comes closer to the outside than the two rings and the wall allow, so it was pushed in: a narrower inside or a wider cylinder", warn: true)
+  |> require(less(item(info, 2), line / 2 + 0.001), "The inside steps in or out more than half a line a layer in places (red in the editor), so the inner ring hangs off the one below: a gentler curve there", warn: true)
 
-# ---- Printed upright, the foot on the bed; each move extruded for its own bead.
+# ---- Printed upright, the bottom on the bed; each move extruded for its own bead.
 path_out = toolpath(checked, width: line, layer: layer, flow: flow, layers: item(info, 0))
-block    = revolve(outline)
+glass    = revolve(inside)
+wall     = revolve(polyline([[diameter / 2, 0, 0], [diameter / 2, 0, height]]))
 
-export block as "champagne-glass.stl"
+export glass as "champagne-glass.step"
 
-show block, path_out
+show glass, wall, path_out
 print path_out
