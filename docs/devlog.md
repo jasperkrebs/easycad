@@ -8,6 +8,13 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-06: no dark line down the middle of the plan's light (claude/stoic-rubin-a9kl9m)
+
+- The light's picture showed a dark line on the axis: each point's light was divided by its
+  own ring's size, clamped to a cell's width near the axis, which left the column on the axis
+  with about half the light of its neighbours. Now each column's ring is its exact size
+  (π·(rb² − ra²)), and the axis is lit as the columns beside it (a test).
+
 ## 2026-12-06: the socket turned round, and the cordless kit without a cable (claude/stoic-rubin-a9kl9m)
 
 - **Socket turned round** (`socket_turned` in the Lamp's Socket group): the holder end for end
