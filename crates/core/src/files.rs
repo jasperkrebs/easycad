@@ -20,6 +20,9 @@ pub enum Which {
     /// The bead centreline of one of the recipe's `print` lines, as JSON (`beads`): for a
     /// machine whose own pipeline plans the motion (a robot cell).
     Beads(usize),
+    /// The G-code of one of the recipe's `print` lines packaged for Bambu Lab's apps
+    /// (`.gcode.3mf`, [`crate::bambu`]): what Bambu Connect sends to a P1P.
+    Bambu(usize),
 }
 
 /// A file to save. `name` is empty when the recipe doesn't name it (the printed G-code; with
@@ -58,6 +61,32 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
             Ok(File {
                 name: format!("{}.json", print.name),
                 bytes: text.into_bytes(),
+            })
+        }
+        Which::Bambu(i) => {
+            if profile.robot.is_some() || profile.mode != gcode::Mode::Filament {
+                return Err("a Bambu file is for the Bambu P1P: choose it in the Print tab".into());
+            }
+            let print = e
+                .prints
+                .get(i)
+                .ok_or("this recipe doesn't print anything: add a line like `print path`")?;
+            let several = e.prints.len() > 1;
+            let title = if several {
+                format!("{title} — {}", print.name)
+            } else {
+                title.to_string()
+            };
+            let text = gcode::write(&print.path, profile, &title)?.text;
+            let info =
+                crate::bambu::Info::from_stats(&print.path.stats(), profile.filament.diameter);
+            Ok(File {
+                name: if several {
+                    print.name.clone()
+                } else {
+                    String::new()
+                },
+                bytes: crate::bambu::package(&text, &title, crate::bambu::P1P, &info),
             })
         }
         Which::Print(i) => {

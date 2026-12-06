@@ -58,6 +58,15 @@ test('traced in 3D: in the open the light falls off as the distance squared', ()
   assert.ok(near / far > 3.2 && near / far < 5, `${near / far}`);
 });
 
+test('the column on the axis is lit as the ones beside it (no dark line down the middle)', () => {
+  const res = simulateLight(scene(), 200000);
+  const cell = (res.box[2] - res.box[0]) / res.nx;
+  // Below the bulb, in the open: the axis's own column against the next few out.
+  const axis = lightIn(res, [0, -160, cell, -40]);
+  const beside = lightIn(res, [cell, -160, 5 * cell, -40]) / 4;
+  assert.ok(axis / beside > 0.8 && axis / beside < 1.25, `${axis / beside}`);
+});
+
 test('the same scene makes the same picture; another seed nearly the same', () => {
   const a = simulateLight(scene({ walls: [tube(50, -100, 100)] }), 3000);
   const b = simulateLight(scene({ walls: [tube(50, -100, 100)] }), 3000);

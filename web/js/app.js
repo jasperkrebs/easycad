@@ -69,7 +69,7 @@ const NOZZLE_KEY = 'easycad.nozzle';
 const CUSTOM_KEY = 'easycad.customColors';
 /** Whether the plan shows the lamp's fittings (socket, bulb, cable): 'on' (or unset) or 'off'. */
 const PLAN_FITTINGS_KEY = 'easycad.planFittings';
-/** Whether the plan shows the cordless kit in the lamp's base ('on' or unset), and at which end ('bulb' or 'cable'). */
+/** Whether the plan shows the cordless kit in the lamp's base ('on' or unset), and at which end ('bottom' or 'top'). */
 const PLAN_KIT_KEY = 'easycad.planKit';
 const PLAN_KIT_AT_KEY = 'easycad.planKitAt';
 /** The plan's light: shown or not, and which of its rays (direct, after 1, 2, 3+ walls). */
@@ -412,6 +412,13 @@ function renderExports(result) {
     const name = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${printExtension()}`;
     b.addEventListener('click', () => saveFile(i ? `print:${i}` : 'print', name, true));
     host.append(b);
+    // The P1P: the same G-code as Bambu's sliced file (.gcode.3mf), which Bambu Connect sends.
+    if (state.printer === 'p1p') {
+      const bambu = el('button', { className: 'btn', type: 'button', text: `Bambu Connect (.gcode.3mf)${several ? `: ${part.name}` : ''}`, title: 'The G-code packaged for Bambu Connect and Bambu Studio' });
+      const file = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}.gcode.3mf`;
+      bambu.addEventListener('click', () => saveFile(i ? `bambu:${i}` : 'bambu', file, true));
+      host.append(bambu);
+    }
   });
   result.exports.forEach((x, i) => {
     const b = el('button', { className: 'btn', type: 'button', text: x.file });
@@ -1241,7 +1248,7 @@ function renderPlanView(result) {
     kit: fixture
       ? {
           on: load(PLAN_KIT_KEY) === 'on',
-          at: load(PLAN_KIT_AT_KEY) === 'cable' ? 'cable' : 'bulb',
+          at: load(PLAN_KIT_AT_KEY) === 'top' ? 'top' : 'bottom',
           onKit: (on) => {
             save(PLAN_KIT_KEY, on ? 'on' : 'off');
             renderPlanView(result);

@@ -360,9 +360,9 @@ export function fitPlan() {
  * shown or not, and at which end of the lamp its base is.
  * @typedef {{
  *   on: boolean,
- *   at: 'bulb' | 'cable',
+ *   at: 'bottom' | 'top',
  *   onKit: (on: boolean) => void,
- *   onAt: (at: 'bulb' | 'cable') => void,
+ *   onAt: (at: 'bottom' | 'top') => void,
  * }} PlanKit
  */
 
@@ -865,7 +865,16 @@ function paint() {
   if (light && lightOn && handlers.fixture) {
     // Round the lamp, as far again as it's big (the light fades out at its edges).
     const pad = Math.max(rmax, zmax - zmin) * 0.9 + 30;
-    const box = [-(rmax + pad), zmin - pad, rmax + pad, zmax + pad].map((v) => Math.round(v));
+    // As far as the plan shows, and a quarter more (the light fades out at the box's edges, out
+    // of sight), rounded out to steps of the view's size so a small pan doesn't start it again.
+    // Never less than round the lamp. Even round the axis (the light is mirrored across it).
+    const seenX = Math.max(Math.abs(X(0)), Math.abs(W - X(0))) / k;
+    const [seenLo, seenHi] = [(Y(0) - H) / k, Y(0) / k];
+    const span = Math.max(2 * seenX, seenHi - seenLo);
+    const q = 10 ** Math.floor(Math.log10(Math.max(1, span))) / 2;
+    const out = (v, up) => (up ? Math.ceil(v / q) : Math.floor(v / q)) * q;
+    const R = out(Math.max(rmax + pad, 1.25 * seenX), true);
+    const box = [-R, out(Math.min(zmin - pad, seenLo - 0.25 * span), false), R, out(Math.max(zmax + pad, seenHi + 0.25 * span), true)].map((v) => Math.round(v));
     const job = lightScene(result, parts, handlers.fixture, light, hidden, offsets, box);
     if (job.key !== glow.key || lastResult !== result) startLight(job);
     node('rect', { x: 0, y: 0, width: W, height: H, class: 'plan-night', fill: `rgb(${NIGHT.join(',')})` });
@@ -879,7 +888,8 @@ function paint() {
       // Lit: the glass glows in the light's colour.
       if (name === 'bulb' && lightOn && light) shape.setAttribute('style', `fill: rgb(${light.rgb.map((c) => Math.round(255 * Math.min(1, c) ** (1 / 2.2))).join(',')}); fill-opacity: 1`);
     }
-    for (const edge of fittings.cable) node('polyline', { points: line(edge.map(([r, z]) => [X(r), Y(z)])), class: 'plan-cable' }, g);
+    // Cordless (the kit showing): no cable.
+    if (!kit) for (const edge of fittings.cable) node('polyline', { points: line(edge.map(([r, z]) => [X(r), Y(z)])), class: 'plan-cable' }, g);
   }
   if (kit) {
     const g = node('g', { class: 'plan-kit', 'aria-hidden': 'true' });
@@ -1191,7 +1201,7 @@ function batteryIcon() {
 }
 
 /**
- * The cordless kit's bar: where its base is (under the bulb, or at the cable's end), and how it
+ * The cordless kit's bar: where its base is (at the lamp's bottom or top), and how it
  * fits there: the walls round it (the board's 70 mm in), the button's reach (bases 86 to 96 mm),
  * the wires (300 mm, and past the socket).
  * @param {ReturnType<typeof wirelessKit>} kit
@@ -1201,9 +1211,9 @@ function batteryIcon() {
 function kitBar(kit, cfg, barred) {
   const bar = el('div', { className: `plan-kit-bar${barred ? ' raised' : ''}`, role: 'group', 'aria-label': 'Cordless kit' });
   const select = el('select', { 'aria-label': 'Base', title: 'Base' });
-  for (const [value, text] of [['bulb', 'Bulb end'], ['cable', 'Cable end']]) select.append(el('option', { value, text }));
+  for (const [value, text] of [['bottom', 'Base at the bottom'], ['top', 'Base at the top']]) select.append(el('option', { value, text }));
   /** @type {HTMLSelectElement} */ (select).value = cfg.at;
-  select.addEventListener('change', () => cfg.onAt(/** @type {HTMLSelectElement} */ (select).value === 'cable' ? 'cable' : 'bulb'));
+  select.addEventListener('change', () => cfg.onAt(/** @type {HTMLSelectElement} */ (select).value === 'top' ? 'top' : 'bottom'));
   bar.append(select);
   if (!kit) return bar;
   const mm = (v) => `${Math.round(v)}`;

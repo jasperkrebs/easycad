@@ -102,16 +102,23 @@ export function makeLight(scene) {
   const reach = Math.max(Math.abs(x0), Math.abs(x1));
   const surface = glowSurface(scene.glow || []);
   const step = 0.75 * cell;
-  // Near the axis a cell's ring is small: no smaller than a cell's width (else a few particles
-  // passing close to it light it up).
-  const minRing = cell;
+  // Each column's ring round the axis, as its size per cell of the cut (π·(rb² − ra²) / cell,
+  // which is 2π·r far out): exact down to the axis, so the column on it is lit as the ones
+  // beside it (taking each point's own radius made the light there too little or too much).
+  const ringSize = new Float64Array(nx);
+  for (let i = 0; i < nx; i++) {
+    const ra = Math.max(0, x0 + i * cell);
+    const rb = Math.max(0, x0 + (i + 1) * cell);
+    ringSize[i] = (Math.PI * (rb * rb - ra * ra)) / cell;
+  }
   const out = { down: 0, side: 0, up: 0, lost: 0 };
   let total = 0;
   let photons = 0;
 
   /**
    * The light along a piece of a 3D path into its order's grid, at each point's (radius, height):
-   * the length of path through a cell's ring round the axis per the ring's size (2π·r·cell²),
+   * the length of path through a cell's ring round the axis per the ring's size (π·(rb² − ra²)·cell,
+   * about 2π·r·cell²),
    * which is how much light there is there (its fluence), as a camera in a slightly hazy room
    * would see it in the cut.
    */
@@ -128,7 +135,8 @@ export function makeLight(scene) {
       const j = Math.floor((y1 - z) / cell);
       if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
       const k = 3 * (j * nx + i);
-      const f = step / (2 * Math.PI * Math.max(minRing, r));
+      if (!(ringSize[i] > 0)) continue;
+      const f = step / ringSize[i];
       grid[k] += rgb[0] * f;
       grid[k + 1] += rgb[1] * f;
       grid[k + 2] += rgb[2] * f;

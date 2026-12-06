@@ -113,3 +113,43 @@ pub(crate) fn after_turn(p: &crate::toolpath::Toolpath, i: usize) -> bool {
     }
     false
 }
+
+/// The Bambu file (`.gcode.3mf`) of a template on the P1P holds exactly the G-code the plain
+/// export makes, with its MD5; on the pellet printer there's none.
+#[test]
+fn the_bambu_file_holds_the_same_gcode() {
+    use crate::gcode::Mode;
+    let (_, src) = templates()
+        .into_iter()
+        .find(|(n, _)| n == "vessel.easycad")
+        .expect("the vessel template");
+    let e = evaluate(&src, Quality::Final);
+    let p1p = Profile {
+        mode: Mode::Filament,
+        center: [128.0, 128.0],
+        bed: [256.0, 256.0, 256.0],
+        ..Profile::default()
+    };
+    let gcode = make(&e, Which::Print(0), &p1p).unwrap().bytes;
+    let package = make(&e, Which::Bambu(0), &p1p).unwrap();
+    assert_eq!(package.name, "");
+    let files = crate::zip::read_stored(&package.bytes);
+    let get = |name: &str| {
+        files
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, b)| b.clone())
+            .unwrap()
+    };
+    assert_eq!(get("Metadata/plate_1.gcode"), gcode);
+    let md5: String = crate::bambu::md5(&gcode)
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect();
+    assert_eq!(get("Metadata/plate_1.gcode.md5"), md5.into_bytes());
+    let slice = String::from_utf8(get("Metadata/slice_info.config")).unwrap();
+    assert!(!slice.contains(r#"key="prediction" value="0""#), "{slice}");
+    assert!(!slice.contains(r#"key="weight" value="0.00""#), "{slice}");
+    // The pellet printer (the default profile) has no Bambu file.
+    assert!(make(&e, Which::Bambu(0), &Profile::default()).is_err());
+}

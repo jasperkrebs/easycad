@@ -81,11 +81,15 @@ export function fixtureGroup(fx, materials, cable = 500) {
   add('cap-insulator', lathe(down(capEnd.insulator), 32), materials.socket);
   add('cap-contact', lathe(down(capEnd.contact), 24), materials.cap);
   add('bulb', lathe(bulbProfile(fx).map(([r, d]) => [r, -(drop + CAP_SHOWS + d)]), 96), materials.bulb);
-  const top = fx.height + fx.glandH;
-  const wire = new THREE.CylinderGeometry(CABLE_D / 2, CABLE_D / 2, cable, 24, 1, false);
-  wire.rotateX(Math.PI / 2);
-  wire.translate(0, 0, top + cable / 2);
-  add('cable', wire, materials.cable);
+  // The cable up from the gland; none when the socket's turned round (its cable runs into the
+  // lamp, to a base or a battery, which aren't drawn).
+  if (!(/** @type {any} */ (fx).turned)) {
+    const top = fx.height + fx.glandH;
+    const wire = new THREE.CylinderGeometry(CABLE_D / 2, CABLE_D / 2, cable, 24, 1, false);
+    wire.rotateX(Math.PI / 2);
+    wire.translate(0, 0, top + cable / 2);
+    add('cable', wire, materials.cable);
+  }
   group.position.set(0, 0, fx.face);
   group.rotation.set(fx.up < 0 ? Math.PI : 0, 0, 0);
   return group;

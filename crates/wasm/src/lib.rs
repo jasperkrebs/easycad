@@ -140,7 +140,8 @@ pub fn remove_part(source: &str, name: &str) -> Result<String, JsError> {
     easycad_lang::remove_part(source, name).map_err(|m| JsError::new(&m))
 }
 
-/// Makes a file to save: `which` is `"print"` for the printed toolpath as G-code, `"beads"`
+/// Makes a file to save: `which` is `"print"` for the printed toolpath as G-code, `"bambu"`
+/// (`"bambu:1"` for another part) for that G-code as Bambu Lab's `.gcode.3mf`, `"beads"`
 /// (`"beads:1"` for another part) for its bead centreline as JSON, or the index
 /// of an `export` statement (STL for shapes, G-code for a toolpath). `profile` is the printer
 /// (see `easycad_core::gcode::Profile`; missing fields use EasyGCode's defaults). Returns
@@ -164,14 +165,20 @@ pub fn export_file(
     // "print" (the first part), "print:1" (another part), "beads:1" (a part's bead
     // centreline), or an export's index.
     let part = |n: &str| n.parse().map_err(|_| JsError::new("unknown part"));
-    if let Some(rest) = which.strip_prefix("beads") {
+    for (prefix, kind) in [
+        ("beads", Which::Beads as fn(usize) -> Which),
+        ("bambu", Which::Bambu),
+    ] {
+        let Some(rest) = which.strip_prefix(prefix) else {
+            continue;
+        };
         let i = match rest.strip_prefix(':') {
             Some(n) => part(n)?,
             None if rest.is_empty() => 0,
             None => return Err(JsError::new("unknown part")),
         };
         let e = easycad_core::evaluate(&source, Quality::Final);
-        let file = files::make(&e, Which::Beads(i), &profile).map_err(|m| JsError::new(&m))?;
+        let file = files::make(&e, kind(i), &profile).map_err(|m| JsError::new(&m))?;
         let out = Object::new();
         set(&out, "name", &JsValue::from_str(&file.name))?;
         set(&out, "data", &Uint8Array::from(file.bytes.as_slice()))?;

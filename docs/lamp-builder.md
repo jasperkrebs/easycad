@@ -230,8 +230,8 @@ The lamp builder is a new template, **Lamp**.
     battery kit drawn in the lamp's base, to see whether it has room. The board (Ø70, its USB-C
     port at the edge) 3 mm up on the base's floor, the 18650 cell over it (65 × 18.5), the
     button's arm out to the wall (it reaches bases 86 to 96 mm across), and the red and black
-    wires (300 mm) to the socket's cable end. The base is at one end of the lamp as it hangs:
-    **Bulb end** (the far end from the cable) or **Cable end**, on the lamp's last point there.
+    wires (300 mm) to the socket's cable end, and no cable. The base is at the lamp's **bottom**
+    or **top** as the plan draws it, on the lamp's last point there.
     Its bar checks three things: the walls' inside diameter round the kit (the board's 70 mm and
     1 mm each side in), the button (the wall at the board 86 to 96 mm inside) and the wires (300
     mm is enough, and, from the bulb end, whether they get past the socket: a shade screwed on
@@ -239,15 +239,23 @@ The lamp builder is a new template, **Lamp**.
     shade is selected. A preview only (`wirelessKit` in `web/js/fixture.js`); the base that
     holds it is a shade of its own (a closed tube on the lamp's straight end, say), and the kit
     then sits on its disc.
-    The kit takes 5 V bulbs only. From the bulb end the wires have to pass the socket: turn the
-    socket round (its cable end towards the base, the bulb pointing up into the lamp) or put the
-    base at the cable end.
+    The kit takes 5 V bulbs only. When the socket's cable end faces away from the base, the
+    wires have to pass the socket: turn it round (below).
+  - **Socket turned round** (Socket group, `socket_turned`, 6 Dec 2026): the holder sits where it
+    sat on the shade's start, end for end: its cable end into the lamp (down to a base, a battery),
+    the bulb out towards the start's end. The thread is the same either way round, so the shade
+    screws on as before. The fittings turn in every view (no cable in 3D: it runs into the
+    lamp), and the light's centre (the log spirals' focus) moves to past the turned face: the
+    holder's height (E27 55 mm, E14 45) and `light_at` the other way.
   - **Bulb** (5 Dec 2026): the bulb in the socket (the socket's own pear or a tube,
     [rendering.md](rendering.md)), chosen at the plan's top whether the light shows or not (and in
     the Render tab's Light group); the project's (kept in its file), shown in every view.
   - **Light** (5 Dec 2026, redone the same day; the rays button under the bulb button): a picture
     of where the bulb's light goes in the section, on a dark ground, like the light illustrations
     made for the Thread Lamp (`web/js/light2d.js`, worked out in a worker, `light.worker.js`).
+    It covers everything the plan shows and a quarter more past its edges (6 Dec 2026; before,
+    only round the lamp, so a bulb without shades lit a rectangle), worked out again when a
+    pan or zoom takes the view past that.
     90,000 light particles leave the frosted glass from all over its surface (by area: a pear and
     a tube alike), each spread round its way out by the cosine law, and are **followed in 3D**
     (since 5 Dec 2026; before, in the flat section): each wall is its profile

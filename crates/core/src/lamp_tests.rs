@@ -1833,6 +1833,13 @@ fn a_log_spiral_shade_meets_every_ray_at_the_spiral_angle() {
     // Its own light further in moves it.
     let deeper = set_values(&src, &[("light_at".into(), Literal::Number(80.0))]).unwrap();
     assert!(close(port(&run(&deeper), "main.start_out")[7], 140.0));
+    // The socket turned round: its face at the other end of the holder (55 mm back), the light
+    // past it the other way.
+    let turned = set_values(&src, &[("socket_turned".into(), Literal::Bool(true))]).unwrap();
+    assert!(close(
+        port(&run(&turned), "main.start_out")[7],
+        60.0 - 55.0 - 56.0
+    ));
 }
 
 /// Shades in between two log spirals are log spirals on the same light, part way between their
