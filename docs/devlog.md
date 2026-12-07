@@ -8,6 +8,13 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-07: the selected shade's add buttons no longer pile up (claude/stoic-rubin-a9kl9m)
+
+- On a phone, a shade with three free ports (main on the socket: start, end, socket) had three
+  up/down pairs that didn't fit above the shade's bar, so they were pushed on top of each other.
+  When pairs still overlap after being spread, they now fold into the small round `+`s that
+  open into their pair (as with no shade selected). Where they fit, nothing changes.
+
 ## 2026-12-06: the plan's light reaches the edges of the view (claude/stoic-rubin-a9kl9m)
 
 - The light was worked out only in a box round the lamp, so with few or no shades it stopped

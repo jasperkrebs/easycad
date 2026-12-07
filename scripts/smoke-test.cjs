@@ -583,7 +583,13 @@ async function saveFrom(page, selector) {
       await ready();
       await page.click('#plan .plan-bar .close');
       if (!(await barIs('main'))) failures.push(`${name}: the fillet's mark didn't select main (bar: ${await barFor()})`);
-      // One tap: a shade outside main's end, going up; it arrives selected.
+      // One tap: a shade outside main's end, going up; it arrives selected. Where the pairs
+      // don't fit (a phone), main's end has a small `+` that opens into its pair first.
+      const endMore = page.locator('#plan .plan-add-more[data-port="main.end_out"]');
+      if (await endMore.count()) {
+        if (await page.locator('#plan .plan-add:not(.folded)').count()) failures.push(`${name}: folded and open add buttons mixed`);
+        await endMore.click();
+      }
       await page.click('#plan .plan-add-btn[data-port="main.end_out"][data-way="up"]');
       if (!(await recipeHas(/^part cone = shade\(.*direction: "up".*mount: main\.end_out|^part cone = shade\(.*mount: main\.end_out.*direction: "up"/m))) failures.push(`${name}: the add button's shade: ${await partLines()}`);
       await ready();
