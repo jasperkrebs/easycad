@@ -43,7 +43,7 @@ node scripts/smoke-test.cjs [dir]  # headless Chromium, phone + desktop; screens
 node scripts/agent-test.cjs [dir]  # the Chat tab against a scripted stand-in for the AI
 node scripts/request-test.cjs [dir]  # feature requests: filed, shipped, the chat carries on
 node scripts/render-test.cjs [dir]   # the Render view: fittings, a path-traced render (slow on a software GPU)
-node --test agent-proxy/worker.test.mjs scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs   # the AI proxy, feature requests, printers, list settings, the sketcher's files, the Petal's editors, the Coil's physics, the glass's editor, the lamp's fittings and the plan's light
+node --test agent-proxy/worker.test.mjs scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs   # the AI proxy, feature requests, printers, list settings, the sketcher's files, the Petal's editors, the Coil's physics, the glass's editor, the Fruit bowl's, the lamp's fittings and the plan's light
 node --test scripts/prints.test.mjs   # the owner's approved prints still make their G-code (needs scripts/build-web.sh)
 python3 scripts/hand-checked-fixtures.py --check   # hand-checked G-code fixtures up to date
 FUZZ_CASES=5000 cargo test --release -p easycad-core --test fuzz   # a long round of damaged recipes (40 run with every `cargo test`)

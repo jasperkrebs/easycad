@@ -82,7 +82,8 @@ extrusion come from the adhesion tests.
 
 ## Editors
 
-The Coil's settings window (`web/js/coil.js`, wired in like the Petal's, `custom` in
+The Coil's settings window (`web/js/coil.js`, its shape drawn with the shared
+`web/js/profile-editor.js`, which the Fruit bowl uses too; wired in like the Petal's, `custom` in
 `renderSettings`) edits the same settings as the plain rows, so the recipe stays the source of
 truth:
 

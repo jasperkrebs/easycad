@@ -8,6 +8,20 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-09: the Fruit bowl, and the Coil's drawing tool shared (Brunos-branch)
+
+- **Fruit bowl** template ([fruit-bowl.md](fruit-bowl.md)): a footed bowl in one vase-mode line
+  for the Ginger G1, up the foot, in to the waist, out over a nearly flat dish; open through the
+  middle. From existing steps: `table_graph` for the drawn profile, `vase_revolve` with the
+  Lampshade's overhang compensation (layer height or width; surface slicing, experimental), the
+  Coil's start and brim, slower flow and more fan where it runs flat (`fan` by lean). Default:
+  500 × 120 mm, 96 layers, ~1,000 cm³ (~1.2 kg), ~2 h 20 min; its dish leans ~76° and warns past 70°.
+- **The Coil's drawing tool shared:** `web/js/profile-editor.js` (moved out of `coil.js`,
+  configured by the project: one profile or two sides, an optional band, the warning angle from a
+  setting). The Coil uses it as before; the Fruit bowl draws one profile, true to shape.
+- Tests: `scripts/fruit-bowl.test.mjs`; the smoke test opens the Fruit bowl.
+- Open: a test print (how flat with compensation, fan and flow; surface slicing).
+
 ## 2026-12-06: the plan's light reaches the edges of the view (claude/stoic-rubin-a9kl9m)
 
 - The light was worked out only in a box round the lamp, so with few or no shades it stopped

@@ -129,7 +129,7 @@ async function saveFrom(page, selector) {
       // Templates replace the project. Only EasyGCode's projects (and the shaker) are offered.
       await page.click('#tab-settings');
       const offered = await page.locator('#template option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
-      if (offered.join() !== 'lampshade,lamp,petal,coil,champagne-glass,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
+      if (offered.join() !== 'lampshade,lamp,petal,coil,champagne-glass,fruit-bowl,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
       if (await page.isVisible('#tab-graph')) failures.push(`${name}: the Graph tab is still there`);
       await page.selectOption('#template', 'vessel');
       // The project was edited, so the page asks before replacing it.
@@ -146,6 +146,14 @@ async function saveFrom(page, selector) {
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
       if (!(await page.locator('#settings .petal-editor canvas').count())) failures.push(`${name}: the glass has no editor for its inside`);
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-glass.png`), fullPage: name === 'phone' });
+
+      // The Fruit bowl opens with its profile drawn (fruit-bowl.js, the shared profile editor).
+      await page.selectOption('#template', 'fruit-bowl');
+      if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
+      await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Fruit bowl', null, { timeout: 15000 });
+      await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+      if (!(await page.locator('#settings .petal-editor canvas').count())) failures.push(`${name}: the Fruit bowl has no editor for its profile`);
+      if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-fruit-bowl.png`), fullPage: name === 'phone' });
 
       // A project file opens (a test recipe that isn't a template), and its shape saves as a
       // closed STL mesh.
