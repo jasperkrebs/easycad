@@ -18,7 +18,8 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   Thread Lampshade Sketcher's pendant, printable; it opens the sketcher's settings files,
   [petal.md](petal.md)) and the **Ampersand logo** (the logo drawn in one stroke, printed as one
   continuous line, its crossings interlaced, [logo.md](logo.md)) and the **Champagne glass** (the Petal's wings closed into a glass inside a
-  straight cylinder, [glass.md](glass.md)) and the **Nutcracker** (a cap and a key that screws
+  straight cylinder, [glass.md](glass.md)) and the **Fruit bowl** (a footed bowl in one line, its
+  nearly flat dish printed with overhang compensation, [fruit-bowl.md](fruit-bowl.md)) and the **Nutcracker** (a cap and a key that screws
   into it, flattening into a handle, [nutcracker.md](nutcracker.md)) and the **Coat hanger**
   (EasyGCode's, simpler: hooks on the front, two hanging pockets, [coat-hanger.md](coat-hanger.md))
   and the **Pedestal table** (a printed foot and top mount joining a wooden top and post, shown
@@ -127,6 +128,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
   floor lamp, linear pendant and screw part if wanted; Plan marks.
 - **Champagne glass** ([glass.md](glass.md)): a test print on the P1S (do the fused wing tips
   hold liquid, the wings through clear plastic).
+- **Fruit bowl** ([fruit-bowl.md](fruit-bowl.md)): a test print on the G1: how flat the dish can
+  go (compensation, fan, flow; surface slicing).
 - **Nutcracker** ([nutcracker.md](nutcracker.md)): printed (24 Nov) and done, in recycled PETG
   with a 3 mm nozzle on the G1 (the owner's notes: [printers.md](printers.md), "What the owner's
   prints taught"). Not reached: the thread's fit between the cap and the key; walls inconsistent
