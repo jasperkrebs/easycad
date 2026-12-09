@@ -32,6 +32,9 @@ group "Bottom"
 param bottom        = "fillet" of ["fillet", "staircase", "zipper", "spiral", "open"] "Bottom"
 param fillet        = 10 mm in 1..100               "Fillet height (bottom into wall)"  when bottom = "fillet"
 param bottom_layers = 3     in 1..20 step 1         "Bottom layers (ring fills)"  when bottom = ["staircase", "zipper", "spiral"]
+param bottom_extrusion = 100 % in 30..200            "Bottom extrusion (the flat bottom only; the wall stays at 100 %)"  when not bottom = "open"
+param start_extrusion  = 100 % in 10..150            "Wall start extrusion (where the wall leaves the flat bottom; 100 %: no ramp)"  when bottom = "fillet"
+param start_turns      = 1     in 0.25..5 step 0.25  "Wall start ramp length (turns to reach 100 %)"  when bottom = "fillet"
 
 group "Print"
 param layer = 0.6 mm in 0.1..2 step 0.05            "Layer height"
@@ -93,11 +96,17 @@ spiral   = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: 
 # ---- Bottoms. The fillet's flat part: a spiral from the centre out to where the fillet starts.
 flat     = outline |> scale(x: flat_s, y: flat_s)
 centre_out = link_rings(reverse(rings(flat, line)), "spiral", line)
-rounded  = join([toolpath(centre_out, width: line, layer: layer, flow: flow), spiral])
+# The wall leaves the flat bottom at full extrusion with almost no gap under it (the fillet
+# carries on from the printed bottom), so its first turn can lay more than there's room for at
+# the seam's angle. `start_extrusion` starts it lower (or higher) and ramps it to 100 % over
+# `start_turns` turns, by height above the bottom.
+ramp_in  = clamp((z - layer) / (start_turns * layer), 0, 1)
+started  = spiral |> adjust(extrude: start_extrusion + (1 - start_extrusion) * ramp_in)
+rounded  = join([toolpath(centre_out, width: line, layer: layer, flow: flow) |> adjust(extrude: bottom_extrusion), started])
 # Ring fills one line inside the wall, stacked; then the wall from the bed.
 style    = pick(filleted, "staircase", pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), bottom, "staircase"))
 fill     = link_rings(rings(offset(outline |> scale(x: bottom_scale, y: bottom_scale), -line), line), style, line)
-ringed   = join([toolpath(fill, width: line, layer: layer, flow: flow) |> stack(bottom_layers, lift: 0), spiral])
+ringed   = join([toolpath(fill, width: line, layer: layer, flow: flow) |> adjust(extrude: bottom_extrusion) |> stack(bottom_layers, lift: 0), spiral])
 path     = pick(filleted, rounded, pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), ringed, spiral))
 
 show wall, path
