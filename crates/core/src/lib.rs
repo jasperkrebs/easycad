@@ -72,3 +72,5 @@ mod pendant_tests;
 mod templates_tests;
 #[cfg(test)]
 mod toolbox_tests;
+#[cfg(test)]
+mod vessel_tests;
