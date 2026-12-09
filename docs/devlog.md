@@ -8,6 +8,17 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-09: the Spiral wall lamp (main)
+
+- **Spiral wall lamp** template ([spiral-wall-lamp.md](spiral-wall-lamp.md)): from Bruno's sketch,
+  a wall lamp printed flat on the Ginger G1 and heat-bent: screw ring, bend zone, socket ring
+  with an E27/E14 thread growing up from it (the Lampshade's helix), bend zone, and a gap-free
+  spiral shade whose layers turn opposite ways, closed by a turn of varying width into a true
+  circle. Existing steps only (`spiral` by turns, `skip`,
+  `helix`, `bead` for the shade's closing turn, `item` to alternate layers). Default ~278 cm³,
+  ~39 min, 8 layers.
+- Open: a test print (thread fit, the shade in clear PETG, the bends).
+
 ## 2026-12-09: the Fruit bowl, and the Coil's drawing tool shared (Brunos-branch)
 
 - **Fruit bowl** template ([fruit-bowl.md](fruit-bowl.md)): a footed bowl in one vase-mode line

@@ -1,0 +1,105 @@
+easycad 0.1
+project "Spiral wall lamp"
+printer "Ginger G1"
+note "A wall lamp printed flat in one piece, then heat-bent: a ring for the wall screw, a plain strip (the first bend zone), the socket ring with an E27 or E14 thread growing up from it, a second plain strip (the second bend zone), and the shade, a flat disc. Bent 90° at each zone, the screw ring lies on the wall, the arm stands out with the socket's axis upright, and the shade hangs parallel to the wall in front of the bulb."
+note "The shade is a flat spiral with its turns one line apart, so it has no gaps. Layer by layer the spiral turns the other way (the first counter-clockwise, the next clockwise), for a more even, diffusing disc in a clear material. The strip runs along its length, into the shade's edge; the rings are concentric rings round each hole."
+note "The socket's thread is the Lampshade's: a vase-mode helix whose layer height is the thread's pitch (E27 Ø40 × 2.5 mm, E14 Ø28 × 2 mm), its inner face on the socket's thread, rising from the top of the socket ring."
+
+group "Shade"
+param shade_d   = 250 mm   in 60..600 step 1     "Shade diameter"
+
+group "Socket"
+param socket       = "E27" of ["E27", "E14", "custom"] "Socket"
+param fit          = 0 mm    in -2..2 step 0.1     "Fit tolerance (− is tighter)"
+param thread_d     = 40 mm   in 5..100 step 0.1    "Custom thread diameter"  when socket = "custom"
+param thread_pitch = 2.5 mm  in 0.5..5 step 0.1    "Custom thread pitch"  when socket = "custom"
+param thread_h     = 15 mm   in 2..60 step 0.5     "Thread height (above the ring)"
+param socket_rings = 3       in 1..10 step 1       "Rings round the socket"
+param steady       = true                          "Steady flow in the thread's first turn (pellets)"
+
+group "Wall fixing"
+param screw_d      = 5 mm    in 2..12 step 0.5     "Screw hole diameter"
+param screw_rings  = 3       in 1..10 step 1       "Rings round the screw hole"
+
+group "Strip"
+param strip_w   = 36 mm    in 6..200 step 1      "Strip width"
+param bend_1    = 40 mm    in 0..300 step 1      "Bend zone 1 (screw ring to socket ring)"
+param bend_2    = 60 mm    in 0..300 step 1      "Bend zone 2 (socket ring to shade)"
+param overlap   = 50 %     in 0..100             "Strip runs into the shade and the rings (of a line)"
+
+group "Flat part"
+param layers    = 2        in 1..8 step 1        "Layers (the spiral turns the other way each layer)"
+param layer     = 2.5 mm   in 0.3..6 step 0.1    "Layer height"
+
+group "Print"
+param line      = 6 mm     in 1..12 step 0.1     "Line width"
+param flow      = 120      in 1..400             "Flow (mm³/s)"
+param fan_level = 30 %     in 0..100             "Part fan"
+param tolerance = 0.1 mm   in 0.01..1            "Chord tolerance"
+
+# ---- Where things are, along the strip (+X): the screw hole at the origin, then the socket,
+# then the shade's centre. Each ring is concentric rings one line apart; a ring's size is the
+# outer edge of its outermost bead.
+row     = index_of(["E27", "E14", "custom"], socket)
+pitch   = item([2.5, 2, thread_pitch], row)
+r_t     = (item([40, 28, thread_d], row) + fit + line) / 2
+r_s     = screw_d / 2 + line / 2
+screw_out  = r_s + (screw_rings - 1) * line + line / 2
+socket_out = r_t + (socket_rings - 1) * line + line / 2
+R       = shade_d / 2
+x_k     = screw_out + bend_1 + socket_out
+x_c     = x_k + socket_out + bend_2 + R
+
+# ---- The shade: a spiral from its centre out, turns one line apart (counter-clockwise), its
+# end turned to face the socket, then one closing turn whose outer edge is the shade's circle.
+# A spiral's outermost turn steps out a line in a turn, so that closing turn's bead is two lines
+# wide where it starts, over the turn before, narrowing to one line by the time it meets the
+# spiral's end again: no gap inside it, a true circle outside. Every other layer is its mirror
+# image, turning the other way, with the same circle outside, so each layer lies on the last.
+turns_n = (R - 1.5 * line) / line
+spin    = spiral(spacing: line, start: 0, turns: turns_n, tolerance: tolerance) |> rotate(180 - 360 * turns_n)
+n_close = max(36, ceil(2 * pi * R / 5))
+t_close = range(0, 1, n_close)
+w_close = line * (2 - t_close)
+close_r = flatten([[R - 1.5 * line], R - w_close / 2])
+close_a = flatten([[180], 180 + 360 * t_close])
+close_c = polyline(point(close_r * cos(close_a), close_r * sin(close_a), 0))
+shade_w = min(2 * line, max(line, 2 * (R - sqrt(x ^ 2 + y ^ 2))))   # each move's bead, from where it is
+xz      = plane([0, 0, 0], [0, 1, 0])
+
+# ---- The strip: lines along it, one line apart, back and forth, from the screw hole to the
+# shade's edge (each running `overlap` of a line into it). Where they cross a ring they travel.
+strip_ok = strip_w |> require(less(strip_w, shade_d), "The strip is wider than the shade: make it narrower")
+n_lines = max(1, round(strip_ok / line))
+j       = series(0, 1, 2 * n_lines)              # two ends a line, back and forth
+row_j   = floor(j / 2)
+y_j     = (row_j - (n_lines - 1) / 2) * line
+far_j   = mod(j + row_j, 2)                      # 1: the end at the shade
+x_j     = far_j * (x_c - sqrt(max(0, R ^ 2 - y_j ^ 2)) + overlap * line)
+strip_c = polyline(point(x_j, y_j, 0))
+hole_s  = screw_out - overlap * line               # the strip runs into each ring's outer bead
+hole_k  = socket_out - overlap * line
+holes   = max(less(x ^ 2 + y ^ 2, hole_s ^ 2), less((x - x_k) ^ 2 + y ^ 2, hole_k ^ 2))
+
+# ---- The rings round the holes, inside out.
+screw_c  = circle(r_s + line * series(0, 1, screw_rings), tolerance: tolerance)
+socket_c = circle(r_t + line * series(0, 1, socket_rings), tolerance: tolerance) |> move(x: x_k)
+
+# ---- One layer: the shade, the strip (travelling over the holes), the socket's rings, the
+# screw's. The second kind of layer has the shade's spiral turning the other way.
+strip_t  = toolpath(strip_c, width: line, layer: layer, flow: flow) |> skip(holes)
+rings_t  = toolpath(flatten([socket_c, screw_c]), width: line, layer: layer, flow: flow)
+shade_a  = join([toolpath(spin, width: line, layer: layer, flow: flow), toolpath(close_c, width: line, layer: layer, flow: flow) |> bead(width: shade_w)])
+shade_b  = join([toolpath(mirror(spin, xz), width: line, layer: layer, flow: flow), toolpath(mirror(close_c, xz), width: line, layer: layer, flow: flow) |> bead(width: shade_w)])
+layer_a  = join([move(shade_a, x: x_c), strip_t, rings_t])
+layer_b  = join([move(shade_b, x: x_c), strip_t, rings_t])
+flat     = join(move(item([layer_a, layer_b], series(0, 1, layers)), z: layer * series(0, 1, layers)))
+
+# ---- The socket's thread: a vase-mode helix one pitch a turn, on the innermost socket ring,
+# from the top of the flat part.
+flat_h  = layers * layer
+thread_ok = thread_h |> require(greater(thread_h, pitch), "The thread must be at least one pitch high")
+thread  = helix(circle(r_t, tolerance: tolerance) |> rotate(180), pitch: pitch, height: thread_ok, width: line, flow: flow, steady_start: steady) |> move(x: x_k, z: flat_h)
+lamp    = join([flat, thread]) |> fan(fan_level)
+
+print lamp

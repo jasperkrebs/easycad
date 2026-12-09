@@ -46,6 +46,7 @@ const TEMPLATES = [
   { id: 'coil', name: 'Coil' },
   { id: 'champagne-glass', name: 'Champagne glass' },
   { id: 'fruit-bowl', name: 'Fruit bowl' },
+  { id: 'spiral-wall-lamp', name: 'Spiral wall lamp' },
   { id: 'logo', name: 'Ampersand logo' },
   { id: 'vessel', name: 'Vessel' },
   { id: 'salt-shaker', name: 'Salt & pepper shaker' },

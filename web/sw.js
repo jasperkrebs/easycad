@@ -59,6 +59,7 @@ const ASSETS = [
   './templates/coil.easycad',
   './templates/champagne-glass.easycad',
   './templates/fruit-bowl.easycad',
+  './templates/spiral-wall-lamp.easycad',
   './templates/logo.easycad',
   './pkg/easycad_wasm.js',
   './pkg/easycad_wasm_bg.wasm',
