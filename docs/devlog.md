@@ -8,6 +8,15 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-09: the Spiral wall lamp in one line (main)
+
+- Each flat layer of the [Spiral wall lamp](spiral-wall-lamp.md) is now one continuous line:
+  shade spiral out, strip's upper line, once round the socket's hole and half round a line out,
+  round the screw, lower line back, half round the socket underneath, to the shade's edge; the
+  next layer the same line backwards with the spiral mirrored. The strip is two lines; the
+  separate rings, the ring counts and the strip width setting are gone. Only the thread starts
+  on its own. Default ~252 cm³, ~35 min.
+
 ## 2026-12-09: the Spiral wall lamp (main)
 
 - **Spiral wall lamp** template ([spiral-wall-lamp.md](spiral-wall-lamp.md)): from Bruno's sketch,
