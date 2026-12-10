@@ -62,6 +62,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
 
 ### The app (general-manager)
 
+- **Agents outside the app** ([agents.md](agents.md)): the connector is untried on the owner's
+  Windows laptop and graphics card; a connector on claude.ai (phone, computer off) isn't built.
 - **STEP export:** lofts are written as triangles, not B-spline faces.
 - **The lamp in the views:** the 3D view doesn't refit when the lamp comes apart (Fit does); the
   3D view doesn't highlight the shade selected in the Plan; while taking it apart each step takes

@@ -19,7 +19,7 @@
 import { CONTEXT_TAG, DEFAULT_MODEL, EFFORTS, MODELS, applyEdits, closeToolUses, numbered, projectContext, runStatus, runTurn, systemPrompt } from './agent.js';
 import { $, el, load as loadKey, loadJSON, save as saveKey, saveJSON } from './dom.js';
 import { describeTool, money, richText, thinkingBox } from './chat-text.js';
-import { listValue } from './settings.js';
+import { checkValues } from './settings.js';
 import { createRequests, formatIssue, hasVersion, newId, newIssueUrl } from './requests.js';
 
 const SETTINGS_KEY = 'easycad.ai';
@@ -300,43 +300,7 @@ export function createChat(app) {
       return { content: ranText(result), isError: hasErrors(result) };
     }
     if (name === 'set_settings') {
-      const params = new Map((project.last?.params || []).map((p) => [p.name, p]));
-      const values = {};
-      const notes = [];
-      for (const [key, raw] of Object.entries(input.values)) {
-        const p = params.get(key);
-        if (!p) {
-          notes.push(`\`${key}\` is not a setting (settings: ${[...params.keys()].join(', ') || 'none'})`);
-          continue;
-        }
-        let v = raw;
-        if (p.kind === 'number') {
-          v = Number(raw);
-          if (!Number.isFinite(v)) {
-            notes.push(`\`${key}\` needs a number`);
-            continue;
-          }
-          const clamped = Math.min(p.max ?? v, Math.max(p.min ?? v, v));
-          if (clamped !== v) notes.push(`\`${key}\` clamped to ${clamped} (range ${p.min}..${p.max})`);
-          v = clamped;
-        } else if (p.kind === 'list') {
-          const r = listValue(p, raw);
-          if ('error' in r) {
-            notes.push(`\`${key}\` ${r.error}`);
-            continue;
-          }
-          v = r.value;
-        } else if (p.kind === 'toggle') v = raw === true || raw === 'true';
-        else if (p.kind === 'choice') {
-          const choice = p.choices.find((c) => String(c) === String(raw));
-          if (choice === undefined) {
-            notes.push(`\`${key}\` must be one of ${p.choices.join(', ')}`);
-            continue;
-          }
-          v = choice;
-        } else v = String(raw);
-        values[key] = v;
-      }
+      const { values, notes } = checkValues(project.last?.params || [], input.values);
       if (!Object.keys(values).length) return { content: `Nothing changed: ${notes.join('; ')}.`, isError: true };
       const result = await app.applyValues(values);
       return { content: (notes.length ? `Note: ${notes.join('; ')}.\n` : '') + ranText(result), isError: hasErrors(result) };

@@ -8,6 +8,32 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-10: EasyCAD from Claude outside the app: `window.easycad` and the connector (claude/stoic-rubin-a9kl9m)
+
+- **`window.easycad`** (`web/js/api.js`): the app's commands for agents, one call each: open and
+  save project files (as text), recipe and settings (the Chat tab's checks, now shared:
+  `checkValues`), printer, exports (base64), the parts' looks and bulb, render settings, taken
+  apart, `render` (prepared, framed, rendered and denoised: resolves when done), and `sheet`
+  (variants side by side in one labelled picture). Open and Save in the app use the same two
+  functions (`openProjectFile`, `projectFileText`).
+- **Renders don't stall out of sight:** the render's frames (and Prepare's) no longer wait for the
+  screen's when the page is hidden (`later` in `render.js`); a frame waiting when it hides goes
+  at once. A render in a hidden pane or a background tab went 0–5 samples in two hours.
+- The render API takes the picture's shape (`setAspect`, whatever the window's) and a camera in
+  degrees (`frame`: azimuth, elevation, zoom), kept as where the camera was left.
+- **The EasyCAD connector** (`web/connector/`): an MCP server with no dependencies that opens
+  the live app in a headless Chrome or Edge on the computer (never slowed down) and offers its
+  commands to Claude Desktop and Claude Code as 20 tools, reading and writing files on disk;
+  `render` writes the PNG, the denoised PNG and the `.easycad` it was made from. Installed once
+  as a desktop extension (`easycad.mcpb`) whose launcher fetches the newest connector from the
+  site at each start, so it updates with every deploy. `SKILL.md` is its guide for the agent.
+  Install: [agents.md](agents.md).
+- Tests: `scripts/connector.test.mjs` (in CI). The whole loop was run by hand against a local
+  copy (open → set → looks → G-code → render in the background → sheet → save), with software
+  graphics.
+- Open: a connector on claude.ai for the phone with the computer off; not tried yet on the
+  owner's laptop (Windows, its graphics card).
+
 ## 2026-12-09: the Spiral wall lamp in one line (main)
 
 - Each flat layer of the [Spiral wall lamp](spiral-wall-lamp.md) is now one continuous line:

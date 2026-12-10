@@ -87,6 +87,7 @@ export vase as "twisted-vase.stl"
 | [docs/roadmap.md](docs/roadmap.md) | Phases, decisions, what's next |
 | [docs/toolpaths-and-skills.md](docs/toolpaths-and-skills.md) | **The core workflow:** shapes → curves → toolpaths → G-code, skills, project files |
 | [docs/creating-shapes.md](docs/creating-shapes.md) | How shapes get made: the agent builds the recipe once; five ways to make one |
+| [docs/agents.md](docs/agents.md) | EasyCAD from Claude outside the app: the connector (install, updates, tools) |
 | [docs/architecture.md](docs/architecture.md) | How it's built and why (incl. lessons from browser games) |
 | [docs/definition-language.md](docs/definition-language.md) | The `.easycad` project file / recipe language (v0.1) |
 | [docs/research.md](docs/research.md) | What exists, what doesn't, sources, measured kernel spike |

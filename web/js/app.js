@@ -13,6 +13,7 @@ import { batchPlanLine, colorsLine, fileNote, fingerprint, printerLine, projectO
 import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, printerFor, profileFrom, renderPrint, renderPrinterSettings, settingsOf } from './print.js';
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
+import { createApi } from './api.js';
 import { assemblyMotion, assemblySteps, capturePlan, fitPlan, markKey, markToggles, newPartName, renderPlan, sections, shadeDefaults, shapeSwitch } from './parts.js';
 import { BULBS, CAMERA_VIEWS, bulbsFor, cleanRender, fixtureOf, fixtureTakenOut, kelvinColor, partsExtent, renderFor } from './fixture.js';
 import { PLASTICS, cleanMaterial, materialValues } from './materials.js';
@@ -820,6 +821,27 @@ async function applyValues(values) {
   return state.last;
 }
 
+/**
+ * The printer, its material and settings changed by an agent (the chat's set_printer,
+ * `window.easycad.printer`).
+ * @param {string} [id]
+ * @param {Record<string, unknown>} [settings]
+ * @param {string} [material]
+ */
+async function agentPrinter(id, settings, material) {
+  if (id && !Object.hasOwn(PRINTERS, id)) throw new Error(`No printer "${id}". Printers: ${Object.keys(PRINTERS).join(', ')}`);
+  if (id) await choosePrinter(/** @type {keyof typeof PRINTERS} */ (id));
+  const notes = [
+    ...(material ? applyMaterial(state.printer, state.profile, material).notes : []),
+    ...(settings ? changeSettings(state.printer, state.profile, settings).notes : []),
+  ];
+  if (settings || material) {
+    renderPrinterSettings($('printerSettings'), state.printer, state.profile, onPrinterEdit);
+    onPrinterEdit();
+  }
+  return { printer: describePrinter(state.printer, state.profile), notes };
+}
+
 const chat = createChat({
   project: () => ({
     source: state.source,
@@ -830,18 +852,7 @@ const chat = createChat({
   }),
   applyRecipe,
   applyValues,
-  setPrinter: async (id, settings, material) => {
-    if (id) await choosePrinter(id);
-    const notes = [
-      ...(material ? applyMaterial(state.printer, state.profile, material).notes : []),
-      ...(settings ? changeSettings(state.printer, state.profile, settings).notes : []),
-    ];
-    if (settings || material) {
-      renderPrinterSettings($('printerSettings'), state.printer, state.profile, onPrinterEdit);
-      onPrinterEdit();
-    }
-    return { printer: describePrinter(state.printer, state.profile), notes };
-  },
+  setPrinter: agentPrinter,
   look: (show) => viewport.snapshot(/** @type {any} */ (show)),
   catalog: async () => state.catalog || (state.catalog = await engine.catalog()),
   templateOffer: async () => {
@@ -874,6 +885,37 @@ async function openSource(text, how = 'opened') {
   editor.value = text;
   await run('final', { fresh: true, opened: true });
   state.unsaved = false;
+}
+
+/**
+ * Opens a project file's text (as Open does): its recipe, its printer's settings, its colours
+ * and render settings, its batch plan.
+ * @param {string} text
+ * @param {string} [fileName] the file's name (the name it's saved under again)
+ */
+async function openProjectFile(text, fileName = '') {
+  const { text: withBatch, colors } = withoutColors(withoutFileNote(text));
+  const { text: withPrinter, plan } = withoutBatch(withBatch);
+  const { text: recipe, printer } = withoutPrinter(withPrinter);
+  // The printer's settings are the file's (a file without them: the printer's defaults).
+  state.profiles = printerSettingsOf(printer);
+  await openSource(recipe);
+  setPrinter(state.printer);
+  restoreColors(colors);
+  setSaveName(fileName.replace(/\.easycad$/i, ''));
+  autosave();
+  checkTemplate();
+  if (plan) await addBatchPlan(plan);
+}
+
+/** The project as its file (as Save writes it): the recipe, printer, colours, batch plan. */
+async function projectFileText() {
+  const site = new URL('.', location.href).href;
+  const colors = colorsToSave();
+  const printer = printerLine(state.printer, settingsOf(state.printer, state.profile));
+  // The Render's batch plan goes with it (this project's setups), to render on another computer.
+  const plan = batchPlanOf(await batchSetups().catch(() => []), projectName());
+  return `${fileNote(site)}\n\n${printer}\n${colors ? `${colorsLine(colors)}\n` : ''}${plan ? `${batchPlanLine(plan)}\n` : ''}\n${await currentSource()}`;
 }
 
 async function openTemplate(id) {
@@ -2881,32 +2923,14 @@ function wire() {
       const sketch = text !== null && /^\s*\{/.test(text) ? JSON.parse(text) : null;
       if (sketch && isSketcherSettings(sketch)) {
         await openSketcher(sketch, picked?.name || SKETCHER_TEMPLATE);
-      } else if (text !== null) {
-        const { text: withBatch, colors } = withoutColors(withoutFileNote(text));
-        const { text: withPrinter, plan } = withoutBatch(withBatch);
-        const { text: recipe, printer } = withoutPrinter(withPrinter);
-        // The printer's settings are the file's (a file without them: the printer's defaults).
-        state.profiles = printerSettingsOf(printer);
-        await openSource(recipe);
-        setPrinter(state.printer);
-        restoreColors(colors);
-        setSaveName((picked?.name || '').replace(/\.easycad$/i, ''));
-        autosave();
-        checkTemplate();
-        if (plan) await addBatchPlan(plan);
-      }
+      } else if (text !== null) await openProjectFile(text, picked?.name || '');
     } catch (err) {
       showSettingsError(`Could not open the project: ${err.message || err}`);
     }
   });
   $('saveName').addEventListener('input', () => autosave());
   $('saveProject').addEventListener('click', async () => {
-    const site = new URL('.', location.href).href;
-    const colors = colorsToSave();
-    const printer = printerLine(state.printer, settingsOf(state.printer, state.profile));
-    // The Render's batch plan goes with it (this project's setups), to render on another computer.
-    const plan = batchPlanOf(await batchSetups().catch(() => []), projectName());
-    download(`${saveName()}.easycad`, `${fileNote(site)}\n\n${printer}\n${colors ? `${colorsLine(colors)}\n` : ''}${plan ? `${batchPlanLine(plan)}\n` : ''}\n${await currentSource()}`);
+    download(`${saveName()}.easycad`, await projectFileText());
     state.openedValues = { ...state.values };
     state.unsaved = false;
     autosave();
@@ -2992,7 +3016,123 @@ function wire() {
   });
 }
 
+// ---------------------------------------------------------------------------------------------
+// The commands for agents outside the app: `window.easycad` (api.js, docs/agents.md)
+// ---------------------------------------------------------------------------------------------
+
+/** The render's last progress (for `renderProgress()`). */
+let lastRenderProgress = /** @type {any} */ ({ state: 'empty' });
+
+/**
+ * Renders for an agent, start to end: the Render view shown, the project prepared as it is now,
+ * the camera framed, the picture rendered and denoised. Resolves when it's done.
+ * @param {import('./api.js').RenderOptions} o
+ * @returns {Promise<import('./api.js').RenderResult>}
+ */
+async function agentRender(o) {
+  if (!state.last) throw new Error('nothing to render: open a project first');
+  if (batch.running) throw new Error('a batch is rendering');
+  await showRender(true);
+  const api = await renderApi();
+  api.setAspect(Number(o.aspect) || 0);
+  await prepareRender();
+  if (!api.prepared) throw new Error(`couldn't prepare the render: ${$('renderStatus')?.textContent || 'see the app'}`);
+  // Taken apart, Prepare turns the light off: asked for, it's on again.
+  if (typeof o.light === 'boolean') changeRender({ light: o.light });
+  if (o.frame) api.frame(o.frame);
+  else if (o.fit) api.fit();
+  const finished = nextRender((p) => p.state === 'done' || p.state === 'stopped');
+  api.start(o.kind === 'preview' ? 'preview' : 'final');
+  const p = await finished;
+  if (p.state === 'lost') throw new Error('the graphics card was reset during the render');
+  picture.saved = true;
+  const png = api.capture();
+  /** @type {import('./api.js').RenderResult} */
+  const out = { png, denoised: null, state: p.state, samples: p.samples, seconds: p.seconds || 0, width: p.width, height: p.height };
+  if (o.denoise) {
+    const denoised = nextRender((q) => Boolean(q.denoised) || Boolean(q.denoiseError) || q.state === 'lost');
+    api.denoise();
+    const q = await denoised;
+    if (q.denoised) out.denoised = api.capture();
+    else out.denoiseError = q.denoiseError || 'the graphics card was reset';
+  }
+  return out;
+}
+
+const agentApi = createApi({
+  state: () => state,
+  templates: TEMPLATES,
+  openTemplate,
+  openProjectFile,
+  projectFileText,
+  applyRecipe,
+  applyValues,
+  setPrinter: agentPrinter,
+  look: (show) => viewport.snapshot(/** @type {any} */ (show)),
+  exportFile: (which) => engine.exportFile(state.source, state.values, which, state.profile),
+  files: () => {
+    const result = state.last;
+    if (!result || result.diagnostics.some((d) => d.severity === 'error')) return [];
+    const prints = printsOf(result);
+    const base = slug(projectName());
+    /** @type {{ which: string, name: string, what: string }[]} */
+    const out = [];
+    prints.forEach((part, i) => {
+      const name = `${base}${prints.length > 1 ? `-${slug(part.name)}` : ''}`;
+      out.push({ which: i ? `print:${i}` : 'print', name: `${name}${printExtension()}`, what: `${isRobot(state.printer) ? 'Robot program' : 'G-code'} for the ${PRINTERS[state.printer].name}: ${part.name}` });
+      if (state.printer === 'p1p') out.push({ which: i ? `bambu:${i}` : 'bambu', name: `${name}.gcode.3mf`, what: `Bambu Connect: ${part.name}` });
+    });
+    result.exports.forEach((x, i) => out.push({ which: String(i), name: x.file, what: 'export' }));
+    return out;
+  },
+  looks: () => {
+    const colors = customColors();
+    /** @type {Record<string, any>} */
+    const parts = {};
+    printsOf(state.last).forEach((p, i) => (parts[p.name] = partLook(colors, p.name, i)));
+    const fixture = state.last ? fixtureFor(state.last) : null;
+    return { parts, plastics: Object.keys(PLASTICS), bulb: colors.bulb, bulbs: fixture ? bulbsFor(fixture) : [] };
+  },
+  setLook: (name, update) => {
+    const i = printsOf(state.last).findIndex((p) => p.name === name);
+    if (i < 0) return `No part "${name}". Parts: ${printsOf(state.last).map((p) => p.name).join(', ')}`;
+    /** @type {any} */
+    const look = {};
+    if (update.color !== undefined) {
+      if (!/^#[0-9a-f]{6}$/i.test(String(update.color))) return `A colour is #rrggbb, not "${update.color}"`;
+      look.color = String(update.color);
+    }
+    if (update.opacity !== undefined) look.opacity = Math.min(1, Math.max(0.05, Number(update.opacity) || 1));
+    if (update.material !== undefined) look.material = cleanMaterial(update.material);
+    changeLook(name, i, look);
+    state.unsaved = true;
+    autosave();
+    return null;
+  },
+  setBulb: (id) => {
+    const fixture = state.last ? fixtureFor(state.last) : null;
+    if (id !== null && !(fixture && bulbsFor(fixture).includes(String(id)))) return `No bulb "${id}" for this socket. Bulbs: ${fixture ? bulbsFor(fixture).join(', ') : 'none (no socket)'}`;
+    setBulb(id);
+    return null;
+  },
+  renderSettings: () => customColors().render,
+  changeRender: (update) => {
+    changeRender(update);
+    if (renderOn()) renderPanel();
+    state.unsaved = true;
+    autosave();
+    return customColors().render;
+  },
+  setAssembly,
+  assembly: () => assembly.u,
+  render: agentRender,
+  stopRender: () => renderView.api?.stop(),
+  renderProgress: () => lastRenderProgress,
+});
+
 async function start() {
+  /** @type {any} */ (window).easycad = agentApi;
+  renderView.listeners.add((p) => (lastRenderProgress = p));
   wire();
   chat.start();
   const saved = restore();
