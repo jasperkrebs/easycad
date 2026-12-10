@@ -139,7 +139,29 @@ jobs:
         with:
           node-version: 22
       # The node tests, and the owner's approved prints on the engine just built (fixtures/prints).
-      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs scripts/prints.test.mjs
+      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs cloud-connector/server.test.mjs scripts/prints.test.mjs
+      # The claude.ai connector (cloud-connector/, a Worker with the engine just built): deployed
+      # from the default branch with the proxy's Cloudflare secrets. It needs Workers Paid (the
+      # engine's runs are over the free plan's CPU limit); a failed deploy doesn't stop the site.
+      - name: Deploy the claude.ai connector
+        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+        continue-on-error: true
+        working-directory: cloud-connector
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EASYCAD_PASSWORD: ${{ secrets.EASYCAD_PASSWORD }}
+        run: |
+          set -o pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$EASYCAD_PASSWORD" ]; then
+            echo "::notice::The claude.ai connector wasn't deployed: no Cloudflare secrets or EASYCAD_PASSWORD (docs/agents.md)."
+            exit 0
+          fi
+          npx --yes wrangler@4.146.0 deploy | tee deploy.log
+          printf '%s' "$EASYCAD_PASSWORD" | npx --yes wrangler@4.146.0 secret put EASYCAD_PASSWORD
+          url=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | head -n 1)
+          # The password is the address's last part: never printed (the repository is public).
+          echo "::notice::The claude.ai connector is live: add $url/mcp/<EASYCAD_PASSWORD> in claude.ai, Settings, Connectors (docs/agents.md)"
       # The smoke test, for pull requests that change the app (or the test itself). A change only
       # to templates (recipes) doesn't run it: the Rust tests open and print every template.
       - name: Does this pull request change the app?

@@ -2,6 +2,26 @@
 // (app.js offers to update it, keeping the project's setting values), and the note a saved
 // project file starts with, for whoever (or whichever AI) gets the file.
 
+/** The templates a new project starts from (the app's menu, and the claude.ai connector's). */
+export const TEMPLATES = [
+  { id: 'lampshade', name: 'Lampshade' },
+  { id: 'lamp', name: 'Lamp' },
+  { id: 'petal', name: 'Petal' },
+  { id: 'coil', name: 'Coil' },
+  { id: 'champagne-glass', name: 'Champagne glass' },
+  { id: 'fruit-bowl', name: 'Fruit bowl' },
+  { id: 'spiral-wall-lamp', name: 'Spiral wall lamp' },
+  { id: 'logo', name: 'Ampersand logo' },
+  { id: 'vessel', name: 'Vessel' },
+  { id: 'salt-shaker', name: 'Salt & pepper shaker' },
+  { id: 'nutcracker', name: 'Nutcracker' },
+  { id: 'coat-hanger', name: 'Coat hanger' },
+  { id: 'pedestal-table', name: 'Pedestal table' },
+  { id: 'bend-stool', name: 'Bend stool' },
+  { id: 'thread-connector', name: 'Thread connector' },
+  { id: 'spiral-disc', name: 'Spiral disc' },
+];
+
 /**
  * A recipe with its settings' values left out (and spacing evened out): what a template and a
  * project made from it still have in common after the sliders have moved.
@@ -204,4 +224,29 @@ function withoutLine(text, prefix) {
     return false;
   });
   return { text: lines.join('\n').replace(/^\n+/, ''), value };
+}
+
+/**
+ * A link that opens a project (the claude.ai connector's "Open in EasyCAD"): `#open=<the file,
+ * deflate-raw, base64url>` or `#load=<an https address ending /f/<id>>`, and `&name=<its name>`.
+ * Anything else: null.
+ * @param {string} hash location.hash
+ * @returns {{ open?: Uint8Array, load?: string, name: string } | null}
+ */
+export function projectLink(hash) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  const name = (q.get('name') || '').slice(0, 80);
+  const load = q.get('load');
+  if (load) {
+    try {
+      const u = new URL(load);
+      return u.protocol === 'https:' && /^\/f\/[0-9a-f]{32}$/.test(u.pathname) && !u.search ? { load: u.href, name } : null;
+    } catch {
+      return null;
+    }
+  }
+  const open = q.get('open');
+  if (!open || !/^[A-Za-z0-9_-]+$/.test(open)) return null;
+  const b = atob(open.replace(/-/g, '+').replace(/_/g, '/'));
+  return { open: Uint8Array.from(b, (c) => c.charCodeAt(0)), name };
 }

@@ -8,6 +8,22 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-10: the claude.ai connector, for sketching from anywhere (claude/stoic-rubin-a9kl9m)
+
+- **`cloud-connector/`**: a Cloudflare Worker running the engine, an MCP server claude.ai adds
+  as a custom connector (`/mcp/<EASYCAD_PASSWORD>`), for prototyping from the phone with the
+  computer off ([agents.md](agents.md)). 17 tools: projects (new, import, copy, delete),
+  settings, colours, recipe edits, `look` and `compare` pictures, `summary`, `open_in_app`.
+- **Pictures without a GPU** (`picture.js`): a z-buffer rasteriser with a cut view and labelled
+  sheets, one scale for all; ~0.3 s for four views of the Mosso lamp.
+- **The app opens links:** `#open=<file, deflate-raw>` or `#load=<https …/f/<id>>`, with
+  `&name=`; as Open does, then the address is cleared (`openLinked`, `projectLink` in
+  `templates.js`).
+- `TEMPLATES` moved to `templates.js` (the connector needs the list).
+- CI deploys it from `main` (web job, after the engine is built); it needs **Workers Paid**.
+  Untried on Cloudflare itself (checked in `wrangler dev`).
+- Open: renders queued for the desktop connector; the two connectors' projects aren't shared.
+
 ## 2026-12-10: EasyCAD from Claude outside the app: `window.easycad` and the connector (claude/stoic-rubin-a9kl9m)
 
 - **`window.easycad`** (`web/js/api.js`): the app's commands for agents, one call each: open and

@@ -97,10 +97,57 @@ Settings it can be given:
   run by hand (an MCP client script against `scripts/serve.sh`); it needs a browser, so it isn't
   in CI.
 
+## The claude.ai connector: sketching from anywhere (10 Dec 2026)
+
+For prototyping and sketching with Claude on claude.ai (the phone app too), with no computer on.
+It runs the real engine on Cloudflare and keeps your projects there; it draws pictures but
+doesn't render (renders need a graphics card: the app's Render tab, or the desktop connector).
+
+**Set up once:**
+1. Cloudflare: turn on **Workers Paid** ($5 a month: dashboard → Workers & Pages → Plans). The
+   engine needs about 0.1 s of computing a run; the free plan allows 0.01 s.
+2. Merge to `main`: CI deploys it (`easycad-connector`) with the AI proxy's secrets, and its log
+   says where: `https://easycad-connector.<your subdomain>.workers.dev`.
+3. claude.ai → **Settings → Connectors → Add custom connector**: name "EasyCAD", address
+   `https://easycad-connector.<your subdomain>.workers.dev/mcp/<EASYCAD_PASSWORD>` (the same
+   password as the app's AI proxy). No sign-in step: the password in the address is the key, so
+   keep the address to yourself. A new password (the repository secret) takes effect on the next
+   deploy; then change the address in claude.ai.
+4. Turn it on in a chat (the tools menu), on the phone too.
+
+**Updates:** none: every push to `main` deploys it again; the tools and the guide come with it.
+
+**What it can do** (17 tools):
+- **Projects:** `list_projects`, `new_project` (from a template), `import_project` (a
+  `.easycad` you attach in the chat), `copy_project` (a variant to keep), `delete_project`.
+- **Change:** `list_settings` (with a filter), `set_settings`, `set_colors`, `read_recipe`,
+  `edit_recipe`, `write_recipe`.
+- **See:** `look` (shaded drawings: 3/4, front, a cut through the axis showing the shades
+  inside each other, top; or any angle) and `compare` (up to 16 variants or projects side by
+  side, to one scale: settings tried without keeping them, or kept variants). About 0.3 s each.
+- `summary`: errors, size, and per part layers, extrusion, grams and minutes.
+- **`open_in_app`**: a link that opens the project in EasyCAD on the device you're on, with
+  its settings, printer and colours, to see it in 3D, tune it, render it or export G-code. The
+  link carries a copy kept 30 days (`<connector>/f/<random id>`); the app opens it as Open
+  does. Save it there to keep it as a file.
+
+**How it's built:** `cloud-connector/`:
+- `server.js`: MCP (JSON-RPC over HTTP POST, plain JSON answers), the tools, sharing the Chat
+  tab's code (`checkValues`, `applyEdits`, `runStatus`) and the file helpers of `templates.js`;
+- `picture.js`: a software rasteriser and PNG writer, no packages;
+- `worker.js`: the engine (`web/pkg`), the projects and links in one Durable Object's SQLite,
+  `/mcp/<password>` (compared in constant time) and `/f/<id>`;
+- `wrangler.toml`.
+
+Tests: `node --test cloud-connector/server.test.mjs` (CI; the real engine, a store in memory).
+By hand: `wrangler dev` with the Worker (Cloudflare's runtime) and both kinds of link opened in
+the app in Chromium.
+
 ## Not yet
 
-- **A connector on claude.ai** for a phone with the computer off: a remote MCP server (with
-  sign-in) running the engine for recipes, settings and G-code; renders still need a computer's
-  graphics card (a queue it picks up). Next, if wanted.
+- **Renders from the phone with the computer off:** the claude.ai connector could queue them
+  for the laptop's desktop connector to pick up. Next, if wanted.
+- **The two connectors don't share projects:** the desktop one works on files on the computer,
+  the claude.ai one keeps its own (`import_project` and `open_in_app` move them across).
 - The connector's browser keeps its own storage (`~/.easycad/browser`): projects opened there
   don't show in your own browser's EasyCAD, and the other way round (the files are the link).

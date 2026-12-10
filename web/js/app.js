@@ -9,7 +9,7 @@ import { createEngine } from './engine.js';
 import { createViewport } from './viewport.js';
 import { $, copyText, download, el, fmt, load, loadJSON, parseNumber, save, saveJSON, slug } from './dom.js';
 import { foldout, layoutKey, renderSettings, settingRow } from './settings.js';
-import { batchPlanLine, colorsLine, fileNote, fingerprint, printerLine, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
+import { TEMPLATES, batchPlanLine, colorsLine, fileNote, fingerprint, printerLine, projectLink, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
 import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, printerFor, profileFrom, renderPrint, renderPrinterSettings, settingsOf } from './print.js';
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
@@ -40,24 +40,6 @@ import { coilEditors, coilRedraw, isCoilProject } from './coil.js';
 import { glassEditors, glassRedraw, isGlassProject } from './glass.js';
 import { fruitBowlEditors, fruitBowlRedraw, isFruitBowlProject } from './fruit-bowl.js';
 
-const TEMPLATES = [
-  { id: 'lampshade', name: 'Lampshade' },
-  { id: 'lamp', name: 'Lamp' },
-  { id: 'petal', name: 'Petal' },
-  { id: 'coil', name: 'Coil' },
-  { id: 'champagne-glass', name: 'Champagne glass' },
-  { id: 'fruit-bowl', name: 'Fruit bowl' },
-  { id: 'spiral-wall-lamp', name: 'Spiral wall lamp' },
-  { id: 'logo', name: 'Ampersand logo' },
-  { id: 'vessel', name: 'Vessel' },
-  { id: 'salt-shaker', name: 'Salt & pepper shaker' },
-  { id: 'nutcracker', name: 'Nutcracker' },
-  { id: 'coat-hanger', name: 'Coat hanger' },
-  { id: 'pedestal-table', name: 'Pedestal table' },
-  { id: 'bend-stool', name: 'Bend stool' },
-  { id: 'thread-connector', name: 'Thread connector' },
-  { id: 'spiral-disc', name: 'Spiral disc' },
-];
 const STORAGE_KEY = 'easycad.project';
 /** Parallel or perspective 3D view. */
 const VIEW_KEY = 'easycad.view';
@@ -906,6 +888,31 @@ async function openProjectFile(text, fileName = '') {
   autosave();
   checkTemplate();
   if (plan) await addBatchPlan(plan);
+}
+
+/**
+ * A project from a link (`#open=` or `#load=`, the claude.ai connector's "Open in EasyCAD"),
+ * opened as a file is; the link leaves the address after.
+ */
+async function openLinked() {
+  const link = projectLink(location.hash);
+  if (!link) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    let text;
+    if (link.load) {
+      const r = await fetch(link.load, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status === 404 ? 'the link has expired' : `${r.status}`);
+      text = await r.text();
+    } else {
+      text = await new Response(new Blob([link.open]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    if (!/easycad\s+0\.\d/.test(text)) throw new Error("it isn't a project");
+    await openProjectFile(text, link.name);
+    setStatus(`Opened ${link.name || 'the project'}`, 'ok');
+  } catch (err) {
+    setStatus(`Couldn't open the link: ${err.message || err}`, 'bad');
+  }
 }
 
 /** The project as its file (as Save writes it): the recipe, printer, colours, batch plan. */
@@ -3165,6 +3172,8 @@ async function start() {
     } else {
       await openTemplate(TEMPLATES[0].id);
     }
+    await openLinked();
+    addEventListener('hashchange', () => openLinked());
   } catch (err) {
     setStatus('Engine failed to start', 'bad');
     const msg = $('viewMessage');
