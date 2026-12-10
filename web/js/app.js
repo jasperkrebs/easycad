@@ -37,6 +37,7 @@ import { SKETCHER_TEMPLATE, isSketcherSettings, sketcherToValues, valuesToSketch
 import { isPetalProject, petalEditors, petalRedraw } from './petal.js';
 import { coilEditors, coilRedraw, isCoilProject } from './coil.js';
 import { glassEditors, glassRedraw, isGlassProject } from './glass.js';
+import { fruitBowlEditors, fruitBowlRedraw, isFruitBowlProject } from './fruit-bowl.js';
 
 const TEMPLATES = [
   { id: 'lampshade', name: 'Lampshade' },
@@ -44,6 +45,8 @@ const TEMPLATES = [
   { id: 'petal', name: 'Petal' },
   { id: 'coil', name: 'Coil' },
   { id: 'champagne-glass', name: 'Champagne glass' },
+  { id: 'fruit-bowl', name: 'Fruit bowl' },
+  { id: 'spiral-wall-lamp', name: 'Spiral wall lamp' },
   { id: 'logo', name: 'Ampersand logo' },
   { id: 'vessel', name: 'Vessel' },
   { id: 'salt-shaker', name: 'Salt & pepper shaker' },
@@ -172,7 +175,7 @@ async function run(quality, how = {}) {
   const errors = result.diagnostics.filter((d) => d.severity === 'error').length;
   // The ports there are (with room) change what a part can be mounted on.
   const ports = (result.ports || []).map((p) => `${p.name}:${p.value[3] > 0}`).join();
-  const layout = layoutKey(result.params) + ports + (isPetalProject(result) ? '|petal' : '') + (isCoilProject(result) ? '|coil' : '') + (isGlassProject(result) ? '|glass' : '');
+  const layout = layoutKey(result.params) + ports + (isPetalProject(result) ? '|petal' : '') + (isCoilProject(result) ? '|coil' : '') + (isGlassProject(result) ? '|glass' : '') + (isFruitBowlProject(result) ? '|fruit-bowl' : '');
   if (how.fresh || layout !== state.layout) {
     state.layout = layout;
     renderSettings($('settings'), result.params, state.values, onSettingChange, {
@@ -190,12 +193,15 @@ async function run(quality, how = {}) {
           ? coilEditors(result.params, state.values)
           : isGlassProject(result)
             ? glassEditors(result.params, state.values)
-            : undefined,
+            : isFruitBowlProject(result)
+              ? fruitBowlEditors(result.params, state.values)
+              : undefined,
     });
   }
   if (isPetalProject(result)) petalRedraw();
   if (isCoilProject(result)) coilRedraw();
   if (isGlassProject(result)) glassRedraw();
+  if (isFruitBowlProject(result)) fruitBowlRedraw();
   $('saveSketcher').hidden = !isPetalProject(result);
   viewport.show(result, { refit: refitNext });
   viewport.setFixture(fixtureFor(result));
