@@ -1,0 +1,21 @@
+{
+  "manifest_version": "0.2",
+  "name": "easycad",
+  "display_name": "EasyCAD",
+  "version": "1.0.0",
+  "description": "Open, change, render and export EasyCAD projects from Claude.",
+  "long_description": "Drives the live EasyCAD app (jasperkrebs.github.io/easycad) in a browser of its own on this computer: open a .easycad file, change its settings or recipe, export G-code, compare designs side by side, and path-trace renders on this computer's graphics card, written next to the project. Updates itself with every deploy of the app. Needs Google Chrome or Microsoft Edge.",
+  "author": { "name": "EasyCAD" },
+  "homepage": "https://jasperkrebs.github.io/easycad/",
+  "server": {
+    "type": "node",
+    "entry_point": "server/launcher.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/launcher.mjs"],
+      "env": {}
+    }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "node": ">=18.0.0" } }
+}

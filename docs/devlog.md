@@ -8,6 +8,48 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-10: the claude.ai connector, for sketching from anywhere (claude/stoic-rubin-a9kl9m)
+
+- **`cloud-connector/`**: a Cloudflare Worker running the engine, an MCP server claude.ai adds
+  as a custom connector (`/mcp/<EASYCAD_PASSWORD>`), for prototyping from the phone with the
+  computer off ([agents.md](agents.md)). 17 tools: projects (new, import, copy, delete),
+  settings, colours, recipe edits, `look` and `compare` pictures, `summary`, `open_in_app`.
+- **Pictures without a GPU** (`picture.js`): a z-buffer rasteriser with a cut view and labelled
+  sheets, one scale for all; ~0.3 s for four views of the Mosso lamp.
+- **The app opens links:** `#open=<file, deflate-raw>` or `#load=<https …/f/<id>>`, with
+  `&name=`; as Open does, then the address is cleared (`openLinked`, `projectLink` in
+  `templates.js`).
+- `TEMPLATES` moved to `templates.js` (the connector needs the list).
+- CI deploys it from `main` (web job, after the engine is built); it needs **Workers Paid**.
+  Untried on Cloudflare itself (checked in `wrangler dev`).
+- Open: renders queued for the desktop connector; the two connectors' projects aren't shared.
+
+## 2026-12-10: EasyCAD from Claude outside the app: `window.easycad` and the connector (claude/stoic-rubin-a9kl9m)
+
+- **`window.easycad`** (`web/js/api.js`): the app's commands for agents, one call each: open and
+  save project files (as text), recipe and settings (the Chat tab's checks, now shared:
+  `checkValues`), printer, exports (base64), the parts' looks and bulb, render settings, taken
+  apart, `render` (prepared, framed, rendered and denoised: resolves when done), and `sheet`
+  (variants side by side in one labelled picture). Open and Save in the app use the same two
+  functions (`openProjectFile`, `projectFileText`).
+- **Renders don't stall out of sight:** the render's frames (and Prepare's) no longer wait for the
+  screen's when the page is hidden (`later` in `render.js`); a frame waiting when it hides goes
+  at once. A render in a hidden pane or a background tab went 0–5 samples in two hours.
+- The render API takes the picture's shape (`setAspect`, whatever the window's) and a camera in
+  degrees (`frame`: azimuth, elevation, zoom), kept as where the camera was left.
+- **The EasyCAD connector** (`web/connector/`): an MCP server with no dependencies that opens
+  the live app in a headless Chrome or Edge on the computer (never slowed down) and offers its
+  commands to Claude Desktop and Claude Code as 20 tools, reading and writing files on disk;
+  `render` writes the PNG, the denoised PNG and the `.easycad` it was made from. Installed once
+  as a desktop extension (`easycad.mcpb`) whose launcher fetches the newest connector from the
+  site at each start, so it updates with every deploy. `SKILL.md` is its guide for the agent.
+  Install: [agents.md](agents.md).
+- Tests: `scripts/connector.test.mjs` (in CI). The whole loop was run by hand against a local
+  copy (open → set → looks → G-code → render in the background → sheet → save), with software
+  graphics.
+- Open: a connector on claude.ai for the phone with the computer off; not tried yet on the
+  owner's laptop (Windows, its graphics card).
+
 ## 2026-12-09: the Spiral wall lamp in one line (main)
 
 - Each flat layer of the [Spiral wall lamp](spiral-wall-lamp.md) is now one continuous line:
@@ -41,6 +83,12 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   setting). The Coil uses it as before; the Fruit bowl draws one profile, true to shape.
 - Tests: `scripts/fruit-bowl.test.mjs`; the smoke test opens the Fruit bowl.
 - Open: a test print (how flat with compensation, fan and flow; surface slicing).
+## 2026-12-07: the selected shade's add buttons no longer pile up (claude/stoic-rubin-a9kl9m)
+
+- On a phone, a shade with three free ports (main on the socket: start, end, socket) had three
+  up/down pairs that didn't fit above the shade's bar, so they were pushed on top of each other.
+  When pairs still overlap after being spread, they now fold into the small round `+`s that
+  open into their pair (as with no shade selected). Where they fit, nothing changes.
 
 ## 2026-12-06: the plan's light reaches the edges of the view (claude/stoic-rubin-a9kl9m)
 

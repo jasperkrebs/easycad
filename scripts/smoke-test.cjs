@@ -75,6 +75,18 @@ async function saveFrom(page, selector) {
       const status = () => page.textContent('#status');
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
 
+      // The commands for agents (window.easycad, docs/agents.md): there, ready, and answering
+      // without changing anything.
+      if (name === 'desktop') {
+        const api = await page.evaluate(async () => {
+          const e = /** @type {any} */ (window).easycad;
+          const saved = await e.save();
+          const bad = await e.set({ no_such_setting: 1 });
+          return { ready: e.status().ready, settings: e.settings().length, saved: /^easycad 0\.1/m.test(saved), bad: bad.ok, files: e.files().length, look: (await e.look('shape')).startsWith('data:image/jpeg') };
+        });
+        if (!api.ready || !api.settings || !api.saved || api.bad !== false || !api.files || !api.look) failures.push(`${name}: window.easycad: ${JSON.stringify(api)}`);
+      }
+
       // The lampshade opens first. Its settings are fold-outs, one per group: the first open,
       // the others closed until tapped (and remembered).
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Lampshade', null, { timeout: 15000 });
@@ -129,7 +141,7 @@ async function saveFrom(page, selector) {
       // Templates replace the project. Only EasyGCode's projects (and the shaker) are offered.
       await page.click('#tab-settings');
       const offered = await page.locator('#template option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
-      if (offered.join() !== 'lampshade,lamp,petal,coil,champagne-glass,fruit-bowl,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
+      if (offered.join() !== 'lampshade,lamp,petal,coil,champagne-glass,fruit-bowl,spiral-wall-lamp,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
       if (await page.isVisible('#tab-graph')) failures.push(`${name}: the Graph tab is still there`);
       await page.selectOption('#template', 'vessel');
       // The project was edited, so the page asks before replacing it.
@@ -591,7 +603,13 @@ async function saveFrom(page, selector) {
       await ready();
       await page.click('#plan .plan-bar .close');
       if (!(await barIs('main'))) failures.push(`${name}: the fillet's mark didn't select main (bar: ${await barFor()})`);
-      // One tap: a shade outside main's end, going up; it arrives selected.
+      // One tap: a shade outside main's end, going up; it arrives selected. Where the pairs
+      // don't fit (a phone), main's end has a small `+` that opens into its pair first.
+      const endMore = page.locator('#plan .plan-add-more[data-port="main.end_out"]');
+      if (await endMore.count()) {
+        if (await page.locator('#plan .plan-add:not(.folded)').count()) failures.push(`${name}: folded and open add buttons mixed`);
+        await endMore.click();
+      }
       await page.click('#plan .plan-add-btn[data-port="main.end_out"][data-way="up"]');
       if (!(await recipeHas(/^part cone = shade\(.*direction: "up".*mount: main\.end_out|^part cone = shade\(.*mount: main\.end_out.*direction: "up"/m))) failures.push(`${name}: the add button's shade: ${await partLines()}`);
       await ready();

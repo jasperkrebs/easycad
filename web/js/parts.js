@@ -961,7 +961,7 @@ function paint() {
   // The add buttons, on the face's side of the wall (outside to the right of it, inside to the
   // left), a stem to where it screws on. With one part, or one selected: a pair (up, down) at each
   // of its free ports (the other parts' free ports are dots). With several and none selected:
-  // one small `+` at every free port, that opens into its pair.
+  // one small `+` at every free port, that opens into its pair (as also when the pairs don't fit).
   const active = selected ?? (partNames.size === 1 ? [...partNames][0] : null);
   const dirAsk = askOf(component, 'direction');
   const ways = dirAsk ? dirAsk.choices.map(String) : [''];
@@ -993,6 +993,14 @@ function paint() {
     pills.push({ port: null, along: 0, ways: ways0, ax: X(0), ay: Y(0), x: X(0) + 14 + BUTTON / 2, y: Y(0) - BUTTON / 2, w: BUTTON, h: BUTTON, side: 1, folded: false });
   }
   spread(pills, W, H - (barred ? BAR : 0), inset.top - INSET.top);
+  // Pairs that still overlap (a short plan on a phone) fold into small `+`s too.
+  if (overlapping(pills)) {
+    for (const p of pills) {
+      if (!p.port || p.ways.length < 2) continue;
+      Object.assign(p, { folded: true, w: SMALL, h: SMALL, x: p.ax + p.side * (14 + SMALL / 2), y: p.ay });
+    }
+    spread(pills, W, H - (barred ? BAR : 0), inset.top - INSET.top);
+  }
   if (pills.length || dots.length) {
     const stems = document.createElementNS(SVG, 'svg');
     stems.setAttribute('class', 'plan-stems');
@@ -1276,6 +1284,14 @@ function spread(pills, W, H, top = 0) {
     }
     if (!moved) break;
   }
+}
+
+/**
+ * Whether any two add buttons still cover each other after `spread`.
+ * @param {{ x: number, y: number, w: number, h: number }[]} pills
+ */
+function overlapping(pills) {
+  return pills.some((a, i) => pills.slice(i + 1).some((b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2));
 }
 
 /** A `+` with an arrow the way a new part goes (up, down; none: just the `+`). */
