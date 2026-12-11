@@ -24,8 +24,10 @@ param switch_early = 0 mm   in 0..200 step 1    "Switch early (mm along the path
 
 group "Test"
 param base        = 20 mm   in 0..200 step 1      "Fully bonded base"  when piece = ["ladder test", "grid test", "switch test", "tall test"]
+param test_d      = 0 mm    in 0..1000 step 0.5   "Test cylinder Ø (outside; 0: the lamp's stem)"  when piece = ["ladder test", "grid test", "switch test", "tall test"]
 param bands       = 6       in 1..20 step 1       "Test bands (rows)"  when piece = ["ladder test", "grid test"]
-param band        = 15 mm   in 3..100 step 1      "Each band's height"  when piece = ["ladder test", "grid test"]
+param band_layers = 0       in 0..50 step 1       "Each band's layers (0: by height)"  when piece = ["ladder test", "grid test"]
+param band        = 15 mm   in 3..100 step 1      "Each band's height"  when piece = ["ladder test", "grid test"] and band_layers = 0
 param gap         = 10 mm   in 0..100 step 1      "Fully bonded between bands"  when piece = ["ladder test", "grid test"]
 param lift_first  = 0.2 mm  in 0..5 step 0.05     "Nozzle higher (first band)"  when piece = "ladder test"
 param lift_step   = 0.15 mm in 0..2 step 0.05     "… more each band"  when piece = "ladder test"
@@ -60,10 +62,11 @@ param line  = 5.5 mm in 0.6..12 step 0.1        "Line width"
 param flow  = 200    in 1..400                  "Flow (mm³/s)"
 
 group "Start"
-param start = "flat ring" of ["flat ring", "ramp"] "First layer"
-param first_h = 2.5 mm in 0.5..6 step 0.1       "First layer height"  when start = "flat ring"
-param first_extrusion = 100 % in 50..200       "First layer extrusion"  when start = "flat ring"
-param steady = true                             "Steady start (pellets)"  when start = "ramp"
+param bottom = 0 in 0..10 step 1                  "Bottom (layers of flat spiral; 0: open)"
+param start = "flat ring" of ["flat ring", "ramp"] "First layer"  when bottom = 0
+param first_h = 2.5 mm in 0.5..6 step 0.1       "First layer height"
+param first_extrusion = 100 % in 50..200       "First layer extrusion"
+param steady = true                             "Steady start (pellets)"  when start = "ramp" and bottom = 0
 param brim = true                               "Brim"
 param brim_lines = 4      in 1..60 step 1       "Brim lines"  when brim
 param brim_width = 0 mm   in 0..15 step 0.1     "Brim line width (0: the wall's)"  when brim
@@ -78,7 +81,9 @@ is_lad   = less(abs(mode - 1), 0.5)
 is_grid  = less(abs(mode - 2), 0.5)
 is_sw    = less(abs(mode - 3), 0.5)
 is_tall  = less(abs(mode - 4), 0.5)
-period   = band + gap
+# A band is its layers (when set: exact at any layer height) or its height.
+band_h   = pick(greater(band_layers, 0), band_layers * layer, band)
+period   = band_h + gap
 tall     = is_lamp * height + (1 - is_lamp) * (base + (is_lad + is_grid) * bands * period + is_sw * (switch_h + 20) + is_tall * tall_h)
 
 # ---- The two sides: curves through each side's rows, each row smooth (level at both ends, never
@@ -93,25 +98,40 @@ t        = series(0, 1, n) / max(1, n - 1)
 r_in     = table_graph(in_pts, t)
 r_out    = table_graph(out_pts, t)
 # Each turn a circle: its radius the sides' average, its centre shifted toward the wider side.
-# A test is a cylinder as wide as the lamp's stem (its bottom row), standing straight.
+# A test is a cylinder standing straight: as wide as set (its outside), or as the lamp's stem (its
+# bottom row). r_base: the first turn's radius, the lamp's or the test's.
 r_stem   = (table_graph(in_pts, 0) + table_graph(out_pts, 0)) / 2
-r_mid    = max(2, is_lamp * (r_in + r_out) / 2 + (1 - is_lamp) * r_stem)
+r_test   = pick(greater(test_d, 0), max(2, test_d / 2 - line / 2), r_stem)
+r_base   = is_lamp * r_stem + (1 - is_lamp) * r_test
+r_mid    = max(2, is_lamp * (r_in + r_out) / 2 + (1 - is_lamp) * r_test)
 shift    = is_lamp * (r_in - r_out) / 2
 # First layer: a flat ring on the bed, first_h thick at its own extrusion, then the spiral from
 # its top: its opening turn climbs a layer onto the ring while the plastic ramps up, at an even
 # speed (no steady start, which hurries the nozzle while the bead is thin: the pellet extruder
 # lags, so the plastic landed late). Or a ramp: the opening turn climbs from the bed itself.
-flat     = less(abs(index_of(["flat ring", "ramp"], start)), 0.5)
-z0       = pick(flat, first_h, 0)
+# Or a bottom: `bottom` layers of flat spiral (the first first_h thick, the rest a layer), each from
+# the middle out to the first turn's own circle, ending on its seam, where the spiral starts: the
+# wall's opening turn climbs onto the bottom's outermost ring as onto the flat ring.
+has_bot  = greater(bottom, 0.5)
+flat     = max(has_bot, less(abs(index_of(["flat ring", "ramp"], start)), 0.5))
+bot_h    = first_h + max(0, bottom - 1) * layer
+z0       = pick(has_bot, bot_h, pick(flat, first_h, 0))
 z_turn   = z0 + layer * series(0, 1, n)
 unit     = circle(1) |> resample(144)
 turns    = unit |> scale(r_mid) |> move(x: shift * cos(bend_dir), y: shift * sin(bend_dir), z: z_turn)
 spiral   = spiralize(turns, width: line, flow: flow, flat_top: false, steady_start: pick(flat, false, steady))
 # toolpath lays a curve's bead on top of it (the nozzle a layer above): the ring's curve on the bed.
 # Its last bead width runs out to nothing: it closes onto its own start, where the bead already is.
-ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r_stem)) * 6.2832 * r_stem / line, 0, 1)
+ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r_base)) * 6.2832 * r_base / line, 0, 1)
 ring     = toolpath([item(turns, 0) |> move(z: -z0)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
-wall     = pick(flat, join([ring, spiral]), spiral)
+# The bottom's layers: each a spiral from the middle out (link_rings), its curve a layer below its
+# nozzle: the first on the bed, first_h thick; the rest a layer each on it.
+disc     = link_rings(reverse(rings(item(turns, 0) |> move(z: -z0), line)), "spiral", line)
+disc1    = toolpath([disc], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
+more_z   = first_h + layer * (series(1, 1, max(1, round(bottom) - 1)) - 1)
+discs_up = toolpath(disc |> move(z: more_z), width: line, layer: layer, flow: flow) |> adjust(extrude: first_extrusion)
+discs    = pick(greater(bottom, 1.5), [disc1, discs_up], [disc1])
+wall     = pick(has_bot, join(flatten([discs, [spiral]])), pick(flat, join([ring, spiral]), spiral))
 
 # ---- The lamp's released band, 0..1: easing in over a layer at its bottom and out at its top.
 # Switch early moves the band down along the spiral: each mm of path is layer / (2π r) of height.
@@ -124,7 +144,7 @@ band_ok  = require(greater(less(release_from, release_to + 0.001) + (1 - is_lamp
 # extrudes extrusion_first − k · extrusion_step. Switch: the half of every turn on the +Y side.
 zz       = z - base
 k        = floor(zz / period)
-in_lad   = greater(zz, 0) * less(mod(zz, period), band) * less(k, bands - 0.5)
+in_lad   = greater(zz, 0) * less(mod(zz, period), band_h) * less(k, bands - 0.5)
 in_sw    = greater(zz, 0) * less(zz, switch_h) * greater(atan2(y, x), 0)
 in_tall  = greater(zz, 0)
 # Grid: the same rows as the ladder (in_lad), row k lifting from lift_from to lift_to; around
@@ -133,9 +153,9 @@ in_tall  = greater(zz, 0)
 # bonded layers above the first, 8 mm of thicker bead where part 0 starts.
 row_lift = lift_from + (lift_to - lift_from) * k / max(1, bands - 1)
 around   = mod(atan2(y, x) / 360 + 1, 1)
-part     = min(floor(mod(around + switch_early / (6.2832 * r_stem), 1) * parts), parts - 1)
+part     = min(floor(mod(around + switch_early / (6.2832 * r_base), 1) * parts), parts - 1)
 part_pl  = plastic_from + (plastic_to - plastic_from) * part / max(1, parts - 1)
-marked   = pick(mark, 1, 0) * (1 - in_lad) * greater(z, 2 * layer) * less(around, 8 / (6.2832 * r_stem))
+marked   = pick(mark, 1, 0) * (1 - in_lad) * greater(z, 2 * layer) * less(around, 8 / (6.2832 * r_base))
 ok_extr  = require(greater(greater(extrusion_first - extrusion_step * (bands - 1), 0.299) + (1 - is_lad), 0.5), greater(greater(extrusion_first - extrusion_step * (bands - 1), 0.299) + (1 - is_lad), 0.5), "The last band would extrude less than 30 %: fewer bands or smaller steps", warn: true)
 
 # ---- How much higher at each point. A lift that only stayed the same through a band would loosen
@@ -144,12 +164,12 @@ ok_extr  = require(greater(greater(extrusion_first - extrusion_step * (bands - 1
 # above carrying on at the raised height. Rows (ladder, grid): the rows already printed, each its
 # lift times its layers, and the row being printed so far. The switch test can't stack on half a
 # turn (that half would climb away from the other), so it lifts the half by the same amount.
-in_band  = clamp(mod(zz, period) / layer, 0, band / layer)
+in_band  = clamp(mod(zz, period) / layer, 0, band_h / layer)
 done     = clamp(k, 0, bands)
 in_row   = greater(zz, 0) * less(k, bands - 0.5)
-lad_lift = band / layer * (done * lift_first + lift_step * done * (done - 1) / 2) + in_row * (lift_first + lift_step * k) * in_band
+lad_lift = band_h / layer * (done * lift_first + lift_step * done * (done - 1) / 2) + in_row * (lift_first + lift_step * k) * in_band
 step_g   = (lift_to - lift_from) / max(1, bands - 1)
-grid_lift = band / layer * (done * lift_from + step_g * done * (done - 1) / 2) + in_row * row_lift * in_band
+grid_lift = band_h / layer * (done * lift_from + step_g * done * (done - 1) / 2) + in_row * row_lift * in_band
 lamp_lift = release_lift * clamp((z_early - release_from) / layer, 0, max(0, release_to - release_from) / layer)
 tall_lift = release_lift * clamp(zz / layer, 0, tall_h / layer)
 
@@ -157,7 +177,7 @@ tall_lift = release_lift * clamp(zz / layer, 0, tall_h / layer)
 weak     = is_lamp * released + is_sw * in_sw + is_tall * in_tall
 lift_raw = is_lamp * lamp_lift + is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
 # The most the lift adds up to (at the top), at most 500 mm (the lift step's limit).
-lift_max = is_lamp * release_lift * max(0, release_to - release_from) / layer + is_sw * release_lift + is_tall * release_lift * tall_h / layer + is_lad * band / layer * (bands * lift_first + lift_step * bands * (bands - 1) / 2) + is_grid * band / layer * bands * (lift_from + lift_to) / 2
+lift_max = is_lamp * release_lift * max(0, release_to - release_from) / layer + is_sw * release_lift + is_tall * release_lift * tall_h / layer + is_lad * band_h / layer * (bands * lift_first + lift_step * bands * (bands - 1) / 2) + is_grid * band_h / layer * bands * (lift_from + lift_to) / 2
 lift_at  = require(lift_raw, less(lift_max, 500), "The lift adds up to more than 500 mm by the top: less lift, a shorter band or thicker layers")
 less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + is_grid * (in_lad * (1 - part_pl) - 0.4 * marked)
 
