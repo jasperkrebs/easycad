@@ -774,3 +774,43 @@ fn the_wall_can_start_with_some_plastic() {
         assert!((f1 - f0.max(0.5)).abs() < 0.03, "z {z}: {f0} → {f1}");
     }
 }
+
+#[test]
+fn the_ladder_can_slow_down_each_band() {
+    // The same bead, each band slower: 100 %, then 10 % less each band; the base at the wall's.
+    let speeds = |v: Vec<(&'static str, Literal)>| {
+        let e = run(COIL, &v);
+        let p = path(&e).clone();
+        printing(&p)
+            .iter()
+            .filter(|&&i| p.points[i][0].hypot(p.points[i][1]) > 20.0)
+            .map(|&i| (p.points[i][2], p.speed[i], p.flow[i]))
+            .collect::<Vec<_>>()
+    };
+    let mut v = pla_ladder();
+    v.retain(|(k, _)| *k != "lift_step");
+    v.push(("lift_step", n(0.0)));
+    let before = speeds(v.clone());
+    v.push(("speed_first", n(100.0)));
+    v.push(("speed_step", n(10.0)));
+    let after = speeds(v);
+    assert_eq!(before.len(), after.len());
+    // Base (below 10 mm from the bed): unchanged. Band k (3 layers of 3 mm each, from z 10):
+    // 1 − 0.1 k of before, the extrusion per mm the same.
+    for ((z, s0, f0), (_, s1, f1)) in before.iter().zip(&after) {
+        assert!((f0 - f1).abs() < 1e-9, "z {z}");
+        let zz = z - 10.0;
+        let want = if zz > 0.05 && zz < 8.0 * 9.0 - 0.05 {
+            1.0 - 0.10 * (zz / 9.0).floor()
+        } else {
+            1.0
+        };
+        if (zz / 9.0).fract() > 0.02 && (zz / 9.0).fract() < 0.98 || zz < 0.0 {
+            assert!(
+                (s1 / s0 - want).abs() < 1e-6,
+                "z {z}: {} want {want}",
+                s1 / s0
+            );
+        }
+    }
+}

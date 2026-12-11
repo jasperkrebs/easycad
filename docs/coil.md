@@ -71,6 +71,12 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   extruder's lag needs; or a **ramp**, the opening turn climbing from the bed with the plastic
   ramping up (with steady start, the extruder at full flow and the nozzle faster where the bead
   is thin).
+- **Speed (first band)** and **… slower each band** (`speed_first`, `speed_step`, ladder): band k at
+  `speed_first − k · speed_step` of the wall's speed, the same bead, so each turn takes longer and
+  the layer below has cooled longer when the next one lands: a weaker bond without changing the
+  wall's shape (the owner's idea, 11 Dec, after lifted bands went thin and leaned in). The flow
+  goes with the speed. The base and the layers between bands at the wall's own speed; below 10 %
+  warns.
 - **Wall start: plastic at least** (`start_min`): the wall's opening turn climbs off the bottom
   (or the flat ring, or the bed) from nothing to a layer, its plastic with it, so its thin start
   is where the owner's PLA tests let go (11 Dec). At 50 % it lays at least half a bead there,
