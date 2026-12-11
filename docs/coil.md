@@ -71,6 +71,11 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   extruder's lag needs; or a **ramp**, the opening turn climbing from the bed with the plastic
   ramping up (with steady start, the extruder at full flow and the nozzle faster where the bead
   is thin).
+- **Bottom** (`bottom`, any piece): that many layers of flat spiral under the wall (the first
+  `first_h` thick at `first_extrusion`, the rest a layer each), each from the middle out to the
+  first turn's own circle and ending on its seam, so the wall's opening turn climbs onto the
+  bottom's outermost ring as onto the flat ring (which the bottom replaces). It makes a test a
+  usable cup and gives the bed a bigger foot. 0: open, as before.
 
 - **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging:
   `cord_spacing`, `hang_height`, `cord_length`, `hold` cord or rigid fitting, `fit_angle`,
@@ -124,9 +129,11 @@ so the parts can be told apart after printing. **Switch early** moves the parts 
 for a pellet extruder that reacts late. To iterate: narrow both ranges round the pair that peels
 cleanly without showing, and print again.
 
-`piece` = ladder, switch or tall test: a vase-mode cylinder as wide as the lamp's stem (its bottom
-row), the same spiral:
+`piece` = ladder, switch or tall test: a vase-mode cylinder, the same spiral, as wide as **Test
+cylinder Ø** (`test_d`, its outside; 0: as wide as the lamp's stem, its bottom row):
 
+- **Bands** (ladder and grid) are **Each band's layers** (`band_layers`: exact at any layer height)
+  or, at 0, **Each band's height** in mm.
 - **Ladder:** a bonded base, then test bands each lifting more and extruding less than the one
   below (every layer of band k `lift_first` + k·`lift_step` further from the one below,
   `extrusion_first` − k·`extrusion_step`), with bonded bands between, carrying the lift on. Find the band that prints cleanly, stands, and separates by hand without tearing.
@@ -141,7 +148,10 @@ fit the material in the sketcher.
 
 ## Tests
 
-`crates/core/src/coil_tests.rs`: the coil is one spiral with no step between turns and reaches its
+`crates/core/src/coil_tests.rs`: the owner's first PLA test (a 60 mm ladder, a one-layer
+bottom, three layers a band, the nozzle 0.5 mm higher each band) is as wide as set, its bands
+three turns each 3.0, 3.5 … 6.5 mm over the one below, its bottom a closed spiral on the bed out to
+the wall; the coil is one spiral with no step between turns and reaches its
 height; every layer of the band prints 0.6 mm further from the one below (a turn 3.1 mm above the
 last instead of 2.5, the top 30 mm higher) with 85 % of the plastic and nothing else changes; a
 wider side shifts the circles toward it; the ladder and the grid lift every layer of each band by

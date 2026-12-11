@@ -606,3 +606,145 @@ fn the_start_has_a_brim() {
     let q = path(&bare);
     assert!((1..q.points.len()).all(|i| !q.parts[usize::from(q.part[i])].aid));
 }
+
+/// The owner's first PLA test (11 Dec 2026): a 60 mm ladder on a one-layer bottom, three layers a
+/// band, only the nozzle rising (0 mm, then 0.5 mm more each band), 3 × 5 mm bead.
+fn pla_ladder() -> Vec<(&'static str, Literal)> {
+    vec![
+        ("piece", Literal::Text("ladder test".into())),
+        ("test_d", n(60.0)),
+        ("base", n(10.0)),
+        ("bands", n(8.0)),
+        ("band_layers", n(3.0)),
+        ("gap", n(0.0)),
+        ("lift_first", n(0.0)),
+        ("lift_step", n(0.5)),
+        ("extrusion_first", n(100.0)),
+        ("extrusion_step", n(0.0)),
+        ("layer", n(3.0)),
+        ("line", n(5.0)),
+        ("flow", n(100.0)),
+        ("bottom", n(1.0)),
+        ("first_h", n(3.0)),
+        ("brim", Literal::Bool(false)),
+    ]
+}
+
+/// Where the coil's own moves cross angle `a` (radians, from +X), turn by turn: their heights.
+fn heights_at(p: &Toolpath, a: f64) -> Vec<f64> {
+    let idx = printing(p);
+    let mut out = Vec::new();
+    for w in idx.windows(2) {
+        let (i, j) = (w[0], w[1]);
+        if j != i + 1 {
+            continue;
+        }
+        let (p0, p1) = (p.points[i], p.points[j]);
+        if p0[0].hypot(p0[1]) < 20.0 {
+            continue; // the bottom's spiral, not the wall
+        }
+        let (a0, a1) = (p0[1].atan2(p0[0]), p1[1].atan2(p1[0]));
+        let d = (a1 - a0 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+            - std::f64::consts::PI;
+        let t = ((a - a0 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+            - std::f64::consts::PI)
+            / d;
+        if d > 0.0 && (0.0..1.0).contains(&t) {
+            out.push(p0[2] + t * (p1[2] - p0[2]));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_test_can_be_as_wide_as_set() {
+    let e = run(COIL, &pla_ladder());
+    let p = path(&e);
+    // 60 mm outside: the bead's middle half a line in, 27.5 mm from the axis.
+    let walls: Vec<f64> = printing(p)
+        .iter()
+        .map(|&i| p.points[i])
+        .filter(|q| q[2] > 20.0)
+        .map(|q| q[0].hypot(q[1]))
+        .collect();
+    assert!(
+        walls.iter().all(|&r| (r - 27.5).abs() < 0.01),
+        "{:?}",
+        walls.first()
+    );
+    // 0: as wide as the lamp's stem, as before.
+    let mut v = pla_ladder();
+    v.retain(|(k, _)| *k != "test_d");
+    let e = run(COIL, &v);
+    let r = path(&e).points[*printing(path(&e)).last().unwrap()];
+    assert!((r[0].hypot(r[1]) - 27.8).abs() < 0.01);
+}
+
+#[test]
+fn bands_can_be_counted_in_layers() {
+    // Three layers a band at 3 mm: the gap to the turn below is 3.0 through the base and band 1,
+    // then 0.5 mm more each band, three turns each.
+    let e = run(COIL, &pla_ladder());
+    let hs = heights_at(path(&e), 1.0);
+    let gaps: Vec<f64> = hs.windows(2).map(|w| w[1] - w[0]).collect();
+    // The last turn of each band (where the whole turn is at the band's lift).
+    let want = [3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5];
+    for (b, g) in want.iter().enumerate() {
+        // gaps[0] is the opening turn climbing off the bottom; the base's and band 1's turns at
+        // 3.0 mm follow, then three a band: band b's last at 5 + 3b.
+        let last = 5 + 3 * b;
+        assert!(
+            (gaps[last] - g).abs() < 0.02,
+            "band {b}: {} (all: {gaps:?})",
+            gaps[last]
+        );
+    }
+    assert_eq!(gaps.len(), 27, "{gaps:?}");
+}
+
+#[test]
+fn a_test_can_have_a_bottom() {
+    let e = run(COIL, &pla_ladder());
+    let p = path(&e);
+    let idx = printing(p);
+    let first = p.points[idx[0]];
+    // The bottom: from the middle, on the bed (the nozzle first_h up), out to the wall's circle.
+    assert!(first[0].hypot(first[1]) < 2.0, "{first:?}");
+    let bottom: Vec<[f64; 3]> = idx
+        .iter()
+        .map(|&i| p.points[i])
+        .take_while(|q| (q[2] - 3.0).abs() < 1e-6)
+        .collect();
+    assert!(bottom.len() > 50);
+    let outer = bottom
+        .iter()
+        .map(|q| q[0].hypot(q[1]))
+        .fold(0.0_f64, f64::max);
+    assert!((outer - 27.5).abs() < 0.01, "{outer}");
+    // Rings a line apart, so it's closed: every 5 mm out from the middle has a ring.
+    for r in [5.0, 10.0, 15.0, 20.0, 25.0] {
+        assert!(
+            bottom.iter().any(|q| (q[0].hypot(q[1]) - r).abs() < 2.6),
+            "{r}"
+        );
+    }
+    // The wall starts on it and climbs: the first turn's top is a layer over the bottom.
+    let hs = heights_at(p, 1.0);
+    assert!((hs[0] - 3.0).abs() < 3.0 && hs[1] > hs[0]);
+    // Two layers of bottom: the second a layer above the first.
+    let mut v = pla_ladder();
+    v.retain(|(k, _)| *k != "bottom");
+    v.push(("bottom", n(2.0)));
+    let e = run(COIL, &v);
+    let p = path(&e);
+    let zs: Vec<f64> = printing(p)
+        .iter()
+        .map(|&i| p.points[i])
+        .filter(|q| q[0].hypot(q[1]) < 2.0)
+        .map(|q| q[2])
+        .collect();
+    assert!(
+        zs.iter().any(|&z| (z - 3.0).abs() < 1e-6) && zs.iter().any(|&z| (z - 6.0).abs() < 1e-6),
+        "{zs:?}"
+    );
+}
