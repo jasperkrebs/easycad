@@ -28,6 +28,14 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   ~39 min, 8 layers.
 - Open: a test print (thread fit, the shade in clear PETG, the bends).
 
+## 2026-12-11: the Coil's ladder can slow down each band (Brunos-branch)
+
+The lifted ladder came apart by hand from about 3.8 mm a layer, but its beads went thin and leaned
+inwards there, so height and contact were mixed. The owner's idea: keep the layer and the bead,
+and weaken the bond with time instead. **Speed (first band)** and **… slower each band** set each
+band's speed (the flow with it); test in `coil_tests.rs`. Open: the print (layer 3.5, Ø100,
+multiplier 1).
+
 ## 2026-12-11: the Coil's wall starts with some plastic (Brunos-branch)
 
 The first PLA tests let go where the wall climbs off the bottom: its opening turn starts from
