@@ -71,6 +71,11 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   extruder's lag needs; or a **ramp**, the opening turn climbing from the bed with the plastic
   ramping up (with steady start, the extruder at full flow and the nozzle faster where the bead
   is thin).
+- **Wall start: plastic at least** (`start_min`): the wall's opening turn climbs off the bottom
+  (or the flat ring, or the bed) from nothing to a layer, its plastic with it, so its thin start
+  is where the owner's PLA tests let go (11 Dec). At 50 % it lays at least half a bead there,
+  then the climb's own share once that's more. 0: as before. Not with a steady start (that keeps
+  the extruder at full flow and hurries the nozzle instead).
 - **Bottom** (`bottom`, any piece): that many layers of flat spiral under the wall (the first
   `first_h` thick at `first_extrusion`, the rest a layer each), each from the middle out to the
   first turn's own circle and ending on its seam, so the wall's opening turn climbs onto the
