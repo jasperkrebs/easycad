@@ -748,3 +748,29 @@ fn a_test_can_have_a_bottom() {
         "{zs:?}"
     );
 }
+
+#[test]
+fn the_wall_can_start_with_some_plastic() {
+    // 50 %: where the wall climbs off the bottom it lays at least half a bead, then the climb's
+    // own share once that's more; the rest of the wall unchanged.
+    let flows = |extra: Option<f64>| {
+        let mut v = pla_ladder();
+        if let Some(m) = extra {
+            v.push(("start_min", n(m)));
+        }
+        let e = run(COIL, &v);
+        let p = path(&e).clone();
+        printing(&p)
+            .iter()
+            .filter(|&&i| p.points[i][2] > 3.0 + 1e-6 && p.points[i][2] < 6.0)
+            .map(|&i| (p.points[i][2], p.flow[i]))
+            .collect::<Vec<_>>()
+    };
+    let before = flows(None);
+    let after = flows(Some(50.0));
+    assert_eq!(before.len(), after.len());
+    assert!(before.first().unwrap().1 < 0.1, "{:?}", before.first());
+    for ((z, f0), (_, f1)) in before.iter().zip(&after) {
+        assert!((f1 - f0.max(0.5)).abs() < 0.03, "z {z}: {f0} → {f1}");
+    }
+}

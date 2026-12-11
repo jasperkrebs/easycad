@@ -28,6 +28,14 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   ~39 min, 8 layers.
 - Open: a test print (thread fit, the shade in clear PETG, the bends).
 
+## 2026-12-11: the Coil's wall starts with some plastic (Brunos-branch)
+
+The first PLA tests let go where the wall climbs off the bottom: its opening turn starts from
+nothing, plastic and height together. **Wall start: plastic at least** (`start_min`, 0 by default,
+so nothing changes until set) keeps the climb's plastic from going below that share. Test in
+`coil_tests.rs`. Also learnt on the G1 (5 mm nozzle, recycled PLA): flow 100 made the screw skip,
+80 runs (at the edge), with 195 / 195 / 200 °C, auger 6000, fan 100 %.
+
 ## 2026-12-11: the Coil's tests get a bottom, a width of their own and bands in layers (Brunos-branch)
 
 For the owner's first PLA coil test on the G1 (5 mm nozzle): does raising the nozzle alone, with

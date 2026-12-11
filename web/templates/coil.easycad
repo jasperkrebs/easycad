@@ -67,6 +67,7 @@ param start = "flat ring" of ["flat ring", "ramp"] "First layer"  when bottom = 
 param first_h = 2.5 mm in 0.5..6 step 0.1       "First layer height"
 param first_extrusion = 100 % in 50..200       "First layer extrusion"
 param steady = true                             "Steady start (pellets)"  when start = "ramp" and bottom = 0
+param start_min = 0 % in 0..100                  "Wall start: plastic at least (0: from nothing)"
 param brim = true                               "Brim"
 param brim_lines = 4      in 1..60 step 1       "Brim lines"  when brim
 param brim_width = 0 mm   in 0..15 step 0.1     "Brim line width (0: the wall's)"  when brim
@@ -183,7 +184,14 @@ less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_fir
 
 # The mark's thicker bead goes slower by as much, so the flow stays the wall's (never past what
 # the extruder gives).
-path     = wall |> adjust(extrude: max(0.3, 1 - less_at), speed: 1 / (1 + 0.4 * is_grid * marked)) |> lift(z: lift_at)
+# The wall's opening turn climbs off the bottom (or the ring, or the bed) from 0 to a layer, its
+# plastic with it (spiralize); start_min keeps it from going below that share where it starts
+# thin, so it doesn't let go there: more plastic where the climb is below it.
+climb    = clamp((z - z0) / layer, 0, 1)
+# Not with a steady start, which keeps the extruder at full flow and hurries the nozzle instead.
+opening  = greater(z, z0 + 0.0001) * less(climb, start_min) * (1 - pick(flat, 0, pick(steady, 1, 0)))
+start_up = 1 + opening * (start_min / max(climb, 0.0001) - 1)
+path     = wall |> adjust(extrude: max(0.3, 1 - less_at) * start_up, speed: 1 / (1 + 0.4 * is_grid * marked)) |> lift(z: lift_at)
 # The brim, round the first turn and printed before it: the pellet extruder gets going on it.
 printed  = pick(brim, brim(path, lines: brim_lines, width: brim_width, layer: brim_layer, flow: brim_flow, extrusion: brim_extrusion), path)
 show printed
