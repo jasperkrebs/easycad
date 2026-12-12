@@ -80,6 +80,37 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   ~39 min, 8 layers.
 - Open: a test print (thread fit, the shade in clear PETG, the bends).
 
+## 2026-12-11: the Coil's ladder can slow down each band (Brunos-branch)
+
+The lifted ladder came apart by hand from about 3.8 mm a layer, but its beads went thin and leaned
+inwards there, so height and contact were mixed. The owner's idea: keep the layer and the bead,
+and weaken the bond with time instead. **Speed (first band)** and **… slower each band** set each
+band's speed (the flow with it); test in `coil_tests.rs`. Open: the print (layer 3.5, Ø100,
+multiplier 1).
+
+## 2026-12-11: the Coil's wall starts with some plastic (Brunos-branch)
+
+The first PLA tests let go where the wall climbs off the bottom: its opening turn starts from
+nothing, plastic and height together. **Wall start: plastic at least** (`start_min`, 0 by default,
+so nothing changes until set) keeps the climb's plastic from going below that share. Test in
+`coil_tests.rs`. Also learnt on the G1 (5 mm nozzle, recycled PLA): flow 100 made the screw skip,
+80 runs (at the edge), with 195 / 195 / 200 °C, auger 6000, fan 100 %.
+
+## 2026-12-11: the Coil's tests get a bottom, a width of their own and bands in layers (Brunos-branch)
+
+For the owner's first PLA coil test on the G1 (5 mm nozzle): does raising the nozzle alone, with
+the same plastic, loosen the layers? Three settings in the Coil template, for that ladder:
+- **Bottom** (`bottom`, any piece): layers of flat spiral under the wall, from the middle out to
+  the wall's circle, the wall climbing onto it; it replaces the flat first ring. A test is then a
+  usable cup, with a bigger foot on the bed.
+- **Test cylinder Ø** (`test_d`): the tests' own width (0: the lamp's stem, as before).
+- **Each band's layers** (`band_layers`): ladder and grid bands counted in layers, exact at any
+  layer height (0: by height in mm, as before).
+The test: 60 mm, a one-layer bottom, a 10 mm base, 8 bands of 3 layers at 3 × 5 mm, the nozzle
+0 mm higher in band 1 and 0.5 mm more each band (3.0 … 6.5 mm over the layer below), the same
+plastic; 100 mm³/s, recycled PLA at 180/190/190 °C (the upper zone 10 °C cooler, for the low
+flow). About 118 cm³, 20 minutes. Tests in `coil_tests.rs`. Open: the print.
+
 ## 2026-12-09: the Fruit bowl, and the Coil's drawing tool shared (Brunos-branch)
 
 - **Fruit bowl** template ([fruit-bowl.md](fruit-bowl.md)): a footed bowl in one vase-mode line
