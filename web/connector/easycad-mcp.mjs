@@ -64,7 +64,8 @@ export function browserArgs(env = process.env) {
   return [
     ...(env.EASYCAD_SHOW === '1' ? [] : ['--headless=new']),
     '--remote-debugging-pipe',
-    `--user-data-dir=${path.join(HOME, 'browser')}`,
+    // Its own profile; EASYCAD_PROFILE for a second one (the Mac server's, next to this).
+    `--user-data-dir=${env.EASYCAD_PROFILE || path.join(HOME, 'browser')}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--window-size=1400,1000',
@@ -76,11 +77,14 @@ export function browserArgs(env = process.env) {
     // WebGL on the graphics card, or in software where there is none.
     '--ignore-gpu-blocklist',
     '--enable-unsafe-swiftshader',
+    // Chrome won't start as root without this (servers, containers); never needed otherwise.
+    ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
     'about:blank',
   ];
 }
 
-class Browser {
+/** The app in a headless browser, driven over its DevTools pipe (also the Mac server's renderer, cloud-connector/renderer.mjs). */
+export class Browser {
   constructor() {
     this.proc = null;
     this.next = 1;
@@ -119,6 +123,8 @@ class Browser {
       this.starting = null;
     });
     proc.on('error', (err) => log('browser error', err.message));
+    // A browser that dies closes its pipes: an error there is its exit, never this process's.
+    for (const io of [proc.stdio[3], proc.stdio[4]]) /** @type {any} */ (io)?.on?.('error', (err) => log('browser pipe', err.message));
     const out = /** @type {import('node:stream').Readable} */ (proc.stdio[4]);
     let buf = '';
     out.setEncoding('utf8');
@@ -246,7 +252,8 @@ export const slug = (s) =>
 const stamp = (d = new Date()) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
 
 /** A picture made small in the page (a JPEG data URL), to show in the chat. */
-const SHRINK = `async (url, max) => { const img = new Image(); img.src = url; await img.decode(); const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); }`;
+/** In the page: a picture (data URL) made at most `max` px, as a JPEG. */
+export const SHRINK = `async (url, max) => { const img = new Image(); img.src = url; await img.decode(); const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); }`;
 
 const image = (url) => ({ type: 'image', data: String(url).slice(String(url).indexOf(',') + 1), mimeType: String(url).slice(5, String(url).indexOf(';')) });
 const text = (t) => ({ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) });

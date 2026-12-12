@@ -7,6 +7,7 @@
 import { applyEdits, numbered, runStatus } from '../web/js/agent.js';
 import { LANGUAGE_GUIDE } from '../web/js/language-guide.js';
 import { PRINTERS, applyMaterial, changeSettings, isRobot, machineGuide, newProfile, printerFor, profileFrom, settingsOf } from '../web/js/print.js';
+import { checkInput, formatIssue, newId as newRequestId, newIssueUrl, statusOf } from '../web/js/requests.js';
 import { checkValues } from '../web/js/settings.js';
 import { TEMPLATES, batchPlanLine, colorsLine, fileNote, printerLine, withoutBatch, withoutColors, withoutFileNote, withoutPrinter } from '../web/js/templates.js';
 import { PALETTE, VIEWS, base64, png, sheet } from './picture.js';
@@ -77,9 +78,11 @@ export async function packLink(text) {
 /**
  * The server: `handle(message)` answers one JSON-RPC message.
  * `origin` is the server's own address, for short links (`<origin>/f/<id>`, the app fetches it).
- * @param {{ engine: Engine, store: Store, site: string, origin?: string, fetchText?: (url: string) => Promise<string> }} o
+ * `renderer` (on a computer with a graphics card: renderer.mjs) adds renders; `requests` says
+ * where feature requests go (the AI proxy files them; without it, a prefilled GitHub page).
+ * @param {{ engine: Engine, store: Store, site: string, origin?: string, renderer?: any, requests?: { proxy?: string, password?: string, repo?: string }, fetchText?: (url: string) => Promise<string> }} o
  */
-export function createServer({ engine, store, site, origin = '', fetchText = defaultFetch }) {
+export function createServer({ engine, store, site, origin = '', renderer = null, requests = {}, fetchText = defaultFetch }) {
   const app = new URL('.', site).href;
 
   /** Runs a project file, with settings' values written in first. */
@@ -218,6 +221,55 @@ export function createServer({ engine, store, site, origin = '', fetchText = def
         const part = (r.prints || [])[entry.which.startsWith('print') ? Number(entry.which.split(':')[1] || 0) : -1];
         if (part) summary.push(ranText({ ...r, prints: [part] }).split('\n').filter((l) => l.startsWith('Prints')).join('\n'));
         return { content: [text(summary.filter(Boolean).join('\n')), ...(head ? [text(head)] : [])] };
+      },
+    },
+    {
+      name: 'request_feature',
+      description:
+        "Asks for a new step (or a new input on a step) when no combination of the language's steps can make what the user wants (language_reference: fields, lists and maths cover a lot). Ask the user first, in the chat, and file only once they agree (`agreed`). A Claude Code session then builds it as a general, reusable step, tests it and ships it to the app and this connector (usually within an hour), or answers how to do it with the existing steps; feature_requests shows where it is. Describe the general capability, not the user's project.",
+      inputSchema: obj(
+        {
+          title: { type: 'string', description: 'The capability in a few words, e.g. "Text outlines from a font".' },
+          wanted: { type: 'string', description: "What the user asked for, in their words, and what it's for." },
+          missing: { type: 'string', description: "Why the existing steps can't do it: what you tried or ruled out." },
+          proposal: { type: 'string', description: 'The step: its name, inputs (with units and defaults), output, and exactly what it does. General enough to reuse.' },
+          example: { type: 'string', description: 'A short recipe using the proposed step (optional).' },
+          agreed: { type: 'boolean', description: 'The user said yes to filing it.' },
+        },
+        ['title', 'wanted', 'missing', 'proposal', 'agreed'],
+      ),
+      run: async (a) => {
+        if (a.agreed !== true) return { content: [text('Not filed: ask the user first, then file it with `agreed: true`.')], isError: true };
+        const bad = checkInput(a);
+        if (bad) return { content: [text(bad)], isError: true };
+        const issue = formatIssue(a, newRequestId());
+        issue.body = issue.body.replace("Filed by EasyCAD's in-app agent", "Filed through EasyCAD's claude.ai connector");
+        const repo = requests.repo || 'jasperkrebs/easycad';
+        const page = () => ({ content: [text(`Not filed automatically (${why}). The user can file it with one tap: ${newIssueUrl(repo, issue)}`)] });
+        let why = 'no AI proxy set up for this connector';
+        if (requests.proxy && requests.password) {
+          try {
+            const r = await fetch(new URL('/feature-request', requests.proxy), { method: 'POST', headers: { authorization: `Bearer ${requests.password}`, 'content-type': 'application/json' }, body: JSON.stringify(issue) });
+            const got = await r.json().catch(() => ({}));
+            if (r.ok) return { content: [text(`${got.duplicate ? 'Already asked for' : 'Filed'}: ${got.url} (#${got.number}). It's usually built within an hour; feature_requests shows where it is.`)] };
+            why = got?.error?.message || `the proxy answered ${r.status}`;
+          } catch (err) {
+            why = `the proxy couldn't be reached: ${err.message || err}`;
+          }
+        }
+        return page();
+      },
+    },
+    {
+      name: 'feature_requests',
+      description: "The feature requests filed for EasyCAD (from the app or here): each one's state (waiting, being built, shipped, answered) and link, newest first.",
+      inputSchema: obj({}),
+      run: async () => {
+        const repo = requests.repo || 'jasperkrebs/easycad';
+        const r = await fetch(`https://api.github.com/repos/${repo}/issues?labels=feature-request&state=all&per_page=20`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'easycad-connector' } });
+        if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+        const list = (await r.json()).filter((i) => !i.pull_request);
+        return { content: [text(list.length ? list.map((i) => `#${i.number} ${i.title}: ${statusOf(i)} · ${i.html_url}`).join('\n') : 'No feature requests yet.')] };
       },
     },
     {
@@ -447,6 +499,77 @@ export function createServer({ engine, store, site, origin = '', fetchText = def
     },
   ];
 
+  // Renders, on a computer with a graphics card (node.mjs with renderer.mjs).
+  const linkOf = (f) => `${origin}/d/${f.id}/${encodeURIComponent(f.name)}`;
+  const jobReport = async (job) => {
+    const secs = (t) => Math.round((Date.now() - t) / 1000);
+    if (job.state === 'queued') return { content: [text(`Render ${job.id} (${job.project}) is waiting: number ${renderer.position(job)} in the queue. render_status waits for it.`)] };
+    if (job.state === 'running') {
+      const p = await renderer.progress();
+      const at = p && p.target ? `${p.samples ?? 0} / ${p.target} samples` : p?.state || 'starting';
+      return { content: [text(`Render ${job.id} (${job.project}) is under way: ${at}, ${secs(job.started)} s so far. It finishes and keeps its pictures whether or not anyone asks; render_status waits for it.`)] };
+    }
+    if (job.state === 'failed') return { content: [text(`Render ${job.id} failed: ${job.error}`)], isError: true };
+    const files = job.files.map((f) => `${f.name}: ${linkOf(f)}`).join('\n');
+    return { content: [text(`${job.note}\nDownloads (30 days):\n${files}`), ...(job.small ? [{ type: 'image', data: job.small.slice(job.small.indexOf(',') + 1), mimeType: 'image/jpeg' }] : [])] };
+  };
+  if (renderer) {
+    tools.push(
+      {
+        name: 'render',
+        description:
+          "Renders a project (path-traced, on the EasyCAD computer's graphics card, as the app's Render tab) with its colours, plastics and bulb, and keeps the picture, the denoised picture and the project file it was made from, for download. Renders wait in a queue, one at a time; a final one takes minutes. Returns when it's done or after `wait_seconds` (default 40) with its progress; it goes on anyway: render_status waits for it and gives the picture. Camera: azimuth/elevation/zoom, else the lamp fitted from the front.",
+        inputSchema: obj(
+          {
+            ...P,
+            quality: { type: 'string', enum: ['final', 'preview'], description: 'final: the full size and samples; preview: quick (a few seconds to a minute).' },
+            size: { type: 'number', description: "The picture's longer side in px." },
+            samples: { type: 'number', description: 'Samples per pixel (more: less noise, longer).' },
+            aspect: { type: 'number', description: 'Width / height (default 4:3 = 1.333).' },
+            azimuth: { type: 'number', description: 'Degrees round: 0 the front, 90 its right side.' },
+            elevation: { type: 'number', description: 'Degrees up: 20 from a little above, -15 from a little below.' },
+            zoom: { type: 'number', description: '1 fits the lamp; above 1 comes closer.' },
+            light: { type: 'boolean', description: 'The bulb on or off.' },
+            apart: { type: 'number', description: 'A lamp taken apart: 0 together, 1 fully apart (light off unless `light`).' },
+            settings: { type: 'object', additionalProperties: true, description: "The Render tab's other settings, e.g. { wall: { on: true, distance: 450 }, floor: {…}, lumens: 806, denoise: true }." },
+            denoise: { type: 'boolean', description: 'Also the denoised picture (default true).' },
+            wait_seconds: { type: 'number' },
+          },
+          ['project'],
+        ),
+        run: async (a) => {
+          const p = await load(a.project);
+          const { project: _, wait_seconds, ...options } = a;
+          const job = renderer.start({ project: p.name, text: p.text, options });
+          await renderer.wait(job, Math.max(0, Number(wait_seconds ?? 40)) * 1000);
+          return jobReport(job);
+        },
+      },
+      {
+        name: 'render_status',
+        description: 'Waits for a render (by its id; default the newest) up to `wait_seconds` (default 50) and gives its picture and downloads, or its progress.',
+        inputSchema: obj({ id: { type: 'string' }, wait_seconds: { type: 'number' } }),
+        run: async (a) => {
+          const job = renderer.job(a.id);
+          if (!job) return { content: [text(a.id ? `No render ${a.id}.` : 'No render has been started.')] };
+          await renderer.wait(job, Math.max(0, Number(a.wait_seconds ?? 50)) * 1000);
+          return jobReport(job);
+        },
+      },
+      {
+        name: 'stop_render',
+        description: 'Stops a render (by id; default the newest): a waiting one never starts, a running one stops and keeps its picture so far.',
+        inputSchema: obj({ id: { type: 'string' } }),
+        run: async (a) => {
+          const job = renderer.job(a.id);
+          if (!job) return { content: [text('No render to stop.')] };
+          await renderer.stop(job);
+          return { content: [text(`Stopping ${job.id} (${job.project}).`)] };
+        },
+      },
+    );
+  }
+
   /** One JSON-RPC message's answer (null for a notification). */
   async function handle(msg) {
     const { id, method, params } = msg || {};
@@ -458,7 +581,7 @@ export function createServer({ engine, store, site, origin = '', fetchText = def
         protocolVersion: params?.protocolVersion || '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'easycad', title: 'EasyCAD', version: SERVER_VERSION },
-        instructions: INSTRUCTIONS,
+        instructions: renderer ? INSTRUCTIONS.replace(/- No path-traced renders here[^\n]*/, '- Renders: render (path-traced on the EasyCAD computer, queued; render_status for the picture and downloads).') : INSTRUCTIONS,
       });
     }
     if (method === 'ping') return reply({});
@@ -493,6 +616,7 @@ export const INSTRUCTIONS = `EasyCAD: a parametric modeller for 3D-printed lamps
 - G-code: export_gcode (EasyCAD's own writer, its printer's checks, a download link). For anything to print, even something no template makes, write a recipe (language_reference) and export it: never write G-code by hand.
 - open_in_app gives a link that opens the project in the EasyCAD app (3D, tuning by hand, renders).
 - No path-traced renders here: those run in the app, or through the desktop connector on a computer.
+- Missing a step the language doesn't have: request_feature (after the user agrees); feature_requests shows where requests are.
 - easycad_guide has the whole workflow.`;
 
 const GUIDE = `# Sketching with EasyCAD (the claude.ai connector)
@@ -535,6 +659,9 @@ warnings say what won't print.
 - Name variants for what they are ("mosso-285-straight-end"), not "v2".
 - Several options at once: one compare picture, not many looks.
 - Say what changed and why in a sentence; show the picture.
-- If no setting or recipe change can do what's asked, say so: it's a change for the EasyCAD
-  developer, not something to work around.
+- If no combination of steps can do what's asked (language_reference), say so and offer a
+  feature request; file it with request_feature once the user agrees. Don't fake it.
+- Renders (when this connector runs on the EasyCAD computer): render queues one, path-traced
+  on its graphics card; preview first to check the framing, then final; render_status gives
+  the picture and downloads.
 `;

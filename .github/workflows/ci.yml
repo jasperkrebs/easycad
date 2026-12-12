@@ -139,7 +139,7 @@ jobs:
         with:
           node-version: 22
       # The node tests, and the owner's approved prints on the engine just built (fixtures/prints).
-      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs cloud-connector/server.test.mjs scripts/prints.test.mjs
+      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs cloud-connector/server.test.mjs cloud-connector/node.test.mjs scripts/prints.test.mjs
       # The claude.ai connector (cloud-connector/, a Worker with the engine just built): deployed
       # from the default branch with the proxy's Cloudflare secrets. It needs Workers Paid (the
       # engine's runs are over the free plan's CPU limit); a failed deploy doesn't stop the site.
@@ -151,13 +151,16 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EASYCAD_PASSWORD: ${{ secrets.EASYCAD_PASSWORD }}
+          AGENT_URL: ${{ needs.proxy.outputs.url }}
+          REPO: ${{ github.repository }}
         run: |
           set -o pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$EASYCAD_PASSWORD" ]; then
             echo "::notice::The claude.ai connector wasn't deployed: no Cloudflare secrets or EASYCAD_PASSWORD (docs/agents.md)."
             exit 0
           fi
-          npx --yes wrangler@4.146.0 deploy | tee deploy.log
+          # Feature requests go through the AI proxy (its GitHub token).
+          npx --yes wrangler@4.146.0 deploy --var "AGENT_URL:$AGENT_URL" --var "GITHUB_REPO:$REPO" | tee deploy.log
           printf '%s' "$EASYCAD_PASSWORD" | npx --yes wrangler@4.146.0 secret put EASYCAD_PASSWORD
           url=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | head -n 1)
           # The password is the address's last part: never printed (the repository is public).

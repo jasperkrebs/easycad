@@ -8,6 +8,21 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-12: the connector on the owner's Mac, with renders and feature requests (claude/stoic-rubin-a9kl9m)
+
+- `cloud-connector/node.mjs`: the claude.ai connector on a computer of your own (the 2019
+  MacBook Pro), projects as files, the same addresses as the Worker (`routes.js`, now shared).
+- Renders from claude.ai on it (`renderer.mjs`): a queue, headless Chrome on its graphics card
+  (the desktop connector's `Browser`, now exported, with its own profile), pictures kept for
+  download. Run here with Chromium in software: a preview through MCP calls, downloaded.
+- `request_feature` (after the user agrees; through the AI proxy, else a prefilled GitHub page)
+  and `feature_requests`, on both.
+- `mac/install.sh` (launchd, power settings, Tailscale Funnel) and `mac/update.sh` (nightly: the
+  site's commit and engine). `update.sh` ran against the live site; the Mac setup itself is
+  untried on a Mac ([mac-server.md](mac-server.md)).
+- The desktop connector's browser no longer takes its process down when it dies, and starts as
+  root (`--no-sandbox`, servers only).
+
 ## 2026-12-12: the claude.ai connector makes G-code (claude/stoic-rubin-a9kl9m)
 
 - `export_gcode` (EasyCAD's own writer and checks, a 30-day download link, the first lines),

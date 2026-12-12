@@ -99,6 +99,9 @@ Settings it can be given:
 
 ## The claude.ai connector: sketching from anywhere (10 Dec 2026)
 
+It runs on Cloudflare (below), or on a computer of your own that stays on, which adds renders
+([mac-server.md](mac-server.md)).
+
 For prototyping and sketching with Claude on claude.ai (the phone app too), with no computer on.
 It runs the real engine on Cloudflare and keeps your projects there; it draws pictures but
 doesn't render (renders need a graphics card: the app's Render tab, or the desktop connector).
@@ -117,7 +120,7 @@ doesn't render (renders need a graphics card: the app's Render tab, or the deskt
 
 **Updates:** none: every push to `main` deploys it again; the tools and the guide come with it.
 
-**What it can do** (20 tools):
+**What it can do** (22 tools; 25 on the Mac, with renders):
 - **Projects:** `list_projects`, `new_project` (from a template, or from a recipe Claude
   writes: anything to print, not only what the templates make), `import_project` (a `.easycad`
   you attach in the chat), `copy_project` (a variant to keep), `delete_project`.
@@ -133,6 +136,8 @@ doesn't render (renders need a graphics card: the app's Render tab, or the deskt
   G-code writer and checks, a download link (kept 30 days, `<connector>/d/<id>/<file>`), the
   first lines. "A cylinder of 10 turns, layer 2, line 5" becomes a recipe with those as
   settings, then its G-code: Claude is told never to write G-code itself.
+- **Feature requests:** `request_feature` (only once you've said yes in the chat; filed through
+  the AI proxy, or a filled-in GitHub page to file with one tap) and `feature_requests`.
 - **`open_in_app`**: a link that opens the project in EasyCAD on the device you're on, with
   its settings, printer and colours, to see it in 3D, tune it or render it. The link carries a
   copy kept 30 days (`<connector>/f/<random id>`); the app opens it as Open does. Save it
@@ -153,8 +158,7 @@ the app in Chromium.
 
 ## Not yet
 
-- **Renders from the phone with the computer off:** the claude.ai connector could queue them
-  for the laptop's desktop connector to pick up. Next, if wanted.
+- **Renders on Cloudflare:** none (no graphics card); the Mac server has them.
 - **The two connectors don't share projects:** the desktop one works on files on the computer,
   the claude.ai one keeps its own (`import_project` and `open_in_app` move them across).
 - The connector's browser keeps its own storage (`~/.easycad/browser`): projects opened there

@@ -64,7 +64,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
 
 - **Agents outside the app** ([agents.md](agents.md)): the connector is untried on the owner's
   Windows laptop and graphics card. The claude.ai connector (`cloud-connector/`) needs Workers
-  Paid and is untried on Cloudflare; renders from it (queued for the laptop) aren't built.
+  Paid and is untried on Cloudflare; the Mac server ([mac-server.md](mac-server.md)) is
+  untried on a Mac.
 - **STEP export:** lofts are written as triangles, not B-spline faces.
 - **The lamp in the views:** the 3D view doesn't refit when the lamp comes apart (Fit does); the
   3D view doesn't highlight the shade selected in the Plan; while taking it apart each step takes
