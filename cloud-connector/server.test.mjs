@@ -142,3 +142,52 @@ test('pictures: a sheet of views is a PNG', async () => {
   const bytes = await png(s.img, s.w, s.h);
   assert.equal(Buffer.from(bytes).subarray(1, 4).toString(), 'PNG');
 });
+
+test('something new: a recipe written from the reference, its G-code from EasyCAD, the printer', async () => {
+  const { m, call, textOf } = setup();
+  const files = new Map();
+  const ref = textOf(await call('language_reference'));
+  assert.match(ref, /vase_spiral/);
+  const recipe = `easycad 0.1
+project "Test cylinder"
+printer "Ginger G1"
+param radius = 50 mm in 10..300 "Radius"
+param turns = 10 in 1..200 step 1 "Turns"
+param layer = 2 mm in 0.5..4 "Layer height"
+param line = 5 mm in 2..12 "Line width"
+base = circle(radius)
+wall = loft([base, base |> move(z: turns * layer)])
+print vase_spiral(wall, layer: layer, width: line, flow: 100)
+`;
+  const made = await call('new_project', { project: 'cylinder', recipe });
+  assert.ok(!made.isError, textOf(made));
+  assert.match(textOf(made), /10 layers, 20 mm tall/);
+  assert.ok((await call('new_project', { project: 'cylinder', recipe })).isError, 'no overwriting');
+  assert.ok((await call('new_project', { project: 'x', recipe: 'print nothing' })).isError);
+  assert.match(textOf(await call('export_gcode', { project: 'cylinder' })), /^print: cylinder\.gcode/);
+  // No download store here: the G-code's first lines.
+  const g = await call('export_gcode', { project: 'cylinder', which: 'print', lines: 400 });
+  assert.match(textOf(g), /Ginger G1/);
+  assert.match(textOf(g), /_GINGER_EXTRUDER_SET_UP/);
+  assert.ok((await call('export_gcode', { project: 'cylinder', which: 'print:5' })).isError);
+  // The printer: settings kept in the file, a switch rewrites the recipe's printer line.
+  await call('set_printer', { project: 'cylinder', settings: { travelSpeed: 50 } });
+  assert.equal(splitFile(m.get('cylinder')).printer.settings.travelSpeed, 50);
+  await call('set_printer', { project: 'cylinder', printer: 'p1p' });
+  assert.match(splitFile(m.get('cylinder')).recipe, /printer "Bambu P1P/);
+  assert.match(textOf(await call('export_gcode', { project: 'cylinder', which: 'print', lines: 400 })), /P1P|Bambu/);
+  assert.equal(files.size, 0);
+});
+
+test('export_gcode keeps the file for a download link when the store can', async () => {
+  const m = new Map();
+  const kept = [];
+  const store = { list: async () => [], get: async (n) => m.get(n) ?? null, put: async (n, t) => void m.set(n, t), remove: async () => {}, keepFile: async (name, data) => (kept.push({ name, data }), 'c'.repeat(32)) };
+  const server = createServer({ engine, store, site: SITE, origin: 'https://c.example.workers.dev', fetchText: async (u) => fs.readFileSync(`${root}web/${u.slice(SITE.length)}`, 'utf8') });
+  const call = async (name, args) => (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result;
+  await call('new_project', { project: 'vessel', template: 'vessel' });
+  const r = await call('export_gcode', { project: 'vessel', which: 'print' });
+  assert.match(r.content[0].text, /Download \(30 days\): https:\/\/c\.example\.workers\.dev\/d\/c{32}\/vessel\.gcode/);
+  assert.equal(kept.length, 1);
+  assert.ok(new TextDecoder().decode(kept[0].data).includes('G1 '));
+});

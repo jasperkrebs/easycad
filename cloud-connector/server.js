@@ -5,6 +5,8 @@
 // docs/agents.md.
 
 import { applyEdits, numbered, runStatus } from '../web/js/agent.js';
+import { LANGUAGE_GUIDE } from '../web/js/language-guide.js';
+import { PRINTERS, applyMaterial, changeSettings, isRobot, machineGuide, newProfile, printerFor, profileFrom, settingsOf } from '../web/js/print.js';
 import { checkValues } from '../web/js/settings.js';
 import { TEMPLATES, batchPlanLine, colorsLine, fileNote, printerLine, withoutBatch, withoutColors, withoutFileNote, withoutPrinter } from '../web/js/templates.js';
 import { PALETTE, VIEWS, base64, png, sheet } from './picture.js';
@@ -14,8 +16,9 @@ export const SERVER_VERSION = '1.0.0';
 /**
  * @typedef {object} Engine the WebAssembly engine's functions (web/pkg/easycad_wasm.js)
  * @property {(source: string, values: any, quality: string, simulate?: number, wall?: boolean) => any} evaluate
- * @property {() => string} node_catalog
- * @property {() => string} engine_version
+ * @property {(source: string, values: any, which: string, profile: any) => { name: string, data: Uint8Array }} exportFile
+ * @property {(source: string, name: string) => string} setPrinter
+ * @property {() => string} nodeCatalog
  */
 
 /**
@@ -25,7 +28,11 @@ export const SERVER_VERSION = '1.0.0';
  * @property {(name: string, text: string) => Promise<void>} put
  * @property {(name: string) => Promise<void>} remove
  * @property {(text: string) => Promise<string>} [share] keeps a copy for a link; its id
+ * @property {(name: string, data: Uint8Array) => Promise<string>} [keepFile] keeps a file to download; its id
  */
+
+/** A file name's safe form. */
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'project';
 
 /** A project's name: letters, digits, spaces, - _ . (as a file would be called). */
 export function projectName(raw) {
@@ -78,6 +85,13 @@ export function createServer({ engine, store, site, origin = '', fetchText = def
   /** Runs a project file, with settings' values written in first. */
   const run = (text, values = {}, quality = 'preview') => engine.evaluate(text, values, quality, undefined, false);
 
+  /** The project's printer (the recipe's `printer` line) and its settings (the file's `#~ printer`). */
+  const printerOf = (text, r) => {
+    const id = printerFor(r.printer || '') || 'p1p';
+    const saved = splitFile(text).printer;
+    return { id, profile: saved && saved.printer === id ? profileFrom(id, saved.settings) : newProfile(id) };
+  };
+
   const errorsOf = (r) => r.diagnostics.filter((d) => d.severity === 'error').map((d) => `line ${d.line}: ${d.message}`);
 
   /** A run, short: no steps (read_recipe has them), no settings (list_settings has them). */
@@ -121,6 +135,14 @@ export function createServer({ engine, store, site, origin = '', fetchText = def
   };
   const text = (t) => ({ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) });
   const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+  const fileTools = (name, r, id) => {
+    const prints = r.prints || [];
+    const base = slug(name);
+    const out = prints.map((part, i) => ({ which: i ? `print:${i}` : 'print', file: `${base}${prints.length > 1 ? `-${slug(part.name)}` : ''}${isRobot(id) ? '.zip' : '.gcode'}`, what: `${isRobot(id) ? 'robot program' : 'G-code'} for the ${PRINTERS[id].name}: ${part.name}` }));
+    (r.exports || []).forEach((x, i) => out.push({ which: String(i), file: x.file, what: 'export' }));
+    return out;
+  };
+
   const P = { project: { type: 'string', description: 'The project’s name (list_projects).' } };
   const viewProps = {
     view: { type: 'string', enum: Object.keys(VIEWS), description: 'three-quarter, front, cut (the front cut through the axis: what’s inside), side, top, below.' },
@@ -136,6 +158,67 @@ export function createServer({ engine, store, site, origin = '', fetchText = def
       description: 'How to sketch and prototype with EasyCAD here: the workflow, lamp settings, pictures, links to the app. Read it once before a bigger task.',
       inputSchema: obj({}),
       run: async () => ({ content: [text(GUIDE)] }),
+    },
+    {
+      name: 'language_reference',
+      description:
+        'The EasyCAD recipe language and every step it has (generated from the engine), and the pellet printer: read it before writing or changing a recipe (write_recipe, edit_recipe, new_project with a recipe). Long: read it once per conversation.',
+      inputSchema: obj({}),
+      run: async () => ({ content: [text(`${LANGUAGE_GUIDE}\n\n${machineGuide()}\n\nThe steps a recipe can use (inputs with = have defaults):\n\n${engine.nodeCatalog().trim()}`)] }),
+    },
+    {
+      name: 'set_printer',
+      description: `The project's printer (${Object.entries(PRINTERS).map(([id, p]) => `${id}: ${p.name}`).join('; ')}), and its machine settings by key (temperatures, nozzle, travel speed, centre, rotation…; none: as they are) or a material preset (the G1's). Kept in the project, as the app's Print tab keeps them. Without arguments: the current printer and its settings.`,
+      inputSchema: obj({ ...P, printer: { type: 'string', enum: Object.keys(PRINTERS) }, settings: { type: 'object', additionalProperties: true }, material: { type: 'string' } }, ['project']),
+      run: async (a) => {
+        const p = await load(a.project);
+        let file = p.text;
+        let { id, profile } = printerOf(file, run(file));
+        const notes = [];
+        if (a.printer && a.printer !== id) {
+          if (!PRINTERS[a.printer]) throw new Error(`No printer "${a.printer}". Printers: ${Object.keys(PRINTERS).join(', ')}`);
+          const f = splitFile(file);
+          f.recipe = engine.setPrinter(f.recipe, PRINTERS[a.printer].name);
+          id = a.printer;
+          profile = newProfile(id);
+          file = joinFile(f, app);
+        }
+        if (a.material) notes.push(...applyMaterial(id, profile, a.material).notes);
+        if (a.settings) notes.push(...changeSettings(id, profile, a.settings).notes);
+        const f = splitFile(file);
+        f.printer = { printer: id, settings: settingsOf(id, profile) };
+        const r = run(joinFile(f, app));
+        await save(p.name, r.source);
+        const settings = Object.entries(settingsOf(id, profile)).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n');
+        return { content: [text(`${PRINTERS[id].name} (${id}).${notes.length ? `\nNotes: ${notes.join('; ')}` : ''}\n${ranText(r)}\nMachine settings:\n${settings}`)] };
+      },
+    },
+    {
+      name: 'export_gcode',
+      description:
+        "Makes the project's G-code with EasyCAD's own G-code writer (start and end blocks, extrusion, the printer's checks), for its printer and machine settings: per part, or one of the recipe's other files (`which` from the list given without it). Gives a download link (kept 30 days), the size and the G-code's first lines; refuses, with the reason, a toolpath that isn't safe to print. Never write G-code yourself: make the recipe and export it here.",
+      inputSchema: obj({ ...P, which: { type: 'string', description: "'print' (the first part), 'print:1'…, or an export's number; omit to list them." }, lines: { type: 'number', description: 'How many first lines to show (default 40, at most 400).' } }, ['project']),
+      run: async (a) => {
+        const p = await load(a.project);
+        const r = run(p.text, {}, 'final');
+        const errs = errorsOf(r);
+        if (errs.length) return { content: [text(`Fix the recipe first:\n${errs.join('\n')}`)], isError: true };
+        const { id, profile } = printerOf(p.text, r);
+        const files = fileTools(p.name, r, id);
+        if (a.which === undefined) return { content: [text(files.length ? files.map((f) => `${f.which}: ${f.file} (${f.what})`).join('\n') : 'Nothing to export: the recipe prints nothing.')] };
+        const entry = files.find((f) => f.which === String(a.which));
+        if (!entry) return { content: [text(`No file "${a.which}". Files:\n${files.map((f) => `${f.which}: ${f.file}`).join('\n')}`)], isError: true };
+        const made = engine.exportFile(p.text, {}, entry.which, profile);
+        const name = made.name || entry.file;
+        const isText = /\.(gcode|txt|svg|obj|stl|step|csv|json)$/i.test(name) && !/\.gcode\.3mf$/i.test(name);
+        const body = isText ? new TextDecoder().decode(made.data) : '';
+        const head = isText ? body.split('\n').slice(0, Math.min(400, Math.max(0, Number(a.lines ?? 40)))).join('\n') : '';
+        const link = store.keepFile && origin ? `${origin}/d/${await store.keepFile(name, made.data)}/${encodeURIComponent(name)}` : '';
+        const summary = [`${name}: ${made.data.length.toLocaleString('en')} bytes${isText ? `, ${body.split('\n').length.toLocaleString('en')} lines` : ''}, for the ${PRINTERS[id].name}.`, link ? `Download (30 days): ${link}` : 'No download link here: ask for the file as text (`lines`), or open_in_app and export there.'];
+        const part = (r.prints || [])[entry.which.startsWith('print') ? Number(entry.which.split(':')[1] || 0) : -1];
+        if (part) summary.push(ranText({ ...r, prints: [part] }).split('\n').filter((l) => l.startsWith('Prints')).join('\n'));
+        return { content: [text(summary.filter(Boolean).join('\n')), ...(head ? [text(head)] : [])] };
+      },
     },
     {
       name: 'list_projects',
@@ -154,15 +237,22 @@ export function createServer({ engine, store, site, origin = '', fetchText = def
     },
     {
       name: 'new_project',
-      description: 'A new project from a template (list_templates), under a name of its own.',
-      inputSchema: obj({ ...P, template: { type: 'string' } }, ['project', 'template']),
+      description: 'A new project under a name of its own: from a template (list_templates), or from a recipe you write (language_reference first): anything to print, not only what the templates make.',
+      inputSchema: obj({ ...P, template: { type: 'string' }, recipe: { type: 'string', description: 'A whole recipe (starting `easycad 0.1`), instead of a template.' } }, ['project']),
       run: async (a) => {
         const name = projectName(a.project);
-        if (!TEMPLATES.some((t) => t.id === a.template)) throw new Error(`No template "${a.template}". Templates: ${TEMPLATES.map((t) => t.id).join(', ')}`);
-        const file = await fetchText(new URL(`templates/${a.template}.easycad`, app).href);
+        if ((await store.get(name)) !== null) throw new Error(`"${name}" exists: another name, or delete_project first`);
+        let file;
+        if (a.recipe) {
+          if (!/^\s*(#.*\n\s*)*easycad\s+0\.\d/.test(a.recipe)) throw new Error('A recipe starts with `easycad 0.1` (language_reference)');
+          file = joinFile({ recipe: a.recipe, colors: null, printer: null, plan: null }, app);
+        } else {
+          if (!TEMPLATES.some((t) => t.id === a.template)) throw new Error(`A template (${TEMPLATES.map((t) => t.id).join(', ')}) or a recipe`);
+          file = await fetchText(new URL(`templates/${a.template}.easycad`, app).href);
+        }
         const r = run(file);
         await save(name, r.source);
-        return { content: [text(`Made "${name}" from ${a.template}.\n${ranText(r)}`)] };
+        return { content: [text(`Made "${name}"${a.template ? ` from ${a.template}` : ''}.\n${ranText(r)}`)], isError: errorsOf(r).length > 0 };
       },
     },
     {
@@ -400,7 +490,8 @@ export const INSTRUCTIONS = `EasyCAD: a parametric modeller for 3D-printed lamps
 - Projects: list_projects; new_project (a template) or import_project (a file's text); copy_project for a variant to keep.
 - Change: set_settings (find names with list_settings and a filter), set_colors, or the recipe (read_recipe, edit_recipe).
 - See: look (shaded drawings: 3/4, front, cut, top); compare (variants or projects side by side, one scale).
-- open_in_app gives a link that opens the project in the EasyCAD app (3D, tuning by hand, renders, G-code).
+- G-code: export_gcode (EasyCAD's own writer, its printer's checks, a download link). For anything to print, even something no template makes, write a recipe (language_reference) and export it: never write G-code by hand.
+- open_in_app gives a link that opens the project in the EasyCAD app (3D, tuning by hand, renders).
 - No path-traced renders here: those run in the app, or through the desktop connector on a computer.
 - easycad_guide has the whole workflow.`;
 
@@ -421,7 +512,15 @@ renders; for a render, open_in_app (the app's Render tab) or the desktop connect
    options with compare: { project, variants: [{ label, values }] } tries settings without
    keeping them; { projects: [...] } puts kept variants side by side. Same scale for all.
 4. Read every answer's errors; a broken recipe is kept as it is, so fix or undo it.
-5. open_in_app for the user to see it in 3D, tune it by hand, render it or export G-code.
+5. G-code: set_printer (the printer and its machine settings), then export_gcode: EasyCAD's
+   own G-code writer, with its checks, and a download link. Never write G-code by hand.
+6. open_in_app for the user to see it in 3D, tune it by hand or render it.
+
+## Something new (no template does it)
+Read language_reference, then new_project { project, recipe }: a recipe of a few steps (a
+shape, its toolpath, its print settings as params), e.g. a cylinder of 10 turns at layer 2 mm
+and line 5 mm. Read the run's answer (errors, layers, height), look at it, set_printer, and
+export_gcode. Make the numbers params, so the user can tune them in the app.
 
 ## Lamps
 The Lamp's parts are shades named in its recipe (main, cone, …), each with settings under its

@@ -117,26 +117,34 @@ doesn't render (renders need a graphics card: the app's Render tab, or the deskt
 
 **Updates:** none: every push to `main` deploys it again; the tools and the guide come with it.
 
-**What it can do** (17 tools):
-- **Projects:** `list_projects`, `new_project` (from a template), `import_project` (a
-  `.easycad` you attach in the chat), `copy_project` (a variant to keep), `delete_project`.
+**What it can do** (20 tools):
+- **Projects:** `list_projects`, `new_project` (from a template, or from a recipe Claude
+  writes: anything to print, not only what the templates make), `import_project` (a `.easycad`
+  you attach in the chat), `copy_project` (a variant to keep), `delete_project`.
 - **Change:** `list_settings` (with a filter), `set_settings`, `set_colors`, `read_recipe`,
-  `edit_recipe`, `write_recipe`.
+  `edit_recipe`, `write_recipe`; `language_reference` (the recipe language and every step,
+  from the engine, and the G1's limits: the in-app chat's reference).
 - **See:** `look` (shaded drawings: 3/4, front, a cut through the axis showing the shades
   inside each other, top; or any angle) and `compare` (up to 16 variants or projects side by
   side, to one scale: settings tried without keeping them, or kept variants). About 0.3 s each.
 - `summary`: errors, size, and per part layers, extrusion, grams and minutes.
+- **G-code:** `set_printer` (P1P, Ginger G1 or the robot, its machine settings or a material
+  preset, kept in the project as the Print tab keeps them) and `export_gcode`: EasyCAD's own
+  G-code writer and checks, a download link (kept 30 days, `<connector>/d/<id>/<file>`), the
+  first lines. "A cylinder of 10 turns, layer 2, line 5" becomes a recipe with those as
+  settings, then its G-code: Claude is told never to write G-code itself.
 - **`open_in_app`**: a link that opens the project in EasyCAD on the device you're on, with
-  its settings, printer and colours, to see it in 3D, tune it, render it or export G-code. The
-  link carries a copy kept 30 days (`<connector>/f/<random id>`); the app opens it as Open
-  does. Save it there to keep it as a file.
+  its settings, printer and colours, to see it in 3D, tune it or render it. The link carries a
+  copy kept 30 days (`<connector>/f/<random id>`); the app opens it as Open does. Save it
+  there to keep it as a file.
 
 **How it's built:** `cloud-connector/`:
 - `server.js`: MCP (JSON-RPC over HTTP POST, plain JSON answers), the tools, sharing the Chat
   tab's code (`checkValues`, `applyEdits`, `runStatus`) and the file helpers of `templates.js`;
 - `picture.js`: a software rasteriser and PNG writer, no packages;
-- `worker.js`: the engine (`web/pkg`), the projects and links in one Durable Object's SQLite,
-  `/mcp/<password>` (compared in constant time) and `/f/<id>`;
+- `worker.js`: the engine (`web/pkg`), the projects, links and exported files (in 1 MB
+  pieces, under SQLite's 2 MB a value) in one Durable Object's SQLite, `/mcp/<password>`
+  (compared in constant time), `/f/<id>` and `/d/<id>/<file>`;
 - `wrangler.toml`.
 
 Tests: `node --test cloud-connector/server.test.mjs` (CI; the real engine, a store in memory).

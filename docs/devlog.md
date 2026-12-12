@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-12: the claude.ai connector makes G-code (claude/stoic-rubin-a9kl9m)
+
+- `export_gcode` (EasyCAD's own writer and checks, a 30-day download link, the first lines),
+  `set_printer` (printer, machine settings, material, kept in the file), `language_reference`
+  (the language guide, the G1's guide and the step catalog), and `new_project` from a recipe:
+  something no template makes, e.g. a cylinder of 10 turns at layer 2 and line 5, is a recipe,
+  then its G-code. 20 tools ([agents.md](agents.md)).
+- The Worker keeps exported files in 1 MB pieces (`/d/<id>/<file>`); checked in `wrangler dev`
+  with the vessel's 1 MB G-code.
+
 ## 2026-12-10: the claude.ai connector, for sketching from anywhere (claude/stoic-rubin-a9kl9m)
 
 - **`cloud-connector/`**: a Cloudflare Worker running the engine, an MCP server claude.ai adds

@@ -18,10 +18,30 @@ export class Projects extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, text TEXT NOT NULL, made INTEGER NOT NULL)');
+    // Exported files (G-code) to download, in pieces under SQLite's 2 MB a value.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS files (id TEXT NOT NULL, piece INTEGER NOT NULL, name TEXT NOT NULL, data BLOB NOT NULL, made INTEGER NOT NULL, PRIMARY KEY (id, piece))');
+  }
+  /** Keeps an exported file for 30 days; its id. */
+  keepFile(name, data) {
+    const id = newId();
+    const now = Date.now();
+    this.sql.exec('DELETE FROM files WHERE made < ?', now - 30 * 864e5);
+    const PIECE = 1 << 20;
+    for (let i = 0, k = 0; i < Math.max(1, data.length); i += PIECE, k++) this.sql.exec('INSERT INTO files (id, piece, name, data, made) VALUES (?, ?, ?, ?, ?)', id, k, name, data.subarray(i, i + PIECE), now);
+    return id;
+  }
+  file(id) {
+    const rows = this.sql.exec('SELECT name, data FROM files WHERE id = ? ORDER BY piece', id).toArray();
+    if (!rows.length) return null;
+    const parts = rows.map((r) => new Uint8Array(r.data));
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) (out.set(p, at), (at += p.length));
+    return { name: String(rows[0].name), data: out };
   }
   /** A copy of a project for an "Open in EasyCAD" link; links older than 30 days go. */
   share(text) {
-    const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const id = newId();
     this.sql.exec('DELETE FROM links WHERE made < ?', Date.now() - 30 * 864e5);
     this.sql.exec('INSERT INTO links (id, text, made) VALUES (?, ?, ?)', id, text, Date.now());
     return id;
@@ -44,6 +64,9 @@ export class Projects extends DurableObject {
     this.sql.exec('DELETE FROM projects WHERE name = ?', name);
   }
 }
+
+/** 128 random bits, as hex: a link's id (and its only secret). */
+const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Constant-time comparison of the path's key with the password. */
 function same(a, b) {
@@ -68,13 +91,20 @@ export default {
       const cors = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
       return text === null ? new Response('No such link (links last 30 days)', { status: 404, headers: cors }) : new Response(text, { headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' } });
     }
+    const d = url.pathname.match(/^\/d\/([0-9a-f]{32})(\/[^/]*)?$/);
+    if (d) {
+      const file = await stub.file(d[1]);
+      if (!file) return new Response('No such file (files last 30 days)', { status: 404 });
+      const type = /\.(gcode|txt)$/i.test(file.name) ? 'text/plain; charset=utf-8' : 'application/octet-stream';
+      return new Response(file.data, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${file.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store' } });
+    }
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
     if (!m) return new Response('Not found', { status: 404 });
     if (!env.EASYCAD_PASSWORD) return new Response('The connector has no password set (EASYCAD_PASSWORD).', { status: 503 });
     if (!same(decodeURIComponent(m[1]), env.EASYCAD_PASSWORD)) return new Response('Wrong address', { status: 401 });
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
 
-    const store = { list: () => stub.list(), get: (n) => stub.get(n), put: (n, t) => stub.put(n, t), remove: (n) => stub.remove(n), share: (t) => stub.share(t) };
+    const store = { list: () => stub.list(), get: (n) => stub.get(n), put: (n, t) => stub.put(n, t), remove: (n) => stub.remove(n), share: (t) => stub.share(t), keepFile: (n, b) => stub.keepFile(n, b) };
     const server = createServer({ engine, store, site: SITE, origin: url.origin });
 
     let body;
