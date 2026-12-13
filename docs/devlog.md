@@ -8,6 +8,48 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: the Coil lamp releases by seconds per turn (Brunos-branch)
+
+- The lamp's released sections are now a list (`released`, `[from, to]` mm, any number) and
+  release by time, as the G1 tests did (prints 23 and 31): `turn_bonded` and `turn_released`
+  seconds a turn, the speed following the shape's width so wide parts don't slow down by
+  themselves; the flow setting is the most it may go (a bonded turn too wide for it takes longer
+  and warns). The lamp's lift and less plastic are gone (the switch and tall tests keep them).
+- The shape editor colours the bead by each height's turn time against `bond_to` / `slip_from`
+  (bonds, unsure, slips), drags any section, and shows the turn times and flows; the physics
+  releases where it predicts a slip. The Coil Sketcher saves its band as one section.
+- Open: fit the times per bead (print 31's base opened at 68 s while the middle held at 68 s);
+  the low flow released turns need (about 20 mm³/s at Ø50) on the G1.
+
+## 2026-12-13: the Vessel's waist profile (main)
+
+- **Vessel**: a third profile, **waist**: from the bottom (the size) in or out to "Waist
+  radius" at "Waist height", upright there, then to "Top radius" at the rim. Curve **arcs**: each
+  stretch one circle, R = (d² + L²) / 2d, so the two meet without a kink (a turned or spun
+  profile); a stretch that would turn past level is refused. Curve **smooth**: each stretch a
+  parabola, upright at the waist (on gentle curves almost the same as the arcs). The spline and
+  arc profiles are unchanged (same G-code). Tests in `vessel_tests.rs`.
+
+## 2026-12-13: the Vessel's big beads and layer test (main)
+
+- **Vessel**: slider limits raised for the 8 mm nozzle's experiments: layer height up to 10 mm,
+  line width up to 12 mm, flow up to 500 mm³/s (the 8 mm nozzle's ceiling).
+- **Layer test** group: the wall in equal bands, each its own layer height, evenly from the
+  first band's to the last's (default 6 → 8 mm in 3 bands); `contour`'s layer and the bead's are
+  a staircase field of height (`graph` with doubled band edges). Off, the G-code is unchanged.
+- Open: test print with the 8 mm nozzle, 10 mm line: where the layers stop bonding and where it
+  starts to leak.
+
+## 2026-12-13: the Vessel's arc profile (main)
+
+- **Vessel**: a second profile, **arc** (Profile → "arc"): straight up from the size for
+  "Straight up before the arc" mm, then one circular arc to "Top radius" at the rim, leaving at
+  "Arc's start angle" (0°: upright, tangent to the straight part; more: leaning out). The arc
+  through the rim's point with that start direction is the only one (curvature 2 (d · n) / |d|²).
+  An arc that would lean past level before the rim is refused with a message. The spline profile
+  is unchanged (same G-code). Tests in `vessel_tests.rs`.
+- Open: the rim's lean is not shown; a steep flare on the Ginger needs the pace setting's closer
+  layers.
 ## 2026-12-12: the connector on the owner's Mac, with renders and feature requests (claude/stoic-rubin-a9kl9m)
 
 - `cloud-connector/node.mjs`: the claude.ai connector on a computer of your own (the 2019
