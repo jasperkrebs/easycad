@@ -86,3 +86,99 @@ fn the_bottom_has_its_own_extrusion() {
     assert!((ratio - 0.6).abs() < 1e-9, "{ratio}");
     assert!((flow_between(&less, 13.0, 60.0) - flow_between(&plain, 13.0, 60.0)).abs() < 1e-9);
 }
+
+/// The vessel with an arc profile, open-bottomed: straight up from the size, then one circular
+/// arc to the top radius at the rim.
+fn arc_vessel(values: &[(&str, f64)]) -> Evaluation {
+    let mut v: Vec<(String, Literal)> = vec![
+        ("profile_kind".to_string(), Literal::Text("arc".into())),
+        ("bottom".to_string(), Literal::Text("open".into())),
+    ];
+    v.extend(
+        values
+            .iter()
+            .map(|(k, x)| (k.to_string(), Literal::Number(*x))),
+    );
+    evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+}
+
+/// The wall's mean distance from the axis between `lo` and `hi` mm up.
+fn radius_between(p: &Toolpath, lo: f64, hi: f64) -> f64 {
+    let r: Vec<f64> = p
+        .points
+        .iter()
+        .filter(|q| q[2] > lo && q[2] < hi)
+        .map(|q| q[0].hypot(q[1]))
+        .collect();
+    assert!(!r.is_empty(), "no points between {lo} and {hi}");
+    r.iter().sum::<f64>() / r.len() as f64
+}
+
+#[test]
+fn the_arc_profile_is_straight_then_one_circle_to_the_rim() {
+    let e = arc_vessel(&[
+        ("size", 45.0),
+        ("height", 200.0),
+        ("layer", 1.0),
+        ("arc_top", 90.0),
+        ("straight", 40.0),
+        ("arc_start", 0.0),
+    ]);
+    assert!(
+        e.errors().next().is_none(),
+        "{:?}",
+        e.errors().collect::<Vec<_>>()
+    );
+    let p = path(&e);
+    // Upright to 40 mm, then on the circle that leaves upright at (45, 40) and passes (90, 200).
+    let k = 2.0 * 45.0 / (45.0_f64.powi(2) + 160.0_f64.powi(2));
+    let big_r = 1.0 / k;
+    let on_arc = |z: f64| 45.0 + big_r - (big_r * big_r - (z - 40.0).powi(2)).sqrt();
+    assert!((radius_between(p, 20.0, 30.0) - 45.0).abs() < 0.2);
+    for z in [80.0, 120.0, 160.0, 190.0] {
+        let r = radius_between(p, z - 0.5, z + 0.5);
+        assert!((r - on_arc(z)).abs() < 0.3, "at {z}: {r} vs {}", on_arc(z));
+    }
+}
+
+#[test]
+fn an_arc_that_leans_past_level_is_refused() {
+    let e = arc_vessel(&[("arc_top", 300.0), ("arc_start", 60.0), ("height", 60.0)]);
+    assert!(e.errors().next().is_some());
+    assert!(e.prints.is_empty());
+}
+
+#[test]
+fn the_layer_test_steps_the_layer_height_band_by_band() {
+    let v: Vec<(String, Literal)> = vec![
+        ("test_bands".to_string(), Literal::Bool(true)),
+        ("band_from".to_string(), Literal::Number(6.0)),
+        ("band_to".to_string(), Literal::Number(8.0)),
+        ("bands".to_string(), Literal::Number(3.0)),
+        ("size".to_string(), Literal::Number(45.0)),
+        ("height".to_string(), Literal::Number(210.0)),
+        ("layer".to_string(), Literal::Number(6.0)),
+        ("line".to_string(), Literal::Number(10.0)),
+        ("flow".to_string(), Literal::Number(300.0)),
+        ("bottom".to_string(), Literal::Text("open".into())),
+    ];
+    let e = evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final);
+    assert!(
+        e.errors().next().is_none(),
+        "{:?}",
+        e.errors().collect::<Vec<_>>()
+    );
+    let p = path(&e);
+    // Each move's bead is extruded for its band's layer: 6, 7 and 8 mm.
+    let layer_in = |lo: f64, hi: f64| {
+        let l: Vec<f64> = (1..p.points.len())
+            .filter(|&i| !p.travel[i] && p.points[i][2] > lo && p.points[i][2] < hi)
+            .map(|i| p.bead_of(i).1)
+            .collect();
+        assert!(!l.is_empty());
+        l.iter().sum::<f64>() / l.len() as f64
+    };
+    assert!((layer_in(20.0, 60.0) - 6.0).abs() < 1e-6);
+    assert!((layer_in(80.0, 130.0) - 7.0).abs() < 1e-6);
+    assert!((layer_in(150.0, 200.0) - 8.0).abs() < 1e-6);
+}

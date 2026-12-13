@@ -21,6 +21,27 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Open: fit the times per bead (print 31's base opened at 68 s while the middle held at 68 s);
   the low flow released turns need (about 20 mm³/s at Ø50) on the G1.
 
+## 2026-12-13: the Vessel's big beads and layer test (main)
+
+- **Vessel**: slider limits raised for the 8 mm nozzle's experiments: layer height up to 10 mm,
+  line width up to 12 mm, flow up to 500 mm³/s (the 8 mm nozzle's ceiling).
+- **Layer test** group: the wall in equal bands, each its own layer height, evenly from the
+  first band's to the last's (default 6 → 8 mm in 3 bands); `contour`'s layer and the bead's are
+  a staircase field of height (`graph` with doubled band edges). Off, the G-code is unchanged.
+- Open: test print with the 8 mm nozzle, 10 mm line: where the layers stop bonding and where it
+  starts to leak.
+
+## 2026-12-13: the Vessel's arc profile (main)
+
+- **Vessel**: a second profile, **arc** (Profile → "arc"): straight up from the size for
+  "Straight up before the arc" mm, then one circular arc to "Top radius" at the rim, leaving at
+  "Arc's start angle" (0°: upright, tangent to the straight part; more: leaning out). The arc
+  through the rim's point with that start direction is the only one (curvature 2 (d · n) / |d|²).
+  An arc that would lean past level before the rim is refused with a message. The spline profile
+  is unchanged (same G-code). Tests in `vessel_tests.rs`.
+- Open: the rim's lean is not shown; a steep flare on the Ginger needs the pace setting's closer
+  layers.
+
 ## 2026-12-09: the Spiral wall lamp in one line (main)
 
 - Each flat layer of the [Spiral wall lamp](spiral-wall-lamp.md) is now one continuous line:
