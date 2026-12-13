@@ -156,8 +156,9 @@ export function createApi(app) {
         return { ...ran(await app.applyValues(ok)), notes };
       }),
 
-    /** The printer: which, a material profile (the Ginger G1's), settings by key; all optional. */
-    printer: (o = {}) => one(() => app.setPrinter(o.printer, o.settings, o.material)),
+    /** The printer: which, a material profile (the Ginger G1's), settings by key, the scale the
+     * print is saved at (N for 1:N); all optional. */
+    printer: (o = {}) => one(() => app.setPrinter(o.printer, o.settings, o.material, o.scale)),
 
     /** The files the project makes: G-code per part (and Bambu's .gcode.3mf), and its exports. */
     files() {

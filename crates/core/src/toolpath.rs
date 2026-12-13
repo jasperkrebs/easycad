@@ -508,6 +508,72 @@ impl Toolpath {
         })
     }
 
+    /// The whole toolpath `factor` times its size: positions (about the recipe's origin, on the
+    /// bed), line widths and layer heights alike, so it prints the same moves in miniature
+    /// with the same number of layers. Each move keeps its volumetric flow (mm³/s), which at
+    /// the smaller bead is a faster nozzle, kept at most `max_flow` (0: no limit); moves set by
+    /// speed keep theirs, slowed where their flow would pass `max_flow`. Fan, dwells and
+    /// temperatures are left as they are.
+    pub fn scaled(&self, factor: f64, max_flow: f64) -> Result<Toolpath, String> {
+        if !(factor.is_finite() && (0.01..=100.0).contains(&factor)) {
+            return Err(format!(
+                "the scale must be between 1:100 and 100:1, got {factor}"
+            ));
+        }
+        if !(max_flow.is_finite() && max_flow >= 0.0) {
+            return Err(format!("the max flow must be 0 or more, got {max_flow}"));
+        }
+        let cap = |q: f64| if max_flow > 0.0 { q.min(max_flow) } else { q };
+        let mut parts = Vec::with_capacity(self.parts.len());
+        for s in &self.parts {
+            let (width, layer) = (s.width * factor, s.layer * factor);
+            let area = bead_area(width, layer);
+            let mut part = match s.flow {
+                // A small bead can't carry the full-size flow: at most the fastest move a part
+                // may have (the G-code writer slows it to the travel speed after that).
+                Some(q) => Settings::with_flow(width, layer, cap(q).min(area * 999.0)),
+                // By speed: the same mm/s, slower where its flow would be over the limit.
+                None => Settings::new(width, layer, s.speed.min(cap(s.speed * area) / area)),
+            }
+            .map_err(|m| format!("scaled {}: {m}", crate::gcode::scale_ratio(factor)))?;
+            part.aid = s.aid;
+            parts.push(part);
+        }
+        // Per-move speed factors scale the flow with them: never past the limit either.
+        let speed = if max_flow > 0.0 {
+            self.speed
+                .iter()
+                .enumerate()
+                .map(|(i, f)| {
+                    let k = self.part.get(i).copied().unwrap_or(0) as usize;
+                    match parts.get(k) {
+                        Some(p) if *f > 1.0 => {
+                            let base = p.speed_for(bead_area(p.width, p.layer))
+                                * bead_area(p.width, p.layer);
+                            f.min((max_flow / base.max(1e-9)).max(1.0))
+                        }
+                        _ => *f,
+                    }
+                })
+                .collect()
+        } else {
+            self.speed.clone()
+        };
+        let times = |v: &Vec<f64>| v.iter().map(|x| x * factor).collect::<Vec<f64>>();
+        Ok(Toolpath {
+            points: self
+                .points
+                .iter()
+                .map(|p| [p[0] * factor, p[1] * factor, p[2] * factor])
+                .collect(),
+            width: times(&self.width),
+            height: times(&self.height),
+            parts,
+            speed,
+            ..self.clone()
+        })
+    }
+
     pub fn stats(&self) -> ToolpathStats {
         let (mut length, mut travel, mut volume, mut time) = (0.0, 0.0, 0.0, 0.0);
         let mut flow_max: f64 = 0.0;

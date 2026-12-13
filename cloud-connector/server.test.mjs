@@ -191,3 +191,16 @@ test('export_gcode keeps the file for a download link when the store can', async
   assert.equal(kept.length, 1);
   assert.ok(new TextDecoder().decode(kept[0].data).includes('G1 '));
 });
+
+test('a scaled print: kept in the file, its G-code scaled for the chosen printer', async () => {
+  const { m, call, textOf } = setup();
+  const recipe = 'easycad 0.1\nprinter "Ginger G1"\nbase = circle(50)\nwall = loft([base, base |> move(z: 20)])\nprint vase_spiral(wall, layer: 2, width: 5, flow: 100)\n';
+  await call('new_project', { project: 'big', recipe });
+  assert.match(textOf(await call('set_printer', { project: 'big', printer: 'p1p', scale: 10 })), /scaled 1:10/);
+  assert.equal(splitFile(m.get('big')).printer.scale, 0.1);
+  const g = textOf(await call('export_gcode', { project: 'big', which: 'print', lines: 12 }));
+  assert.match(g, /; scaled 1:10 \(positions, line widths and layer heights\), flow at most 20 mm3\/s/);
+  assert.match(g, /lineWidth=0\.5 layerHeight=0\.2 flow 20 mm3\/s/);
+  await call('set_printer', { project: 'big', scale: 1 });
+  assert.equal(splitFile(m.get('big')).printer.scale, undefined);
+});

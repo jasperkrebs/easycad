@@ -6,7 +6,7 @@
 
 import { applyEdits, numbered, runStatus } from '../web/js/agent.js';
 import { LANGUAGE_GUIDE } from '../web/js/language-guide.js';
-import { PRINTERS, applyMaterial, changeSettings, isRobot, machineGuide, newProfile, printerFor, profileFrom, settingsOf } from '../web/js/print.js';
+import { PRINTERS, applyMaterial, changeSettings, isRobot, machineGuide, newProfile, printerFor, profileFrom, scaleRatio, settingsOf } from '../web/js/print.js';
 import { checkInput, formatIssue, newId as newRequestId, newIssueUrl, statusOf } from '../web/js/requests.js';
 import { checkValues } from '../web/js/settings.js';
 import { TEMPLATES, batchPlanLine, colorsLine, fileNote, printerLine, withoutBatch, withoutColors, withoutFileNote, withoutPrinter } from '../web/js/templates.js';
@@ -63,7 +63,7 @@ export function splitFile(text) {
  */
 export function joinFile(f, site, o = {}) {
   const lines = [fileNote(site), ''];
-  if (f.printer) lines.push(printerLine(f.printer.printer, f.printer.settings));
+  if (f.printer) lines.push(printerLine(f.printer.printer, f.printer.settings, f.printer.scale ?? 1));
   if (f.colors) lines.push(colorsLine(f.colors));
   if (f.plan && o.plan !== false) lines.push(batchPlanLine(f.plan));
   return `${lines.join('\n')}\n\n${f.recipe.replace(/^\n+/, '')}`;
@@ -92,7 +92,10 @@ export function createServer({ engine, store, site, origin = '', renderer = null
   const printerOf = (text, r) => {
     const id = printerFor(r.printer || '') || 'p1p';
     const saved = splitFile(text).printer;
-    return { id, profile: saved && saved.printer === id ? profileFrom(id, saved.settings) : newProfile(id) };
+    const profile = saved && saved.printer === id ? profileFrom(id, saved.settings) : newProfile(id);
+    // The scale the print is saved at (the Export field's), whichever printer.
+    const scale = typeof saved?.scale === 'number' && saved.scale >= 0.01 && saved.scale <= 100 ? saved.scale : 1;
+    return { id, profile: scale === 1 ? profile : { ...profile, scale }, scale };
   };
 
   const errorsOf = (r) => r.diagnostics.filter((d) => d.severity === 'error').map((d) => `line ${d.line}: ${d.message}`);
@@ -172,12 +175,26 @@ export function createServer({ engine, store, site, origin = '', renderer = null
     {
       name: 'set_printer',
       description: `The project's printer (${Object.entries(PRINTERS).map(([id, p]) => `${id}: ${p.name}`).join('; ')}), and its machine settings by key (temperatures, nozzle, travel speed, centre, rotation…; none: as they are) or a material preset (the G1's). Kept in the project, as the app's Print tab keeps them. Without arguments: the current printer and its settings.`,
-      inputSchema: obj({ ...P, printer: { type: 'string', enum: Object.keys(PRINTERS) }, settings: { type: 'object', additionalProperties: true }, material: { type: 'string' } }, ['project']),
+      inputSchema: obj(
+        {
+          ...P,
+          printer: { type: 'string', enum: Object.keys(PRINTERS) },
+          settings: { type: 'object', additionalProperties: true },
+          material: { type: 'string' },
+          scale: { type: 'number', description: 'The print saved scaled 1:N, as N (10 for 1:10: positions, line widths and layer heights; flow at most the printer’s max flow; 1 as designed). For a test print of a pellet project on the P1P: the scale, and printer p1p.' },
+        },
+        ['project'],
+      ),
       run: async (a) => {
         const p = await load(a.project);
         let file = p.text;
-        let { id, profile } = printerOf(file, run(file));
+        let { id, profile, scale } = printerOf(file, run(file));
         const notes = [];
+        if (a.scale !== undefined) {
+          const n = Number(a.scale);
+          if (Number.isFinite(n) && n >= 0.01 && n <= 100) scale = n >= 1 ? 1 / n : n;
+          else notes.push('`scale` is N for 1:N, from 0.01 to 100');
+        }
         if (a.printer && a.printer !== id) {
           if (!PRINTERS[a.printer]) throw new Error(`No printer "${a.printer}". Printers: ${Object.keys(PRINTERS).join(', ')}`);
           const f = splitFile(file);
@@ -189,11 +206,11 @@ export function createServer({ engine, store, site, origin = '', renderer = null
         if (a.material) notes.push(...applyMaterial(id, profile, a.material).notes);
         if (a.settings) notes.push(...changeSettings(id, profile, a.settings).notes);
         const f = splitFile(file);
-        f.printer = { printer: id, settings: settingsOf(id, profile) };
+        f.printer = { printer: id, settings: settingsOf(id, profile), ...(scale !== 1 ? { scale } : {}) };
         const r = run(joinFile(f, app));
         await save(p.name, r.source);
         const settings = Object.entries(settingsOf(id, profile)).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n');
-        return { content: [text(`${PRINTERS[id].name} (${id}).${notes.length ? `\nNotes: ${notes.join('; ')}` : ''}\n${ranText(r)}\nMachine settings:\n${settings}`)] };
+        return { content: [text(`${PRINTERS[id].name} (${id}), saved ${scale === 1 ? 'as designed' : `scaled ${scaleRatio(scale)}`}.${notes.length ? `\nNotes: ${notes.join('; ')}` : ''}\n${ranText(r)}\nMachine settings:\n${settings}`)] };
       },
     },
     {

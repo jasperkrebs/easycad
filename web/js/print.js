@@ -657,3 +657,72 @@ export function renderPrint(statsHost, checksHost, prints, printerId, profile) {
     );
   }
 }
+
+/**
+ * A scale factor as the ratio it's written in (0.1 → "1:10", 2 → "2:1").
+ * @param {number} factor
+ */
+export function scaleRatio(factor) {
+  const tidy = (v) => String(Math.round(v * 1000) / 1000);
+  return factor < 1 ? `1:${tidy(1 / factor)}` : `${tidy(factor)}:1`;
+}
+
+/**
+ * A scale from what's typed: "10", "1:10", "1/10" (a tenth the size), "2:1" or "0.5" (a
+ * factor written as such: under 1); null for anything else or past 1:100 and 100:1.
+ * @param {string} text
+ */
+export function parseScale(text) {
+  const t = String(text).trim().replace(',', '.');
+  const m = t.match(/^(\d*\.?\d+)\s*[:/]\s*(\d*\.?\d+)$/);
+  let f;
+  if (m) f = Number(m[1]) / Number(m[2]);
+  else if (/^\d*\.?\d+$/.test(t)) f = Number(t) >= 1 ? 1 / Number(t) : Number(t);
+  else return null;
+  return Number.isFinite(f) && f >= 0.01 && f <= 100 ? f : null;
+}
+
+/**
+ * A part's print estimate when it's saved scaled (the engine's `Toolpath::scaled`): lengths
+ * by the factor, volumes by its cube, each move at the same flow up to the printer's max flow,
+ * the nozzle at most the travel speed. An estimate: the G-code's own header has the exact.
+ * @param {Record<string, any>} st the engine's stats for the part
+ * @param {number} factor
+ * @param {any} profile the printer's settings (maxFlow, travelSpeed)
+ */
+export function scaledStats(st, factor, profile) {
+  if (factor === 1) return st;
+  const f = factor;
+  const box = (p) => p.map((v) => v * f);
+  const width = st.widthMm * f;
+  const layer = st.layerMm * f;
+  const area = st.beadAreaMm2 * f * f;
+  const cap = profile.maxFlow > 0 ? profile.maxFlow : Infinity;
+  const fastest = profile.travelSpeed > 0 ? profile.travelSpeed : Infinity;
+  // The flow each move had, and has now: the same mm³/s up to the limit (by speed: the same
+  // mm/s, so a smaller flow), the nozzle no faster than the travel speed.
+  const flowWas = st.flowMm3S;
+  let speed = st.byFlow ? Math.min(flowWas, cap) / Math.max(area, 1e-9) : st.speedMmS;
+  speed = Math.min(speed, fastest, cap / Math.max(area, 1e-9));
+  const flow = speed * area;
+  const volume = st.volumeMm3 * f ** 3;
+  const length = st.pathLengthMm * f;
+  // Time: the printed length at the new speed, plus the travels as they were (shorter).
+  const travel = st.travelLengthMm * f;
+  const timeS = length / Math.max(speed, 1e-9) + travel / (profile.travelSpeed || 100);
+  return {
+    ...st,
+    printedHeightMm: st.printedHeightMm * f,
+    pathLengthMm: length,
+    travelLengthMm: travel,
+    beadAreaMm2: area,
+    volumeMm3: volume,
+    massGPla: st.massGPla * f ** 3,
+    timeS,
+    flowMm3S: flow,
+    speedMmS: speed,
+    widthMm: width,
+    layerMm: layer,
+    bounds: { ...st.bounds, min: box(st.bounds.min), max: box(st.bounds.max) },
+  };
+}

@@ -316,7 +316,7 @@ export function createChat(app) {
       };
     }
     if (name === 'set_printer') {
-      const { printer, notes } = await app.setPrinter(input.printer, input.settings, input.material);
+      const { printer, notes } = await app.setPrinter(input.printer, input.settings, input.material, input.scale);
       return { content: (notes.length ? `Note: ${notes.join('; ')}.\n` : '') + `Printer: ${printer}` };
     }
     if (name === 'request_feature') return proposeRequest(input);

@@ -407,8 +407,8 @@ export const TOOLS = [
   },
   {
     name: 'set_printer',
-    description: "The printer (p1p, g1, …), a material profile (the Ginger G1's) and machine settings by key, as the Print tab has them. All optional; the printer's settings come back.",
-    inputSchema: obj({ printer: { type: 'string' }, material: { type: 'string' }, settings: { type: 'object', additionalProperties: true } }),
+    description: "The printer (p1p, g1, …), a material profile (the Ginger G1's) and machine settings by key, as the Print tab has them, and the scale the print is saved at (`scale`: N for 1:N, e.g. 10 for a test print of a pellet project on the P1P; 1 as designed). All optional; the printer's settings come back.",
+    inputSchema: obj({ printer: { type: 'string' }, material: { type: 'string' }, settings: { type: 'object', additionalProperties: true }, scale: { type: 'number' } }),
     run: async (a) => {
       const r = await call('printer', a);
       return { content: [text(`${r.notes?.length ? `Notes: ${r.notes.join('; ')}\n` : ''}${r.printer}`)] };

@@ -10,7 +10,7 @@ import { createViewport } from './viewport.js';
 import { $, copyText, download, el, fmt, load, loadJSON, parseNumber, save, saveJSON, slug } from './dom.js';
 import { foldout, layoutKey, renderSettings, settingRow } from './settings.js';
 import { TEMPLATES, batchPlanLine, colorsLine, fileNote, fingerprint, printerLine, projectLink, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
-import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, printerFor, profileFrom, renderPrint, renderPrinterSettings, settingsOf } from './print.js';
+import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, parseScale, printerFor, profileFrom, renderPrint, renderPrinterSettings, scaleRatio, scaledStats, settingsOf } from './print.js';
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
 import { createApi } from './api.js';
@@ -91,6 +91,9 @@ const state = {
   profile: newProfile('p1p'),
   /** The project's settings for each printer it has been set to (its file keeps the chosen one's). */
   profiles: /** @type {Record<string, any>} */ ({}),
+  /** The print saved smaller or larger by this factor (0.1: 1:10), on any printer: a test
+   * print of a pellet project on the P1P. The project's, saved in its file; 1 as designed. */
+  scale: 1,
   /** Changed since it was opened or saved (asks before a template replaces it). */
   unsaved: false,
   /** @type {import('./engine.js').RunResult | null} */
@@ -332,7 +335,8 @@ function printsOf(result) {
 }
 
 function renderPrintTab() {
-  renderPrint($('stats'), $('checks'), printsOf(state.last), state.printer, state.profile);
+  const prints = printsOf(state.last).map((p) => ({ ...p, stats: scaledStats(p.stats, state.scale, state.profile) }));
+  renderPrint($('stats'), $('checks'), prints, state.printer, state.profile);
   renderBeads($('beads'), beadGroups(state.last));
   renderSimulationChecks();
 }
@@ -383,10 +387,41 @@ function beadGroups(result) {
     .map(([part, b]) => ({ name: prints[part]?.name || 'other', ...beadExtremes(b.widths, b.heights) }));
 }
 
+/** A saved scale (a file's, the device's), or 1. */
+function scaleOf(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0.01 && v <= 100 ? v : 1;
+}
+
+/** The printer's settings as the engine writes the print with them: with the project's scale. */
+function exportProfile() {
+  return state.scale === 1 ? state.profile : { ...state.profile, scale: state.scale };
+}
+
+/**
+ * The project's scale (a factor; 1: as designed), from the Export field or an agent; the
+ * Export buttons and the Print tab follow.
+ * @param {number} factor
+ */
+function setScale(factor) {
+  if (factor === state.scale) return;
+  state.scale = factor;
+  state.unsaved = true;
+  autosave();
+  if (state.last) renderExports(state.last);
+  renderPrintTab();
+}
+
 /** Buttons for the files the recipe makes: G-code of what it prints, and its `export` lines. */
 function renderExports(result) {
   const host = $('exportButtons');
   host.replaceChildren();
+  const scaled = state.scale !== 1;
+  const ratio = scaleRatio(state.scale);
+  // The scale the print is saved at, 1:N (any printer: a test print of a pellet project on the
+  // P1P). Typed as "10", "1:10" or "2:1".
+  const field = /** @type {HTMLInputElement} */ ($('exportScale'));
+  if (document.activeElement !== field) field.value = scaled ? ratio : '1:1';
+  $('exportScaleRow').classList.toggle('scaled', scaled);
   // A broken recipe has nothing to export (the problem is explained above).
   const broken = result.diagnostics.some((d) => d.severity === 'error');
   const prints = printsOf(result);
@@ -396,15 +431,15 @@ function renderExports(result) {
   prints.forEach((part, i) => {
     const several = prints.length > 1;
     const kind = isRobot(state.printer) ? 'Robot program' : 'G-code';
-    const text = `${kind} for the ${PRINTERS[state.printer].name}${several ? `: ${part.name}` : ''}`;
+    const text = `${kind} for the ${PRINTERS[state.printer].name}${several ? `: ${part.name}` : ''}${scaled ? ` · ${ratio}` : ''}`;
     const b = el('button', { className: 'btn primary', type: 'button', text });
-    const name = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${printExtension()}`;
+    const name = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${scaled ? `-${ratio.replace(':', 'to')}` : ''}${printExtension()}`;
     b.addEventListener('click', () => saveFile(i ? `print:${i}` : 'print', name, true));
     host.append(b);
     // The P1P: the same G-code as Bambu's sliced file (.gcode.3mf), which Bambu Connect sends.
     if (state.printer === 'p1p') {
-      const bambu = el('button', { className: 'btn', type: 'button', text: `Bambu Connect (.gcode.3mf)${several ? `: ${part.name}` : ''}`, title: 'The G-code packaged for Bambu Connect and Bambu Studio' });
-      const file = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}.gcode.3mf`;
+      const bambu = el('button', { className: 'btn', type: 'button', text: `Bambu Connect (.gcode.3mf)${several ? `: ${part.name}` : ''}${scaled ? ` · ${ratio}` : ''}`, title: 'The G-code packaged for Bambu Connect and Bambu Studio' });
+      const file = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${scaled ? `-${ratio.replace(':', 'to')}` : ''}.gcode.3mf`;
       bambu.addEventListener('click', () => saveFile(i ? `bambu:${i}` : 'bambu', file, true));
       host.append(bambu);
     }
@@ -430,7 +465,7 @@ function printExtension() {
 async function saveFile(which, fallback, ours = false) {
   exportNote('');
   try {
-    const file = await engine.exportFile(state.source, state.values, which, state.profile);
+    const file = await engine.exportFile(state.source, state.values, which, exportProfile());
     const name = (!ours && file.name) || fallback;
     download(name, file.data, 'application/octet-stream');
     exportNote(`Saved ${name} (${fmt(file.data.length / 1024, 1)} kB).`);
@@ -810,25 +845,36 @@ async function applyValues(values) {
  * @param {Record<string, unknown>} [settings]
  * @param {string} [material]
  */
-async function agentPrinter(id, settings, material) {
+async function agentPrinter(id, settings, material, scale) {
   if (id && !Object.hasOwn(PRINTERS, id)) throw new Error(`No printer "${id}". Printers: ${Object.keys(PRINTERS).join(', ')}`);
   if (id) await choosePrinter(/** @type {keyof typeof PRINTERS} */ (id));
-  const notes = [
+  const notes = [];
+  if (scale !== undefined) {
+    const f = parseScale(String(scale));
+    if (f === null) notes.push(`\`scale\` is 1:N as N (10 for 1:10, 1 as designed), from 1:100 to 100:1`);
+    else setScale(f);
+  }
+  notes.push(
     ...(material ? applyMaterial(state.printer, state.profile, material).notes : []),
     ...(settings ? changeSettings(state.printer, state.profile, settings).notes : []),
-  ];
+  );
   if (settings || material) {
     renderPrinterSettings($('printerSettings'), state.printer, state.profile, onPrinterEdit);
     onPrinterEdit();
   }
-  return { printer: describePrinter(state.printer, state.profile), notes };
+  return { printer: describePrinter(state.printer, state.profile) + scaleNote(), notes };
+}
+
+/** The scale, for the agent's view of the printer. */
+function scaleNote() {
+  return state.scale === 1 ? ' Saved as designed (scale 1:1).' : ` Saved scaled ${scaleRatio(state.scale)} (positions, line widths and layer heights; flow at most the max flow).`;
 }
 
 const chat = createChat({
   project: () => ({
     source: state.source,
     last: state.last,
-    printer: describePrinter(state.printer, state.profile),
+    printer: describePrinter(state.printer, state.profile) + scaleNote(),
     values: state.values,
     editorDirty,
   }),
@@ -881,6 +927,7 @@ async function openProjectFile(text, fileName = '') {
   const { text: recipe, printer } = withoutPrinter(withPrinter);
   // The printer's settings are the file's (a file without them: the printer's defaults).
   state.profiles = printerSettingsOf(printer);
+  state.scale = scaleOf(printer?.scale);
   await openSource(recipe);
   setPrinter(state.printer);
   restoreColors(colors);
@@ -919,7 +966,7 @@ async function openLinked() {
 async function projectFileText() {
   const site = new URL('.', location.href).href;
   const colors = colorsToSave();
-  const printer = printerLine(state.printer, settingsOf(state.printer, state.profile));
+  const printer = printerLine(state.printer, settingsOf(state.printer, state.profile), state.scale);
   // The Render's batch plan goes with it (this project's setups), to render on another computer.
   const plan = batchPlanOf(await batchSetups().catch(() => []), projectName());
   return `${fileNote(site)}\n\n${printer}\n${colors ? `${colorsLine(colors)}\n` : ''}${plan ? `${batchPlanLine(plan)}\n` : ''}\n${await currentSource()}`;
@@ -933,6 +980,7 @@ async function openTemplate(id) {
   // project file's), or the printer's own defaults.
   const { text, printer } = withoutPrinter(await response.text());
   state.profiles = printerSettingsOf(printer);
+  state.scale = 1;
   await openSource(text);
   setPrinter(state.printer);
   setSaveName('');
@@ -1068,6 +1116,7 @@ function saveNow() {
     openedValues: state.openedValues,
     printer: state.printer,
     printerSettings: { printer: state.printer, settings: settingsOf(state.printer, state.profile) },
+    scale: state.scale,
     unsaved: state.unsaved,
     saveName: /** @type {HTMLInputElement} */ ($('saveName')).value,
     template: state.template,
@@ -2952,6 +3001,16 @@ function wire() {
     state.layout = ''; // rebuild the window so every slider shows its reset value
     run('final');
   });
+  // The scale the print is saved at: typed as "10", "1:10" or "2:1"; anything else goes back.
+  const scaleField = /** @type {HTMLInputElement} */ ($('exportScale'));
+  scaleField.addEventListener('change', () => {
+    const f = parseScale(scaleField.value);
+    if (f !== null) setScale(f);
+    scaleField.value = state.scale === 1 ? '1:1' : scaleRatio(state.scale);
+  });
+  scaleField.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') scaleField.blur();
+  });
   $('saveSettings').addEventListener('click', async () => {
     await engine.idle();
     const data = {
@@ -3076,12 +3135,12 @@ const agentApi = createApi({
   applyValues,
   setPrinter: agentPrinter,
   look: (show) => viewport.snapshot(/** @type {any} */ (show)),
-  exportFile: (which) => engine.exportFile(state.source, state.values, which, state.profile),
+  exportFile: (which) => engine.exportFile(state.source, state.values, which, exportProfile()),
   files: () => {
     const result = state.last;
     if (!result || result.diagnostics.some((d) => d.severity === 'error')) return [];
     const prints = printsOf(result);
-    const base = slug(projectName());
+    const base = `${slug(projectName())}${state.scale !== 1 ? `-${scaleRatio(state.scale).replace(':', 'to')}` : ''}`;
     /** @type {{ which: string, name: string, what: string }[]} */
     const out = [];
     prints.forEach((part, i) => {
@@ -3147,6 +3206,7 @@ async function start() {
   // the project (23 Nov 2026) takes the ones this device had then.
   if (saved?.printerSettings) state.profiles = printerSettingsOf(saved.printerSettings);
   else if (saved) for (const id of Object.keys(PRINTERS)) state.profiles[id] = loadProfile(/** @type {keyof typeof PRINTERS} */ (id));
+  state.scale = scaleOf(saved?.scale);
   setPrinter(state.printer);
   renderAbout();
   try {

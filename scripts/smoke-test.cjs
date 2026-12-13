@@ -251,6 +251,17 @@ async function saveFrom(page, selector) {
           `${name}: spiral disc G-code ${gcode.name} differs from EasyGCode's: ${got.length} vs ${want.length} commands, first difference at ${differ}: "${got[differ]}" vs "${want[differ]}"`,
         );
       }
+      // The same print saved scaled 1:10 (a test print): the button says so, the G-code too.
+      await page.fill('#exportScale', '1:10');
+      await page.press('#exportScale', 'Enter');
+      if (!/· 1:10/.test(await page.textContent('#exportButtons button.primary'))) failures.push(`${name}: the G-code button doesn't show the scale`);
+      const scaledFile = await saveFrom(page, '#exportButtons button.primary').catch(async (e) => { throw new Error(`${e.message}; note: ${await page.textContent('#exportNote')}`); });
+      if (scaledFile.name !== 'spiral-disc-1to10.gcode' || !scaledFile.data.toString('utf8').includes('; scaled 1:10 (positions, line widths and layer heights)')) {
+        failures.push(`${name}: the scaled G-code (${scaledFile.name}) isn't scaled`);
+      }
+      await page.fill('#exportScale', '1');
+      await page.press('#exportScale', 'Enter');
+      if ((await page.inputValue('#exportScale')) !== '1:1' || /·/.test(await page.textContent('#exportButtons button.primary'))) failures.push(`${name}: the scale didn't go back to 1:1`);
       // So do the thread connector and the lampshade (EasyGCode's defaults, its pellet printer),
       // and the bend stool: the owner's own, with their G1's settings (the stool centred at
       // 500/500, zones at 195 °C, the bed at 65 °C, travel at 50 mm/s).

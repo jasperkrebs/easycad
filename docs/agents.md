@@ -73,7 +73,7 @@ The tools (the connector's guide, `easycad_guide`, is the agent's skill: `web/co
 | `sheet` | variants side by side in one picture (`look` or a quick render each) |
 | `render` / `render_status` / `stop_render` | a path-traced picture: PNG, denoised PNG and its `.easycad`, written next to the project |
 | `export_files` | G-code (and `.gcode.3mf` for Bambu Connect on the P1P) and the recipe's exports |
-| `set_printer` | printer, material, machine settings |
+| `set_printer` | printer, material, machine settings, the scale the print is saved at (10 for 1:10) |
 
 Settings it can be given:
 - `EASYCAD_URL` (another copy of the app, e.g. `http://localhost:8080/` from

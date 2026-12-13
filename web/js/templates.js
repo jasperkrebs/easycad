@@ -186,18 +186,20 @@ const PRINTER = '#~ printer ';
 
 /**
  * The line that keeps the printer's settings in a project file: which printer, and each of its
- * settings by key (as the Print tab's fields have them).
+ * settings by key (as the Print tab's fields have them), and the scale the print is saved at
+ * (a factor: 0.1 is 1:10; only when it isn't 1).
  * @param {string} printer the printer's id
  * @param {Record<string, unknown>} settings
+ * @param {number} [scale]
  */
-export function printerLine(printer, settings) {
-  return `${PRINTER}${JSON.stringify({ printer, settings })}`;
+export function printerLine(printer, settings, scale = 1) {
+  return `${PRINTER}${JSON.stringify(scale !== 1 ? { printer, settings, scale } : { printer, settings })}`;
 }
 
 /**
  * A project file's printer settings (from its `#~ printer` line), and the text without that line.
  * @param {string} text
- * @returns {{ text: string, printer: { printer: string, settings: Record<string, unknown> } | null }}
+ * @returns {{ text: string, printer: { printer: string, settings: Record<string, unknown>, scale?: number } | null }}
  */
 export function withoutPrinter(text) {
   const { text: rest, value } = withoutLine(text, PRINTER);

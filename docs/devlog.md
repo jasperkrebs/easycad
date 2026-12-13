@@ -8,6 +8,21 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: G-code at a scale, for test prints (claude/stoic-rubin-a9kl9m)
+
+- The Settings tab's Export has a **Scale** field (`1:10`, `10`, `0.1`, `2:1`): every print
+  file is the toolpath at that size (positions, line widths, layer heights) on the chosen
+  printer's bed, its flow at most that printer's max flow (the P1P's 20 mm³/s) and what the
+  smaller bead carries. Saved in the project's `#~ printer` line; the buttons, file names
+  (`-1to10`), G-code header and Print tab estimates follow it. Agents: `set_printer`'s `scale`,
+  in the app and both connectors. Engine: `Toolpath::scaled`, only when not 1:1, so unscaled
+  G-code is unchanged ([printers.md](printers.md#test-prints-at-a-smaller-scale)).
+- Tests: Rust (a 1:10 cylinder on the P1P: positions, widths, feed, volume; bad scales; a flow
+  too fast for a small bead), node (the scale's parsing and estimates, the connector), the
+  smoke test (the spiral disc at 1:10 and back).
+- Open: a first test print of a G1 project at 1:10 on the P1P.
+
+
 ## 2026-12-13: the Coil lamp releases by seconds per turn (Brunos-branch)
 
 - The lamp's released sections are now a list (`released`, `[from, to]` mm, any number) and
