@@ -40,10 +40,16 @@ param bottom_extrusion = 100 % in 30..200            "Bottom extrusion (the flat
 param start_extrusion  = 100 % in 10..150            "Wall start extrusion (where the wall leaves the flat bottom; 100 %: no ramp)"  when bottom = "fillet"
 param start_turns      = 1     in 0.25..5 step 0.25  "Wall start ramp length (turns to reach 100 %)"  when bottom = "fillet"
 
+group "Layer test"
+param test_bands = false                            "Layer-height test: the wall in bands, each its own layer height"
+param band_from  = 6 mm   in 0.1..10 step 0.1       "First band's layer height (at the bottom)"  when test_bands
+param band_to    = 8 mm   in 0.1..10 step 0.1       "Last band's layer height (at the rim)"  when test_bands
+param bands      = 3      in 2..10 step 1           "Bands (equal heights, layer heights evenly from first to last)"  when test_bands
+
 group "Print"
-param layer = 0.6 mm in 0.1..2 step 0.05            "Layer height"
-param line  = 2 mm   in 0.4..6 step 0.1             "Line width"
-param flow  = 20     in 1..100                      "Flow (mm³/s)"
+param layer = 0.6 mm in 0.1..10 step 0.05           "Layer height"
+param line  = 2 mm   in 0.4..12 step 0.1            "Line width"
+param flow  = 20     in 1..500                      "Flow (mm³/s)"
 param steady = false                                "Steady flow in the first turn (faster where the bead is thin, up to the travel speed)"  when not bottom = "fillet"
 param pace  = 86 %   in 0..100                      "Closer layers on overhangs"
 param steep = 0.85   in 0..4 step 0.1         "Steep curve (0: even; more: less when shallow, more when steep)"  when pace
@@ -112,8 +118,15 @@ top_pts  = vertices(star_top)
 top_ang  = mod(atan2(sample(y, top_pts), sample(x, top_pts)) - 89.999, 360) - 0.001
 top_w    = clamp((top_outer - sqrt(sample(x, top_pts) ^ 2 + sample(y, top_pts) ^ 2)) / max(0.001, top_outer - top_inner), 0, 1)
 raise    = pick(top_star, lift * clamp(z / wall_h, 0, 1) * graph(top_ang, top_w, mod(atan2(y, x) - 89.999, 360) - 0.001), 0)
-layers   = contour(wall, layer, pace: pace, steep: steep, pivot: pivot) |> move(z: raise)
-spiral   = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: layer)
+# With the layer test, the wall's layer height steps up band by band (a graph with each band's
+# edges doubled is a staircase of height), each layer extruded for its own height.
+band_j   = series(0, 1, 2 * bands)
+band_k   = floor(band_j / 2)
+band_z   = (band_k + mod(band_j, 2)) * wall_h / bands
+band_l   = band_from + (band_to - band_from) * band_k / max(1, bands - 1)
+lay      = pick(test_bands, graph(band_z, band_l, z), layer)
+layers   = contour(wall, lay, pace: pace, steep: steep, pivot: pivot) |> move(z: raise)
+spiral   = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: lay)
 
 # ---- Bottoms. The fillet's flat part: a spiral from the centre out to where the fillet starts.
 flat     = outline |> scale(x: flat_s, y: flat_s)

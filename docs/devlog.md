@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: the Vessel's big beads and layer test (main)
+
+- **Vessel**: slider limits raised for the 8 mm nozzle's experiments: layer height up to 10 mm,
+  line width up to 12 mm, flow up to 500 mm³/s (the 8 mm nozzle's ceiling).
+- **Layer test** group: the wall in equal bands, each its own layer height, evenly from the
+  first band's to the last's (default 6 → 8 mm in 3 bands); `contour`'s layer and the bead's are
+  a staircase field of height (`graph` with doubled band edges). Off, the G-code is unchanged.
+- Open: test print with the 8 mm nozzle, 10 mm line: where the layers stop bonding and where it
+  starts to leak.
+
 ## 2026-12-13: the Vessel's arc profile (main)
 
 - **Vessel**: a second profile, **arc** (Profile → "arc"): straight up from the size for

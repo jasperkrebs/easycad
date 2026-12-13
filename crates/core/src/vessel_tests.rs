@@ -147,3 +147,38 @@ fn an_arc_that_leans_past_level_is_refused() {
     assert!(e.errors().next().is_some());
     assert!(e.prints.is_empty());
 }
+
+#[test]
+fn the_layer_test_steps_the_layer_height_band_by_band() {
+    let v: Vec<(String, Literal)> = vec![
+        ("test_bands".to_string(), Literal::Bool(true)),
+        ("band_from".to_string(), Literal::Number(6.0)),
+        ("band_to".to_string(), Literal::Number(8.0)),
+        ("bands".to_string(), Literal::Number(3.0)),
+        ("size".to_string(), Literal::Number(45.0)),
+        ("height".to_string(), Literal::Number(210.0)),
+        ("layer".to_string(), Literal::Number(6.0)),
+        ("line".to_string(), Literal::Number(10.0)),
+        ("flow".to_string(), Literal::Number(300.0)),
+        ("bottom".to_string(), Literal::Text("open".into())),
+    ];
+    let e = evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final);
+    assert!(
+        e.errors().next().is_none(),
+        "{:?}",
+        e.errors().collect::<Vec<_>>()
+    );
+    let p = path(&e);
+    // Each move's bead is extruded for its band's layer: 6, 7 and 8 mm.
+    let layer_in = |lo: f64, hi: f64| {
+        let l: Vec<f64> = (1..p.points.len())
+            .filter(|&i| !p.travel[i] && p.points[i][2] > lo && p.points[i][2] < hi)
+            .map(|i| p.bead_of(i).1)
+            .collect();
+        assert!(!l.is_empty());
+        l.iter().sum::<f64>() / l.len() as f64
+    };
+    assert!((layer_in(20.0, 60.0) - 6.0).abs() < 1e-6);
+    assert!((layer_in(80.0, 130.0) - 7.0).abs() < 1e-6);
+    assert!((layer_in(150.0, 200.0) - 8.0).abs() < 1e-6);
+}
