@@ -98,6 +98,54 @@ export class NoGraphicsError extends Error {
  *   denoised?: 'oidn' | 'smooth', showing?: boolean, denoiseError?: string }} Progress
  */
 
+
+/**
+ * The next frame: the screen's, or, the page hidden (a browser stops a hidden page's frames, and
+ * slows its timers), right after this task. So a render goes on in a tab or a pane out of
+ * sight, and in a browser an agent drives. Returns an id for `cancelLater`.
+ * @param {() => void} f
+ */
+function later(f) {
+  const id = ++laterCount;
+  laterOnes.set(id, f);
+  if (document.hidden) pipe.port2.postMessage(id);
+  else onScreen.set(id, requestAnimationFrame(() => run(id)));
+  return id;
+}
+
+/** @param {number} id from `later` */
+function cancelLater(id) {
+  laterOnes.delete(id);
+  const raf = onScreen.get(id);
+  if (raf) cancelAnimationFrame(raf);
+  onScreen.delete(id);
+}
+
+/** @param {number} id */
+function run(id) {
+  onScreen.delete(id);
+  const f = laterOnes.get(id);
+  laterOnes.delete(id);
+  f?.();
+}
+
+let laterCount = 0;
+/** @type {Map<number, () => void>} */
+const laterOnes = new Map();
+/** The ones waiting for the screen's frame: their ids, and the browser's. */
+const onScreen = new Map();
+const pipe = new MessageChannel();
+pipe.port1.onmessage = (e) => run(e.data);
+// Hidden while one waits for the screen: it wouldn't come, so it goes now.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  for (const [id, raf] of onScreen) {
+    cancelAnimationFrame(raf);
+    onScreen.delete(id);
+    pipe.port2.postMessage(id);
+  }
+});
+
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {{ onProgress?: (p: Progress) => void, onCamera?: (camera: { position: number[], target: number[] }) => void, onLost?: (doing: string) => void }} [hooks]
@@ -145,7 +193,7 @@ export function createRenderer(canvas, hooks = {}) {
     // A Mac whose GPU reset while rendering: smaller pieces from now on.
     if (APPLE && job) setCare(care() * 4);
     lost = true;
-    if (frame) cancelAnimationFrame(frame);
+    if (frame) cancelLater(frame);
     frame = 0;
     job = null;
     hooks.onLost?.(doing());
@@ -258,7 +306,9 @@ export function createRenderer(canvas, hooks = {}) {
   // ---- The picture's size: the CSS box stays; the drawing buffer is the render's pixels.
 
   /** The canvas's size on screen (CSS pixels). */
-  const box = () => [Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight)];
+  const box = () => (aspect ? (aspect >= 1 ? [1000, 1000 / aspect] : [1000 * aspect, 1000]) : [Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight)]);
+  /** The picture's shape (width / height) when it's set, whatever the canvas's; 0: the canvas's. */
+  let aspect = 0;
 
   /** Sets the drawing buffer so its longer side is `px` (the draft: the screen's, at most 1.5×). */
   function sizeFor(px) {
@@ -303,16 +353,20 @@ export function createRenderer(canvas, hooks = {}) {
     return THREE.MathUtils.radToDeg(2 * Math.atan(12 / Math.max(1, lens)));
   }
 
-  /** Frames the lamp from a view (its direction), with the lens as set. */
-  function fit(view) {
-    const dir = new THREE.Vector3(...(CAMERA_VIEWS[view] || CAMERA_VIEWS.front).dir).normalize();
+  /**
+   * Frames the lamp from a view (its name, or a direction), with the lens as set; `zoom` above 1
+   * comes closer.
+   * @param {string | number[]} view
+   */
+  function fit(view, zoom = 1) {
+    const dir = new THREE.Vector3(...(Array.isArray(view) ? view : (CAMERA_VIEWS[view] || CAMERA_VIEWS.front).dir)).normalize();
     const b = lampBox();
     const centre = b.getCenter(new THREE.Vector3());
     const radius = Math.max(0.02, b.getSize(new THREE.Vector3()).length() / 2);
     camera.fov = lensFov(settings.camera.lens);
     const half = THREE.MathUtils.degToRad(camera.fov / 2);
     const fitHalf = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
-    const dist = radius / Math.sin(fitHalf);
+    const dist = radius / Math.sin(fitHalf) / Math.max(0.1, zoom);
     controls.target.copy(centre);
     camera.position.copy(centre).addScaledVector(dir, dist);
     clip();
@@ -568,11 +622,11 @@ export function createRenderer(canvas, hooks = {}) {
       report({ state: 'compiling', kind: job.kind });
       task = 'compiling the shaders';
       tracer.renderSample();
-      frame = requestAnimationFrame(tick);
+      frame = later(tick);
       return;
     }
     if (gpuBusy()) {
-      frame = requestAnimationFrame(tick);
+      frame = later(tick);
       return;
     }
     retile();
@@ -597,7 +651,7 @@ export function createRenderer(canvas, hooks = {}) {
     }
     shows = 'rendering';
     report({ state: 'rendering', kind: job.kind, samples, target: job.target, width: size.x, height: size.y, seconds });
-    frame = requestAnimationFrame(tick);
+    frame = later(tick);
   }
 
   /**
@@ -605,7 +659,7 @@ export function createRenderer(canvas, hooks = {}) {
    * as a finished one would be; otherwise something else takes over the canvas next.
    */
   function stop(thenDenoise = false) {
-    if (frame) cancelAnimationFrame(frame);
+    if (frame) cancelLater(frame);
     frame = 0;
     if (!job) return;
     const kind = job.kind;
@@ -925,7 +979,7 @@ export function createRenderer(canvas, hooks = {}) {
       turnOver();
       root.add(hung);
       scene.add(root);
-      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      const nextFrame = () => new Promise((resolve) => later(() => resolve(undefined)));
 
       let triangles = 0;
       for (let k = 0; k < next.paths.length; k++) {
@@ -1075,6 +1129,32 @@ export function createRenderer(canvas, hooks = {}) {
       return Boolean(pendingSettings || pendingLooks);
     },
 
+    /**
+     * The picture's shape, width / height (0: the canvas's). The draft takes it at once.
+     * @param {number} w
+     */
+    setAspect(w) {
+      aspect = Number.isFinite(w) && w > 0 ? Math.min(8, Math.max(1 / 8, w)) : 0;
+      if (!held()) draft();
+    },
+
+    /**
+     * Frames the lamp from a direction in degrees: `azimuth` round it (0 the front, 90 the
+     * right side), `elevation` up (less than 0: from below); `zoom` above 1 comes closer. Kept
+     * as where the camera was left.
+     * @param {{ azimuth?: number, elevation?: number, zoom?: number }} at
+     */
+    frame({ azimuth = 0, elevation = 3.4, zoom = 1 } = {}) {
+      stop();
+      clearDenoised();
+      shows = 'draft';
+      applyPending();
+      const [a, e] = [THREE.MathUtils.degToRad(Number(azimuth) || 0), THREE.MathUtils.degToRad(Math.min(89, Math.max(-89, Number(elevation) || 0)))];
+      fit([Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], Number(zoom) || 1);
+      saveCamera();
+      draft();
+    },
+
     /** Frames the lamp again from the view set (forgets where the camera was left). */
     fit() {
       stop();
@@ -1128,7 +1208,7 @@ export function createRenderer(canvas, hooks = {}) {
       tracer.reset();
       job = { kind, target: q.samples, t0: performance.now() };
       report({ state: tracer.isCompiling ? 'compiling' : 'rendering', kind, samples: 0, target: q.samples });
-      frame = requestAnimationFrame(tick);
+      frame = later(tick);
     },
 
     /** Stops rendering; the picture so far stays (denoised, when that's on) and can be saved. */

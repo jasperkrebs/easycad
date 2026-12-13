@@ -9,10 +9,11 @@ import { createEngine } from './engine.js';
 import { createViewport } from './viewport.js';
 import { $, copyText, download, el, fmt, load, loadJSON, parseNumber, save, saveJSON, slug } from './dom.js';
 import { foldout, layoutKey, renderSettings, settingRow } from './settings.js';
-import { batchPlanLine, colorsLine, fileNote, fingerprint, printerLine, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
-import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, printerFor, profileFrom, renderPrint, renderPrinterSettings, settingsOf } from './print.js';
+import { TEMPLATES, batchPlanLine, colorsLine, fileNote, fingerprint, printerLine, projectLink, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
+import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, parseScale, printerFor, profileFrom, renderPrint, renderPrinterSettings, scaleRatio, scaledStats, settingsOf } from './print.js';
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
+import { createApi } from './api.js';
 import { assemblyMotion, assemblySteps, capturePlan, fitPlan, markKey, markToggles, newPartName, renderPlan, sections, shadeDefaults, shapeSwitch } from './parts.js';
 import { BULBS, CAMERA_VIEWS, bulbsFor, cleanRender, fixtureOf, fixtureTakenOut, kelvinColor, partsExtent, renderFor } from './fixture.js';
 import { PLASTICS, cleanMaterial, materialValues } from './materials.js';
@@ -39,24 +40,6 @@ import { coilEditors, coilRedraw, isCoilProject } from './coil.js';
 import { glassEditors, glassRedraw, isGlassProject } from './glass.js';
 import { fruitBowlEditors, fruitBowlRedraw, isFruitBowlProject } from './fruit-bowl.js';
 
-const TEMPLATES = [
-  { id: 'lampshade', name: 'Lampshade' },
-  { id: 'lamp', name: 'Lamp' },
-  { id: 'petal', name: 'Petal' },
-  { id: 'coil', name: 'Coil' },
-  { id: 'champagne-glass', name: 'Champagne glass' },
-  { id: 'fruit-bowl', name: 'Fruit bowl' },
-  { id: 'spiral-wall-lamp', name: 'Spiral wall lamp' },
-  { id: 'logo', name: 'Ampersand logo' },
-  { id: 'vessel', name: 'Vessel' },
-  { id: 'salt-shaker', name: 'Salt & pepper shaker' },
-  { id: 'nutcracker', name: 'Nutcracker' },
-  { id: 'coat-hanger', name: 'Coat hanger' },
-  { id: 'pedestal-table', name: 'Pedestal table' },
-  { id: 'bend-stool', name: 'Bend stool' },
-  { id: 'thread-connector', name: 'Thread connector' },
-  { id: 'spiral-disc', name: 'Spiral disc' },
-];
 const STORAGE_KEY = 'easycad.project';
 /** Parallel or perspective 3D view. */
 const VIEW_KEY = 'easycad.view';
@@ -108,6 +91,9 @@ const state = {
   profile: newProfile('p1p'),
   /** The project's settings for each printer it has been set to (its file keeps the chosen one's). */
   profiles: /** @type {Record<string, any>} */ ({}),
+  /** The print saved smaller or larger by this factor (0.1: 1:10), on any printer: a test
+   * print of a pellet project on the P1P. The project's, saved in its file; 1 as designed. */
+  scale: 1,
   /** Changed since it was opened or saved (asks before a template replaces it). */
   unsaved: false,
   /** @type {import('./engine.js').RunResult | null} */
@@ -349,7 +335,8 @@ function printsOf(result) {
 }
 
 function renderPrintTab() {
-  renderPrint($('stats'), $('checks'), printsOf(state.last), state.printer, state.profile);
+  const prints = printsOf(state.last).map((p) => ({ ...p, stats: scaledStats(p.stats, state.scale, state.profile) }));
+  renderPrint($('stats'), $('checks'), prints, state.printer, state.profile);
   renderBeads($('beads'), beadGroups(state.last));
   renderSimulationChecks();
 }
@@ -400,10 +387,41 @@ function beadGroups(result) {
     .map(([part, b]) => ({ name: prints[part]?.name || 'other', ...beadExtremes(b.widths, b.heights) }));
 }
 
+/** A saved scale (a file's, the device's), or 1. */
+function scaleOf(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0.01 && v <= 100 ? v : 1;
+}
+
+/** The printer's settings as the engine writes the print with them: with the project's scale. */
+function exportProfile() {
+  return state.scale === 1 ? state.profile : { ...state.profile, scale: state.scale };
+}
+
+/**
+ * The project's scale (a factor; 1: as designed), from the Export field or an agent; the
+ * Export buttons and the Print tab follow.
+ * @param {number} factor
+ */
+function setScale(factor) {
+  if (factor === state.scale) return;
+  state.scale = factor;
+  state.unsaved = true;
+  autosave();
+  if (state.last) renderExports(state.last);
+  renderPrintTab();
+}
+
 /** Buttons for the files the recipe makes: G-code of what it prints, and its `export` lines. */
 function renderExports(result) {
   const host = $('exportButtons');
   host.replaceChildren();
+  const scaled = state.scale !== 1;
+  const ratio = scaleRatio(state.scale);
+  // The scale the print is saved at, 1:N (any printer: a test print of a pellet project on the
+  // P1P). Typed as "10", "1:10" or "2:1".
+  const field = /** @type {HTMLInputElement} */ ($('exportScale'));
+  if (document.activeElement !== field) field.value = scaled ? ratio : '1:1';
+  $('exportScaleRow').classList.toggle('scaled', scaled);
   // A broken recipe has nothing to export (the problem is explained above).
   const broken = result.diagnostics.some((d) => d.severity === 'error');
   const prints = printsOf(result);
@@ -413,15 +431,15 @@ function renderExports(result) {
   prints.forEach((part, i) => {
     const several = prints.length > 1;
     const kind = isRobot(state.printer) ? 'Robot program' : 'G-code';
-    const text = `${kind} for the ${PRINTERS[state.printer].name}${several ? `: ${part.name}` : ''}`;
+    const text = `${kind} for the ${PRINTERS[state.printer].name}${several ? `: ${part.name}` : ''}${scaled ? ` · ${ratio}` : ''}`;
     const b = el('button', { className: 'btn primary', type: 'button', text });
-    const name = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${printExtension()}`;
+    const name = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${scaled ? `-${ratio.replace(':', 'to')}` : ''}${printExtension()}`;
     b.addEventListener('click', () => saveFile(i ? `print:${i}` : 'print', name, true));
     host.append(b);
     // The P1P: the same G-code as Bambu's sliced file (.gcode.3mf), which Bambu Connect sends.
     if (state.printer === 'p1p') {
-      const bambu = el('button', { className: 'btn', type: 'button', text: `Bambu Connect (.gcode.3mf)${several ? `: ${part.name}` : ''}`, title: 'The G-code packaged for Bambu Connect and Bambu Studio' });
-      const file = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}.gcode.3mf`;
+      const bambu = el('button', { className: 'btn', type: 'button', text: `Bambu Connect (.gcode.3mf)${several ? `: ${part.name}` : ''}${scaled ? ` · ${ratio}` : ''}`, title: 'The G-code packaged for Bambu Connect and Bambu Studio' });
+      const file = `${slug(projectName())}${several ? `-${slug(part.name)}` : ''}${scaled ? `-${ratio.replace(':', 'to')}` : ''}.gcode.3mf`;
       bambu.addEventListener('click', () => saveFile(i ? `bambu:${i}` : 'bambu', file, true));
       host.append(bambu);
     }
@@ -447,7 +465,7 @@ function printExtension() {
 async function saveFile(which, fallback, ours = false) {
   exportNote('');
   try {
-    const file = await engine.exportFile(state.source, state.values, which, state.profile);
+    const file = await engine.exportFile(state.source, state.values, which, exportProfile());
     const name = (!ours && file.name) || fallback;
     download(name, file.data, 'application/octet-stream');
     exportNote(`Saved ${name} (${fmt(file.data.length / 1024, 1)} kB).`);
@@ -820,28 +838,49 @@ async function applyValues(values) {
   return state.last;
 }
 
+/**
+ * The printer, its material and settings changed by an agent (the chat's set_printer,
+ * `window.easycad.printer`).
+ * @param {string} [id]
+ * @param {Record<string, unknown>} [settings]
+ * @param {string} [material]
+ */
+async function agentPrinter(id, settings, material, scale) {
+  if (id && !Object.hasOwn(PRINTERS, id)) throw new Error(`No printer "${id}". Printers: ${Object.keys(PRINTERS).join(', ')}`);
+  if (id) await choosePrinter(/** @type {keyof typeof PRINTERS} */ (id));
+  const notes = [];
+  if (scale !== undefined) {
+    const f = parseScale(String(scale));
+    if (f === null) notes.push(`\`scale\` is 1:N as N (10 for 1:10, 1 as designed), from 1:100 to 100:1`);
+    else setScale(f);
+  }
+  notes.push(
+    ...(material ? applyMaterial(state.printer, state.profile, material).notes : []),
+    ...(settings ? changeSettings(state.printer, state.profile, settings).notes : []),
+  );
+  if (settings || material) {
+    renderPrinterSettings($('printerSettings'), state.printer, state.profile, onPrinterEdit);
+    onPrinterEdit();
+  }
+  return { printer: describePrinter(state.printer, state.profile) + scaleNote(), notes };
+}
+
+/** The scale, for the agent's view of the printer. */
+function scaleNote() {
+  return state.scale === 1 ? ' Saved as designed (scale 1:1).' : ` Saved scaled ${scaleRatio(state.scale)} (positions, line widths and layer heights; flow at most the max flow).`;
+}
+
 const chat = createChat({
   project: () => ({
     source: state.source,
     last: state.last,
-    printer: describePrinter(state.printer, state.profile),
+    printer: describePrinter(state.printer, state.profile) + scaleNote(),
     values: state.values,
     editorDirty,
   }),
   applyRecipe,
   applyValues,
-  setPrinter: async (id, settings, material) => {
-    if (id) await choosePrinter(id);
-    const notes = [
-      ...(material ? applyMaterial(state.printer, state.profile, material).notes : []),
-      ...(settings ? changeSettings(state.printer, state.profile, settings).notes : []),
-    ];
-    if (settings || material) {
-      renderPrinterSettings($('printerSettings'), state.printer, state.profile, onPrinterEdit);
-      onPrinterEdit();
-    }
-    return { printer: describePrinter(state.printer, state.profile), notes };
-  },
+  setPrinter: agentPrinter,
   look: (show) => viewport.snapshot(/** @type {any} */ (show)),
   catalog: async () => state.catalog || (state.catalog = await engine.catalog()),
   templateOffer: async () => {
@@ -876,6 +915,63 @@ async function openSource(text, how = 'opened') {
   state.unsaved = false;
 }
 
+/**
+ * Opens a project file's text (as Open does): its recipe, its printer's settings, its colours
+ * and render settings, its batch plan.
+ * @param {string} text
+ * @param {string} [fileName] the file's name (the name it's saved under again)
+ */
+async function openProjectFile(text, fileName = '') {
+  const { text: withBatch, colors } = withoutColors(withoutFileNote(text));
+  const { text: withPrinter, plan } = withoutBatch(withBatch);
+  const { text: recipe, printer } = withoutPrinter(withPrinter);
+  // The printer's settings are the file's (a file without them: the printer's defaults).
+  state.profiles = printerSettingsOf(printer);
+  state.scale = scaleOf(printer?.scale);
+  await openSource(recipe);
+  setPrinter(state.printer);
+  restoreColors(colors);
+  setSaveName(fileName.replace(/\.easycad$/i, ''));
+  autosave();
+  checkTemplate();
+  if (plan) await addBatchPlan(plan);
+}
+
+/**
+ * A project from a link (`#open=` or `#load=`, the claude.ai connector's "Open in EasyCAD"),
+ * opened as a file is; the link leaves the address after.
+ */
+async function openLinked() {
+  const link = projectLink(location.hash);
+  if (!link) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    let text;
+    if (link.load) {
+      const r = await fetch(link.load, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status === 404 ? 'the link has expired' : `${r.status}`);
+      text = await r.text();
+    } else {
+      text = await new Response(new Blob([link.open]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    if (!/easycad\s+0\.\d/.test(text)) throw new Error("it isn't a project");
+    await openProjectFile(text, link.name);
+    setStatus(`Opened ${link.name || 'the project'}`, 'ok');
+  } catch (err) {
+    setStatus(`Couldn't open the link: ${err.message || err}`, 'bad');
+  }
+}
+
+/** The project as its file (as Save writes it): the recipe, printer, colours, batch plan. */
+async function projectFileText() {
+  const site = new URL('.', location.href).href;
+  const colors = colorsToSave();
+  const printer = printerLine(state.printer, settingsOf(state.printer, state.profile), state.scale);
+  // The Render's batch plan goes with it (this project's setups), to render on another computer.
+  const plan = batchPlanOf(await batchSetups().catch(() => []), projectName());
+  return `${fileNote(site)}\n\n${printer}\n${colors ? `${colorsLine(colors)}\n` : ''}${plan ? `${batchPlanLine(plan)}\n` : ''}\n${await currentSource()}`;
+}
+
 async function openTemplate(id) {
   if (id === 'thread-pendant') id = 'petal'; // its name until 29 Nov 2026
   const response = await fetch(`templates/${id}.easycad`);
@@ -884,6 +980,7 @@ async function openTemplate(id) {
   // project file's), or the printer's own defaults.
   const { text, printer } = withoutPrinter(await response.text());
   state.profiles = printerSettingsOf(printer);
+  state.scale = 1;
   await openSource(text);
   setPrinter(state.printer);
   setSaveName('');
@@ -1019,6 +1116,7 @@ function saveNow() {
     openedValues: state.openedValues,
     printer: state.printer,
     printerSettings: { printer: state.printer, settings: settingsOf(state.printer, state.profile) },
+    scale: state.scale,
     unsaved: state.unsaved,
     saveName: /** @type {HTMLInputElement} */ ($('saveName')).value,
     template: state.template,
@@ -2881,32 +2979,14 @@ function wire() {
       const sketch = text !== null && /^\s*\{/.test(text) ? JSON.parse(text) : null;
       if (sketch && isSketcherSettings(sketch)) {
         await openSketcher(sketch, picked?.name || SKETCHER_TEMPLATE);
-      } else if (text !== null) {
-        const { text: withBatch, colors } = withoutColors(withoutFileNote(text));
-        const { text: withPrinter, plan } = withoutBatch(withBatch);
-        const { text: recipe, printer } = withoutPrinter(withPrinter);
-        // The printer's settings are the file's (a file without them: the printer's defaults).
-        state.profiles = printerSettingsOf(printer);
-        await openSource(recipe);
-        setPrinter(state.printer);
-        restoreColors(colors);
-        setSaveName((picked?.name || '').replace(/\.easycad$/i, ''));
-        autosave();
-        checkTemplate();
-        if (plan) await addBatchPlan(plan);
-      }
+      } else if (text !== null) await openProjectFile(text, picked?.name || '');
     } catch (err) {
       showSettingsError(`Could not open the project: ${err.message || err}`);
     }
   });
   $('saveName').addEventListener('input', () => autosave());
   $('saveProject').addEventListener('click', async () => {
-    const site = new URL('.', location.href).href;
-    const colors = colorsToSave();
-    const printer = printerLine(state.printer, settingsOf(state.printer, state.profile));
-    // The Render's batch plan goes with it (this project's setups), to render on another computer.
-    const plan = batchPlanOf(await batchSetups().catch(() => []), projectName());
-    download(`${saveName()}.easycad`, `${fileNote(site)}\n\n${printer}\n${colors ? `${colorsLine(colors)}\n` : ''}${plan ? `${batchPlanLine(plan)}\n` : ''}\n${await currentSource()}`);
+    download(`${saveName()}.easycad`, await projectFileText());
     state.openedValues = { ...state.values };
     state.unsaved = false;
     autosave();
@@ -2920,6 +3000,16 @@ function wire() {
     Object.assign(state.values, state.openedValues);
     state.layout = ''; // rebuild the window so every slider shows its reset value
     run('final');
+  });
+  // The scale the print is saved at: typed as "10", "1:10" or "2:1"; anything else goes back.
+  const scaleField = /** @type {HTMLInputElement} */ ($('exportScale'));
+  scaleField.addEventListener('change', () => {
+    const f = parseScale(scaleField.value);
+    if (f !== null) setScale(f);
+    scaleField.value = state.scale === 1 ? '1:1' : scaleRatio(state.scale);
+  });
+  scaleField.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') scaleField.blur();
   });
   $('saveSettings').addEventListener('click', async () => {
     await engine.idle();
@@ -2992,7 +3082,123 @@ function wire() {
   });
 }
 
+// ---------------------------------------------------------------------------------------------
+// The commands for agents outside the app: `window.easycad` (api.js, docs/agents.md)
+// ---------------------------------------------------------------------------------------------
+
+/** The render's last progress (for `renderProgress()`). */
+let lastRenderProgress = /** @type {any} */ ({ state: 'empty' });
+
+/**
+ * Renders for an agent, start to end: the Render view shown, the project prepared as it is now,
+ * the camera framed, the picture rendered and denoised. Resolves when it's done.
+ * @param {import('./api.js').RenderOptions} o
+ * @returns {Promise<import('./api.js').RenderResult>}
+ */
+async function agentRender(o) {
+  if (!state.last) throw new Error('nothing to render: open a project first');
+  if (batch.running) throw new Error('a batch is rendering');
+  await showRender(true);
+  const api = await renderApi();
+  api.setAspect(Number(o.aspect) || 0);
+  await prepareRender();
+  if (!api.prepared) throw new Error(`couldn't prepare the render: ${$('renderStatus')?.textContent || 'see the app'}`);
+  // Taken apart, Prepare turns the light off: asked for, it's on again.
+  if (typeof o.light === 'boolean') changeRender({ light: o.light });
+  if (o.frame) api.frame(o.frame);
+  else if (o.fit) api.fit();
+  const finished = nextRender((p) => p.state === 'done' || p.state === 'stopped');
+  api.start(o.kind === 'preview' ? 'preview' : 'final');
+  const p = await finished;
+  if (p.state === 'lost') throw new Error('the graphics card was reset during the render');
+  picture.saved = true;
+  const png = api.capture();
+  /** @type {import('./api.js').RenderResult} */
+  const out = { png, denoised: null, state: p.state, samples: p.samples, seconds: p.seconds || 0, width: p.width, height: p.height };
+  if (o.denoise) {
+    const denoised = nextRender((q) => Boolean(q.denoised) || Boolean(q.denoiseError) || q.state === 'lost');
+    api.denoise();
+    const q = await denoised;
+    if (q.denoised) out.denoised = api.capture();
+    else out.denoiseError = q.denoiseError || 'the graphics card was reset';
+  }
+  return out;
+}
+
+const agentApi = createApi({
+  state: () => state,
+  templates: TEMPLATES,
+  openTemplate,
+  openProjectFile,
+  projectFileText,
+  applyRecipe,
+  applyValues,
+  setPrinter: agentPrinter,
+  look: (show) => viewport.snapshot(/** @type {any} */ (show)),
+  exportFile: (which) => engine.exportFile(state.source, state.values, which, exportProfile()),
+  files: () => {
+    const result = state.last;
+    if (!result || result.diagnostics.some((d) => d.severity === 'error')) return [];
+    const prints = printsOf(result);
+    const base = `${slug(projectName())}${state.scale !== 1 ? `-${scaleRatio(state.scale).replace(':', 'to')}` : ''}`;
+    /** @type {{ which: string, name: string, what: string }[]} */
+    const out = [];
+    prints.forEach((part, i) => {
+      const name = `${base}${prints.length > 1 ? `-${slug(part.name)}` : ''}`;
+      out.push({ which: i ? `print:${i}` : 'print', name: `${name}${printExtension()}`, what: `${isRobot(state.printer) ? 'Robot program' : 'G-code'} for the ${PRINTERS[state.printer].name}: ${part.name}` });
+      if (state.printer === 'p1p') out.push({ which: i ? `bambu:${i}` : 'bambu', name: `${name}.gcode.3mf`, what: `Bambu Connect: ${part.name}` });
+    });
+    result.exports.forEach((x, i) => out.push({ which: String(i), name: x.file, what: 'export' }));
+    return out;
+  },
+  looks: () => {
+    const colors = customColors();
+    /** @type {Record<string, any>} */
+    const parts = {};
+    printsOf(state.last).forEach((p, i) => (parts[p.name] = partLook(colors, p.name, i)));
+    const fixture = state.last ? fixtureFor(state.last) : null;
+    return { parts, plastics: Object.keys(PLASTICS), bulb: colors.bulb, bulbs: fixture ? bulbsFor(fixture) : [] };
+  },
+  setLook: (name, update) => {
+    const i = printsOf(state.last).findIndex((p) => p.name === name);
+    if (i < 0) return `No part "${name}". Parts: ${printsOf(state.last).map((p) => p.name).join(', ')}`;
+    /** @type {any} */
+    const look = {};
+    if (update.color !== undefined) {
+      if (!/^#[0-9a-f]{6}$/i.test(String(update.color))) return `A colour is #rrggbb, not "${update.color}"`;
+      look.color = String(update.color);
+    }
+    if (update.opacity !== undefined) look.opacity = Math.min(1, Math.max(0.05, Number(update.opacity) || 1));
+    if (update.material !== undefined) look.material = cleanMaterial(update.material);
+    changeLook(name, i, look);
+    state.unsaved = true;
+    autosave();
+    return null;
+  },
+  setBulb: (id) => {
+    const fixture = state.last ? fixtureFor(state.last) : null;
+    if (id !== null && !(fixture && bulbsFor(fixture).includes(String(id)))) return `No bulb "${id}" for this socket. Bulbs: ${fixture ? bulbsFor(fixture).join(', ') : 'none (no socket)'}`;
+    setBulb(id);
+    return null;
+  },
+  renderSettings: () => customColors().render,
+  changeRender: (update) => {
+    changeRender(update);
+    if (renderOn()) renderPanel();
+    state.unsaved = true;
+    autosave();
+    return customColors().render;
+  },
+  setAssembly,
+  assembly: () => assembly.u,
+  render: agentRender,
+  stopRender: () => renderView.api?.stop(),
+  renderProgress: () => lastRenderProgress,
+});
+
 async function start() {
+  /** @type {any} */ (window).easycad = agentApi;
+  renderView.listeners.add((p) => (lastRenderProgress = p));
   wire();
   chat.start();
   const saved = restore();
@@ -3000,6 +3206,7 @@ async function start() {
   // the project (23 Nov 2026) takes the ones this device had then.
   if (saved?.printerSettings) state.profiles = printerSettingsOf(saved.printerSettings);
   else if (saved) for (const id of Object.keys(PRINTERS)) state.profiles[id] = loadProfile(/** @type {keyof typeof PRINTERS} */ (id));
+  state.scale = scaleOf(saved?.scale);
   setPrinter(state.printer);
   renderAbout();
   try {
@@ -3025,6 +3232,8 @@ async function start() {
     } else {
       await openTemplate(TEMPLATES[0].id);
     }
+    await openLinked();
+    addEventListener('hashchange', () => openLinked());
   } catch (err) {
     setStatus('Engine failed to start', 'bad');
     const msg = $('viewMessage');

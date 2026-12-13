@@ -51,7 +51,7 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
                 .ok_or("this recipe has no such part to print")?;
             let settings = settings(&e.params);
             let text = crate::beads::json(
-                &print.path,
+                &*printed(&print.path, profile)?,
                 &crate::beads::Meta {
                     project: title,
                     part: &print.name,
@@ -77,9 +77,9 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
             } else {
                 title.to_string()
             };
-            let text = gcode::write(&print.path, profile, &title)?.text;
-            let info =
-                crate::bambu::Info::from_stats(&print.path.stats(), profile.filament.diameter);
+            let path = printed(&print.path, profile)?;
+            let text = gcode::write(&path, profile, &title)?.text;
+            let info = crate::bambu::Info::from_stats(&path.stats(), profile.filament.diameter);
             Ok(File {
                 name: if several {
                     print.name.clone()
@@ -99,6 +99,7 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
                 .prints
                 .get(i)
                 .ok_or("this recipe has no such part to print")?;
+            let path = printed(&print.path, profile)?;
             // A robot arm: its program's two files in a ZIP, named after the part.
             if let Some(robot) = &profile.robot {
                 let title = if e.prints.len() == 1 {
@@ -107,7 +108,7 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
                     format!("{title} — {}", print.name)
                 };
                 let program = crate::krl::write(
-                    &print.path,
+                    &path,
                     robot,
                     profile.bed,
                     profile.center,
@@ -125,15 +126,12 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
             }
             // One part: the project's file. Several: each named after its part.
             let (name, text) = if e.prints.len() == 1 {
-                (
-                    String::new(),
-                    gcode::write(&print.path, profile, title)?.text,
-                )
+                (String::new(), gcode::write(&path, profile, title)?.text)
             } else {
                 let title = format!("{title} — {}", print.name);
                 (
                     print.name.clone(),
-                    gcode::write(&print.path, profile, &title)?.text,
+                    gcode::write(&path, profile, &title)?.text,
                 )
             };
             Ok(File {
@@ -148,7 +146,9 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
                     return Err("on the robot, save the printed toolpath's program instead".into());
                 }
                 (ExportKind::Gcode, Value::Toolpath(p)) => {
-                    gcode::write(p, profile, title)?.text.into_bytes()
+                    gcode::write(&*printed(p, profile)?, profile, title)?
+                        .text
+                        .into_bytes()
                 }
                 (ExportKind::Stl, value) => {
                     let mut mesh = Mesh::default();
@@ -245,6 +245,19 @@ fn add_surfaces(value: &Value, mesh: &mut Mesh) {
     }
 }
 
+/// The toolpath as it goes to the printer: scaled by the profile's `scale` (a test print in
+/// miniature), or as it is.
+fn printed<'a>(
+    path: &'a crate::toolpath::Toolpath,
+    profile: &Profile,
+) -> Result<std::borrow::Cow<'a, crate::toolpath::Toolpath>, String> {
+    if (profile.scale - 1.0).abs() <= 1e-12 {
+        return Ok(std::borrow::Cow::Borrowed(path));
+    }
+    path.scaled(profile.scale, profile.max_flow)
+        .map(std::borrow::Cow::Owned)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,6 +286,163 @@ mod tests {
                 [0, 1, 2].map(|c| [0, 1, 2].map(|k| f(at + 12 * c + 4 * k)))
             })
             .collect()
+    }
+
+    /// The moves of a G-code file that extrude: (x, y, z, e, feed) as they stand after each.
+    fn extruding(text: &str) -> Vec<[f64; 5]> {
+        let (mut x, mut y, mut z, mut f) = (0.0, 0.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        // The print itself: between the start and end blocks (a purge line is in the start).
+        let body = text
+            .split("; --- end of start G-code ---")
+            .nth(1)
+            .unwrap_or("");
+        let body = body.split("; --- end G-code").next().unwrap_or("");
+        for line in body.lines().filter(|l| l.starts_with("G1 ")) {
+            let mut e = 0.0;
+            for w in line.split_whitespace().skip(1) {
+                let v: f64 = w[1..].parse().unwrap_or(0.0);
+                match &w[..1] {
+                    "X" => x = v,
+                    "Y" => y = v,
+                    "Z" => z = v,
+                    "E" => e = v,
+                    "F" => f = v,
+                    _ => {}
+                }
+            }
+            if e > 0.0 {
+                out.push([x, y, z, e, f]);
+            }
+        }
+        out
+    }
+
+    /// A Ginger-sized cylinder (radius 50 mm, 10 turns of 2 mm, a 5 mm line at 100 mm³/s).
+    const BIG: &str = "easycad 0.1\nprinter \"Ginger G1\"\nbase = circle(50)\nwall = loft([base, base |> move(z: 20)])\nprint vase_spiral(wall, layer: 2, width: 5, flow: 100)\n";
+
+    #[test]
+    fn a_scaled_print_is_the_same_toolpath_in_miniature_on_the_chosen_printer() {
+        let e = evaluate(BIG, Quality::Final);
+        let full = make(
+            &e,
+            Which::Print(0),
+            &Profile {
+                bed: [1000.0; 3],
+                ..p1p()
+            },
+        )
+        .unwrap();
+        let tenth = Profile {
+            scale: 0.1,
+            max_flow: 20.0,
+            center: [128.0, 128.0],
+            ..p1p()
+        };
+        let small = make(&e, Which::Print(0), &tenth).unwrap();
+        let (full, small) = (
+            String::from_utf8(full.bytes).unwrap(),
+            String::from_utf8(small.bytes).unwrap(),
+        );
+        assert!(
+            small.contains(
+                "; scaled 1:10 (positions, line widths and layer heights), flow at most 20 mm3/s\n"
+            ),
+            "{}",
+            &small[..400]
+        );
+        assert!(small.contains("; part 1: lineWidth=0.5 layerHeight=0.2 flow 20 mm3/s"));
+        assert!(!full.contains("; scaled"));
+        let (a, b) = (extruding(&full), extruding(&small));
+        // The same moves, a tenth the size, around the P1P's bed centre.
+        assert_eq!(a.len(), b.len());
+        let top = |m: &Vec<[f64; 5]>| m.iter().map(|p| p[2]).fold(0.0, f64::max);
+        assert!((top(&b) - 2.0).abs() < 0.01, "top {}", top(&b));
+        let xs = |m: &Vec<[f64; 5]>, c: f64| m.iter().map(|p| (p[0] - c).abs()).fold(0.0, f64::max);
+        assert!(
+            (xs(&b, 128.0) - 5.0).abs() < 0.05,
+            "radius {}",
+            xs(&b, 128.0)
+        );
+        // Filament per move: the bead's volume (a thousandth: a hundredth the area, a tenth the
+        // length) over the filament's cross-section.
+        let area = crate::bead::bead_area(0.5, 0.2);
+        // 20 mm³/s through this bead is 218 mm/s: the writer keeps print moves at most the
+        // printer's travel speed (100 mm/s here).
+        let feed = (20.0 * 60.0 / area).min(6000.0);
+        assert!(
+            b.iter().skip(5).all(|p| (p[4] - feed).abs() < 1.0),
+            "feed {} vs {feed}",
+            b[10][4]
+        );
+        let volume: f64 =
+            b.iter().map(|p| p[3]).sum::<f64>() * std::f64::consts::PI * 0.875 * 0.875;
+        let length = 2.0 * std::f64::consts::PI * 5.0 * 10.0;
+        assert!(
+            (volume / (area * length) - 1.0).abs() < 0.08,
+            "volume {volume}"
+        );
+    }
+
+    #[test]
+    fn a_scale_is_checked_and_a_flow_under_the_limit_is_kept() {
+        let e = evaluate(BIG, Quality::Final);
+        for bad in [0.0, -1.0, f64::NAN, 1000.0] {
+            let err = make(
+                &e,
+                Which::Print(0),
+                &Profile {
+                    scale: bad,
+                    ..p1p()
+                },
+            )
+            .unwrap_err();
+            assert!(err.contains("scale"), "{err}");
+        }
+        // 1:2 on the big bed: 100 mm³/s stays under a 200 limit, and with no limit.
+        for max_flow in [200.0, 0.0] {
+            let half = Profile {
+                scale: 0.5,
+                max_flow,
+                bed: [1000.0; 3],
+                ..p1p()
+            };
+            let text = String::from_utf8(make(&e, Which::Print(0), &half).unwrap().bytes).unwrap();
+            assert!(
+                text.contains("lineWidth=2.5 layerHeight=1 flow 100 mm3/s"),
+                "{}",
+                &text[..400]
+            );
+        }
+        // 1:10 with no limit: the 100 mm³/s of a 5 mm bead would be far over 1000 mm/s through
+        // a 0.5 mm one, so the bead's fastest move sets the flow (the writer then slows it to
+        // the travel speed); the spiral disc at 1:10 was refused before.
+        let tiny = Profile {
+            scale: 0.1,
+            max_flow: 0.0,
+            ..p1p()
+        };
+        let made = make(&e, Which::Print(0), &tiny);
+        assert!(made.is_ok(), "{:?}", made.err());
+        // Too big for the P1P's bed: refused as any print off the bed is.
+        assert!(
+            make(
+                &e,
+                Which::Print(0),
+                &Profile {
+                    scale: 3.0,
+                    ..p1p()
+                }
+            )
+            .is_err()
+        );
+        // The Bambu file carries the scaled print too.
+        let tenth = Profile {
+            scale: 0.1,
+            max_flow: 20.0,
+            ..p1p()
+        };
+        assert!(make(&e, Which::Bambu(0), &tenth).is_ok());
     }
 
     #[test]

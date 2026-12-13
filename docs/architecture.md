@@ -262,12 +262,20 @@ is cheap and can be kept forever. That also enables *variants* ("save as variant
 
    The official TypeScript SDK is vendored as one pinned ES module
    (`web/vendor/anthropic/`) and loaded only when the chat is used.
-2. **Through MCP** (desktop, later):
-   - `easycad mcp` exposes the same tools to **Claude Desktop / Claude Code**, so you can use
-     your Claude plan instead of API billing.
-   - You watch the model update live in the app while Claude works.
-3. **Later, WebMCP**, once browsers ship it unflagged: the PWA registers its commands as
-   browser-agent tools.
+2. **Through MCP: the EasyCAD connector** (built 10 Dec 2026, [agents.md](agents.md)):
+   - the app's commands are `window.easycad` (`web/js/api.js`): what the Chat tab's tools do,
+     plus opening and saving project files, exports, looks, rendering to the end and variants
+     side by side, each one call;
+   - the connector (`web/connector/easycad-mcp.mjs`, no dependencies) opens the live app in a
+     headless Chrome or Edge on the user's computer and offers those commands to **Claude
+     Desktop / Claude Code** as MCP tools, reading and writing files on disk. Your Claude plan,
+     not API billing; renders on the computer's graphics card;
+   - it's installed once as a desktop extension (`easycad.mcpb`), whose launcher fetches the
+     newest connector from the site at each start: every deploy updates it.
+3. **Later, a connector on claude.ai** (a remote MCP server), for a phone with no computer on:
+   recipes, settings and G-code, but no path-traced renders (no graphics card there).
+4. **Later, WebMCP**, once browsers ship it unflagged: the PWA registers its commands as
+   browser-agent tools (`window.easycad` is most of the way there).
 
 ### 8.2 Model
 - **Default: Claude Sonnet 5.5 at `medium` effort** (decided 15 Oct 2026, the owner's choice for

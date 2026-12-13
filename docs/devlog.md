@@ -8,6 +8,23 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: G-code at a scale, for test prints (claude/stoic-rubin-a9kl9m)
+
+- The Settings tab's Export has a **Scale** field (`1:10`, `10`, `0.1`, `2:1`): every print
+  file is the toolpath at that size (positions, line widths, layer heights) on the chosen
+  printer's bed, its flow at most that printer's max flow (the P1P's 20 mm³/s) and what the
+  smaller bead carries. Saved in the project's `#~ printer` line; the buttons, file names
+  (`-1to10`), G-code header and Print tab estimates follow it. Agents: `set_printer`'s `scale`,
+  in the app and both connectors. Engine: `Toolpath::scaled`, only when not 1:1, so unscaled
+  G-code is unchanged ([printers.md](printers.md#test-prints-at-a-smaller-scale)).
+- Tests: Rust (a 1:10 cylinder on the P1P: positions, widths, feed, volume; bad scales; a flow
+  too fast for a small bead), node (the scale's parsing and estimates, the connector), the
+  smoke test (the spiral disc at 1:10 and back).
+- Open: a first test print of a G1 project at 1:10 on the P1P.
+- [mac-server.md](mac-server.md) starts with where the Mac connector was left: what's done, and
+  the setup step by step, for when the MacBook is ready.
+
+
 ## 2026-12-13: the Coil lamp releases by seconds per turn (Brunos-branch)
 
 - The lamp's released sections are now a list (`released`, `[from, to]` mm, any number) and
@@ -50,6 +67,72 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   is unchanged (same G-code). Tests in `vessel_tests.rs`.
 - Open: the rim's lean is not shown; a steep flare on the Ginger needs the pace setting's closer
   layers.
+## 2026-12-12: the connector on the owner's Mac, with renders and feature requests (claude/stoic-rubin-a9kl9m)
+
+- `cloud-connector/node.mjs`: the claude.ai connector on a computer of your own (the 2019
+  MacBook Pro), projects as files, the same addresses as the Worker (`routes.js`, now shared).
+- Renders from claude.ai on it (`renderer.mjs`): a queue, headless Chrome on its graphics card
+  (the desktop connector's `Browser`, now exported, with its own profile), pictures kept for
+  download. Run here with Chromium in software: a preview through MCP calls, downloaded.
+- `request_feature` (after the user agrees; through the AI proxy, else a prefilled GitHub page)
+  and `feature_requests`, on both.
+- `mac/install.sh` (launchd, power settings, Tailscale Funnel) and `mac/update.sh` (nightly: the
+  site's commit and engine). `update.sh` ran against the live site; the Mac setup itself is
+  untried on a Mac ([mac-server.md](mac-server.md)).
+- The desktop connector's browser no longer takes its process down when it dies, and starts as
+  root (`--no-sandbox`, servers only).
+
+## 2026-12-12: the claude.ai connector makes G-code (claude/stoic-rubin-a9kl9m)
+
+- `export_gcode` (EasyCAD's own writer and checks, a 30-day download link, the first lines),
+  `set_printer` (printer, machine settings, material, kept in the file), `language_reference`
+  (the language guide, the G1's guide and the step catalog), and `new_project` from a recipe:
+  something no template makes, e.g. a cylinder of 10 turns at layer 2 and line 5, is a recipe,
+  then its G-code. 20 tools ([agents.md](agents.md)).
+- The Worker keeps exported files in 1 MB pieces (`/d/<id>/<file>`); checked in `wrangler dev`
+  with the vessel's 1 MB G-code.
+
+## 2026-12-10: the claude.ai connector, for sketching from anywhere (claude/stoic-rubin-a9kl9m)
+
+- **`cloud-connector/`**: a Cloudflare Worker running the engine, an MCP server claude.ai adds
+  as a custom connector (`/mcp/<EASYCAD_PASSWORD>`), for prototyping from the phone with the
+  computer off ([agents.md](agents.md)). 17 tools: projects (new, import, copy, delete),
+  settings, colours, recipe edits, `look` and `compare` pictures, `summary`, `open_in_app`.
+- **Pictures without a GPU** (`picture.js`): a z-buffer rasteriser with a cut view and labelled
+  sheets, one scale for all; ~0.3 s for four views of the Mosso lamp.
+- **The app opens links:** `#open=<file, deflate-raw>` or `#load=<https …/f/<id>>`, with
+  `&name=`; as Open does, then the address is cleared (`openLinked`, `projectLink` in
+  `templates.js`).
+- `TEMPLATES` moved to `templates.js` (the connector needs the list).
+- CI deploys it from `main` (web job, after the engine is built); it needs **Workers Paid**.
+  Untried on Cloudflare itself (checked in `wrangler dev`).
+- Open: renders queued for the desktop connector; the two connectors' projects aren't shared.
+
+## 2026-12-10: EasyCAD from Claude outside the app: `window.easycad` and the connector (claude/stoic-rubin-a9kl9m)
+
+- **`window.easycad`** (`web/js/api.js`): the app's commands for agents, one call each: open and
+  save project files (as text), recipe and settings (the Chat tab's checks, now shared:
+  `checkValues`), printer, exports (base64), the parts' looks and bulb, render settings, taken
+  apart, `render` (prepared, framed, rendered and denoised: resolves when done), and `sheet`
+  (variants side by side in one labelled picture). Open and Save in the app use the same two
+  functions (`openProjectFile`, `projectFileText`).
+- **Renders don't stall out of sight:** the render's frames (and Prepare's) no longer wait for the
+  screen's when the page is hidden (`later` in `render.js`); a frame waiting when it hides goes
+  at once. A render in a hidden pane or a background tab went 0–5 samples in two hours.
+- The render API takes the picture's shape (`setAspect`, whatever the window's) and a camera in
+  degrees (`frame`: azimuth, elevation, zoom), kept as where the camera was left.
+- **The EasyCAD connector** (`web/connector/`): an MCP server with no dependencies that opens
+  the live app in a headless Chrome or Edge on the computer (never slowed down) and offers its
+  commands to Claude Desktop and Claude Code as 20 tools, reading and writing files on disk;
+  `render` writes the PNG, the denoised PNG and the `.easycad` it was made from. Installed once
+  as a desktop extension (`easycad.mcpb`) whose launcher fetches the newest connector from the
+  site at each start, so it updates with every deploy. `SKILL.md` is its guide for the agent.
+  Install: [agents.md](agents.md).
+- Tests: `scripts/connector.test.mjs` (in CI). The whole loop was run by hand against a local
+  copy (open → set → looks → G-code → render in the background → sheet → save), with software
+  graphics.
+- Open: a connector on claude.ai for the phone with the computer off; not tried yet on the
+  owner's laptop (Windows, its graphics card).
 
 ## 2026-12-09: the Spiral wall lamp in one line (main)
 
@@ -115,6 +198,12 @@ flow). About 118 cm³, 20 minutes. Tests in `coil_tests.rs`. Open: the print.
   setting). The Coil uses it as before; the Fruit bowl draws one profile, true to shape.
 - Tests: `scripts/fruit-bowl.test.mjs`; the smoke test opens the Fruit bowl.
 - Open: a test print (how flat with compensation, fan and flow; surface slicing).
+## 2026-12-07: the selected shade's add buttons no longer pile up (claude/stoic-rubin-a9kl9m)
+
+- On a phone, a shade with three free ports (main on the socket: start, end, socket) had three
+  up/down pairs that didn't fit above the shade's bar, so they were pushed on top of each other.
+  When pairs still overlap after being spread, they now fold into the small round `+`s that
+  open into their pair (as with no shade selected). Where they fit, nothing changes.
 
 ## 2026-12-06: the plan's light reaches the edges of the view (claude/stoic-rubin-a9kl9m)
 

@@ -198,7 +198,9 @@ The lamp builder is a new template, **Lamp**.
     other shades' free ports are dots. Buttons are 40 px, pushed apart along the wall where
     they'd overlap. With several shades and none selected (6 Dec 2026), every free port gets a
     small round `+` (30 px, a finger's touch area round it) that opens into its pair on a tap;
-    before, only dots showed there and the add buttons seemed gone.
+    before, only dots showed there and the add buttons seemed gone. The selected shade's pairs
+    fold into small `+`s the same way when they'd still cover each other (a short plan on a
+    phone, 7 Dec 2026).
   - **Which ports are free** comes from the drawing: a port with a straight section, and room on
     its face for a straight start (20 mm, or the section's length) that no shade's beads lie on.
     Where one already sits (a shade at a tube's end), the new one goes further along (`along`)

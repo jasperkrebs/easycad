@@ -246,3 +246,28 @@ test("a file's printer settings are checked as the Print tab checks them", () =>
   assert.deepEqual(withoutPrinter('#~ printer {oops\nx'), { text: 'x', printer: null });
   assert.deepEqual(withoutPrinter('#~ printer {"printer":"p1p"}\nx'), { text: 'x', printer: null });
 });
+
+test('the scale: typed as 1:N, N or a factor; the estimate scaled with it', async () => {
+  const { parseScale, scaleRatio, scaledStats } = await import('../web/js/print.js');
+  assert.equal(parseScale('10'), 0.1);
+  assert.equal(parseScale('1:10'), 0.1);
+  assert.equal(parseScale('1 / 4'), 0.25);
+  assert.equal(parseScale('2:1'), 2);
+  assert.equal(parseScale('0,5'), 0.5);
+  assert.equal(parseScale('1'), 1);
+  for (const bad of ['', 'x', '0', '1:1000', '-2']) assert.equal(parseScale(bad), null, bad);
+  assert.equal(scaleRatio(0.1), '1:10');
+  assert.equal(scaleRatio(1 / 3), '1:3');
+  assert.equal(scaleRatio(2), '2:1');
+  const st = { layers: 10, printedHeightMm: 20, pathLengthMm: 3000, travelLengthMm: 0, beadAreaMm2: 9.14, volumeMm3: 28000, massGPla: 35, timeS: 280, flowMm3S: 100, byFlow: true, speedMmS: 10.9, widthMm: 5, layerMm: 2, bounds: { min: [-50, -50, 0], max: [50, 50, 20] } };
+  const s = scaledStats(st, 0.1, { maxFlow: 20, travelSpeed: 100 });
+  assert.equal(s.layers, 10);
+  assert.ok(Math.abs(s.printedHeightMm - 2) < 1e-9);
+  assert.ok(Math.abs(s.widthMm - 0.5) < 1e-9 && Math.abs(s.layerMm - 0.2) < 1e-9);
+  assert.ok(Math.abs(s.massGPla - 0.035) < 1e-9);
+  assert.deepEqual(s.bounds.max.map((v) => Math.round(v * 10) / 10), [5, 5, 2]);
+  // 20 mm³/s through a 0.09 mm² bead is over 200 mm/s: the nozzle at the travel speed.
+  assert.equal(s.speedMmS, 100);
+  assert.ok(s.flowMm3S <= 20);
+  assert.equal(scaledStats(st, 1, {}), st);
+});
