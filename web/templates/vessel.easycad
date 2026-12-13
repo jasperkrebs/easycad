@@ -15,14 +15,17 @@ param squareness = 4       in 1..10 step 0.5        "Squircle exponent"  when sh
 param height     = 60 mm   in 5..400                "Height"
 
 group "Profile (radius × the cross-section)"
-param profile_kind = "spline" of ["spline", "arc"]  "Profile"
+param profile_kind = "spline" of ["spline", "arc", "waist"]  "Profile"
 param bottom_scale = 1     in 0.3..3 step 0.05      "At the bottom"  when profile_kind = "spline"
 param mid_scale    = 1     in 0.3..3 step 0.05      "In the middle"  when profile_kind = "spline"
 param mid_at       = 50 %  in 5..95                 "Middle point's height"  when profile_kind = "spline"
 param top_scale    = 1     in 0.3..3 step 0.05      "At the top"  when profile_kind = "spline"
-param arc_top      = 60 mm in 5..400                "Top radius (the bottom's is the size)"  when profile_kind = "arc"
+param arc_top      = 60 mm in 5..400                "Top radius (the bottom's is the size)"  when profile_kind = ["arc", "waist"]
 param straight     = 0 mm  in 0..400                "Straight up before the arc"  when profile_kind = "arc"
 param arc_start    = 0 deg in -45..80 step 1        "Arc's start angle (0: straight up, more: leaning out)"  when profile_kind = "arc"
+param waist_r      = 32 mm in 5..400                "Waist radius"  when profile_kind = "waist"
+param waist_h      = 60 mm in 1..1000               "Waist height"  when profile_kind = "waist"
+param waist_curve  = "arcs" of ["arcs", "smooth"]   "Curve (arcs: two circles meeting upright at the waist; smooth: two parabolas)"  when profile_kind = "waist"
 
 group "Top"
 param top_star   = false                            "Cross-fade into a rounded star"
@@ -72,7 +75,9 @@ wall_h   = max(1, round(height / layer)) * layer
 # arc to the top radius at the rim, leaving at the start angle (from upright, + leaning out). The
 # arc touching that direction and passing through the rim's point is the only one: its curvature
 # is k = 2 (d · n) / |d|², d the chord, n the start direction turned outward-down.
-is_arc   = greater(index_of(["spline", "arc"], profile_kind), 0.5)
+kind_i   = index_of(["spline", "arc", "waist"], profile_kind)
+is_arc   = greater(kind_i, 0.5)
+is_waist = greater(kind_i, 1.5)
 profile  = catmull_rom([[bottom_scale, 0, 0], [mid_scale, 0, mid_at], [top_scale, 0, 1]])
 z0       = min(straight, wall_h * 0.95)
 d_r      = arc_top - size
@@ -81,12 +86,38 @@ k_arc    = 2 * (d_r * cos(arc_start) - d_z * sin(arc_start)) / (d_r ^ 2 + d_z ^ 
 k_safe   = pick(less(abs(k_arc), 0.000001), 0.000001, k_arc)
 len_arc  = 2 * asin(clamp(k_safe * sqrt(d_r ^ 2 + d_z ^ 2) / 2, -1, 1)) * pi / 180 / k_safe
 rim_lean = arc_start + k_safe * len_arc * 180 / pi
-arc_ok   = 1 |> require(pick(is_arc, less(rim_lean, 89), 1), "The arc leans past level before the rim: lower the top radius or the start angle, or make the vessel taller")
+arc_ok   = 1 |> require(pick(is_arc * (1 - is_waist), less(rim_lean, 89), 1), "The arc leans past level before the rim: lower the top radius or the start angle, or make the vessel taller")
 u_arc    = series(0, 1, 61) / 60 * len_arc
 pr_r     = size + (cos(arc_start) - cos(arc_start + k_safe * u_arc * 180 / pi)) / k_safe
 pr_z     = z0 + (sin(arc_start + k_safe * u_arc * 180 / pi) - sin(arc_start)) / k_safe
-prof_h   = pick(is_arc, flatten([[0], pr_z / wall_h * arc_ok]), sample(z, vertices(profile)))
-prof_s   = pick(is_arc, flatten([[1], pr_r / size]), sample(x, vertices(profile)))
+
+# The waist: from the bottom (the size) in or out to the waist radius at the waist height, upright
+# there, then out or in to the top radius at the rim. "arcs": each stretch one circle, upright
+# at the waist, so the two meet without a kink (a turned or spun profile); its radius
+# R = (d² + L²) / 2d for a stretch that changes the radius by d over L mm of height (d < 0, a
+# belly). A stretch with d > L would turn past level before it got there. "smooth": each stretch
+# a parabola, upright at the waist, r = waist + d (dz / L)².
+w_h      = clamp(waist_h, wall_h * 0.02, wall_h * 0.98)
+d_lo     = size - waist_r
+d_hi     = arc_top - waist_r
+l_lo     = w_h
+l_hi     = wall_h - w_h
+dl_s     = pick(less(abs(d_lo), 0.000001), 0.000001, d_lo)
+dh_s     = pick(less(abs(d_hi), 0.000001), 0.000001, d_hi)
+r_lo     = (dl_s ^ 2 + l_lo ^ 2) / (2 * dl_s)
+r_hi     = (dh_s ^ 2 + l_hi ^ 2) / (2 * dh_s)
+arcs     = less(index_of(["arcs", "smooth"], waist_curve), 0.5)
+w_ok     = 1 |> require(pick(is_waist * arcs, less(abs(d_lo), l_lo) * less(abs(d_hi), l_hi), 1), "An arc turns past level before it reaches its end: bring the waist radius closer to the bottom's and the top's, or move the waist (or make the vessel taller)")
+wz       = series(0, 1, 121) / 120 * wall_h
+below    = less(wz, w_h)
+w_dz     = abs(wz - w_h)
+w_r_lo   = waist_r + r_lo - r_lo / abs(r_lo) * sqrt(max(0, r_lo ^ 2 - w_dz ^ 2))
+w_r_hi   = waist_r + r_hi - r_hi / abs(r_hi) * sqrt(max(0, r_hi ^ 2 - w_dz ^ 2))
+w_p_lo   = waist_r + d_lo * (w_dz / l_lo) ^ 2
+w_p_hi   = waist_r + d_hi * (w_dz / l_hi) ^ 2
+w_r      = arcs * (below * w_r_lo + (1 - below) * w_r_hi) + (1 - arcs) * (below * w_p_lo + (1 - below) * w_p_hi)
+prof_h   = pick(is_waist, wz / wall_h * w_ok, pick(is_arc, flatten([[0], pr_z / wall_h * arc_ok]), sample(z, vertices(profile))))
+prof_s   = pick(is_waist, w_r / size, pick(is_arc, flatten([[1], pr_r / size]), sample(x, vertices(profile))))
 b_scale  = pick(is_arc, 1, bottom_scale)
 
 # ---- The fillet: the bottom, scaled down, rounds into the wall along a quarter circle (tilted to

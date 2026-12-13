@@ -8,6 +8,15 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: the Vessel's waist profile (main)
+
+- **Vessel**: a third profile, **waist**: from the bottom (the size) in or out to "Waist
+  radius" at "Waist height", upright there, then to "Top radius" at the rim. Curve **arcs**: each
+  stretch one circle, R = (d² + L²) / 2d, so the two meet without a kink (a turned or spun
+  profile); a stretch that would turn past level is refused. Curve **smooth**: each stretch a
+  parabola, upright at the waist (on gentle curves almost the same as the arcs). The spline and
+  arc profiles are unchanged (same G-code). Tests in `vessel_tests.rs`.
+
 ## 2026-12-13: the Vessel's big beads and layer test (main)
 
 - **Vessel**: slider limits raised for the 8 mm nozzle's experiments: layer height up to 10 mm,
