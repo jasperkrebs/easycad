@@ -88,7 +88,7 @@ export vase as "twisted-vase.stl"
 | [docs/toolpaths-and-skills.md](docs/toolpaths-and-skills.md) | **The core workflow:** shapes → curves → toolpaths → G-code, skills, project files |
 | [docs/creating-shapes.md](docs/creating-shapes.md) | How shapes get made: the agent builds the recipe once; five ways to make one |
 | [docs/agents.md](docs/agents.md) | EasyCAD from Claude outside the app: the connector (install, updates, tools) |
-| [docs/mac-server.md](docs/mac-server.md) | The connector on a Mac that stays on: renders from claude.ai, setup, updates |
+| [docs/mac-server.md](docs/mac-server.md) | The connector on a Mac that stays on: where we left off, the setup step by step, renders from claude.ai, updates |
 | [docs/architecture.md](docs/architecture.md) | How it's built and why (incl. lessons from browser games) |
 | [docs/definition-language.md](docs/definition-language.md) | The `.easycad` project file / recipe language (v0.1) |
 | [docs/research.md](docs/research.md) | What exists, what doesn't, sources, measured kernel spike |

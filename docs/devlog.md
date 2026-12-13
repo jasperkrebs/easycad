@@ -21,6 +21,8 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   too fast for a small bead), node (the scale's parsing and estimates, the connector), the
   smoke test (the spiral disc at 1:10 and back).
 - Open: a first test print of a G1 project at 1:10 on the P1P.
+- [mac-server.md](mac-server.md) starts with where the Mac connector was left: what's done, and
+  the setup step by step, for when the MacBook is ready.
 
 
 ## 2026-12-13: the Coil lamp releases by seconds per turn (Brunos-branch)
