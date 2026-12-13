@@ -182,3 +182,70 @@ fn the_layer_test_steps_the_layer_height_band_by_band() {
     assert!((layer_in(80.0, 130.0) - 7.0).abs() < 1e-6);
     assert!((layer_in(150.0, 200.0) - 8.0).abs() < 1e-6);
 }
+
+/// The vessel with a waist, open-bottomed.
+fn waist_vessel(curve: &str, values: &[(&str, f64)]) -> Evaluation {
+    let mut v: Vec<(String, Literal)> = vec![
+        ("profile_kind".to_string(), Literal::Text("waist".into())),
+        ("waist_curve".to_string(), Literal::Text(curve.into())),
+        ("bottom".to_string(), Literal::Text("open".into())),
+    ];
+    v.extend(
+        values
+            .iter()
+            .map(|(k, x)| (k.to_string(), Literal::Number(*x))),
+    );
+    evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+}
+
+const WAIST: [(&str, f64); 7] = [
+    ("size", 39.0),
+    ("waist_r", 32.0),
+    ("waist_h", 60.0),
+    ("arc_top", 48.0),
+    ("height", 224.0),
+    ("layer", 2.0),
+    ("line", 6.0),
+];
+
+#[test]
+fn the_waist_is_two_circles_upright_at_the_waist() {
+    let e = waist_vessel("arcs", &WAIST);
+    assert!(
+        e.errors().next().is_none(),
+        "{:?}",
+        e.errors().collect::<Vec<_>>()
+    );
+    let p = path(&e);
+    // Below: the circle upright at (32, 60) through (39, 0); above: through (48, 224).
+    let r_lo = (7.0_f64.powi(2) + 60.0_f64.powi(2)) / 14.0;
+    let r_hi = (16.0_f64.powi(2) + 164.0_f64.powi(2)) / 32.0;
+    let on = |r: f64, z: f64| 32.0 + r - (r * r - (z - 60.0).powi(2)).sqrt();
+    for (z, r) in [
+        (20.0, r_lo),
+        (40.0, r_lo),
+        (60.0, r_lo),
+        (120.0, r_hi),
+        (200.0, r_hi),
+    ] {
+        let got = radius_between(p, z - 0.5, z + 0.5);
+        assert!(
+            (got - on(r, z)).abs() < 0.3,
+            "at {z}: {got} vs {}",
+            on(r, z)
+        );
+    }
+    // The smooth curve also meets the waist at its radius.
+    let s = waist_vessel("smooth", &WAIST);
+    assert!((radius_between(path(&s), 59.5, 60.5) - 32.0).abs() < 0.3);
+}
+
+#[test]
+fn a_waist_arc_that_turns_past_level_is_refused() {
+    let e = waist_vessel(
+        "arcs",
+        &[("size", 60.0), ("waist_r", 5.0), ("waist_h", 10.0)],
+    );
+    assert!(e.errors().next().is_some());
+    assert!(e.prints.is_empty());
+}
