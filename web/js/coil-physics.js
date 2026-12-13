@@ -3,6 +3,9 @@
 // pendant's U). Shared by the Coil Sketcher (web/coil-sketcher/) and the Coil project's settings
 // window (coil.js). No DOM, no three.js: plain numbers in, plain numbers out.
 //
+// Released layers: between S.relFrom and S.relTo, or where S.relAt(z) says (the Coil project's
+// predicted slips, any number of sections).
+//
 // The model: each group of printed turns above the first released layer is a rigid ring; rings
 // are joined by springs that open (two angles) and lift apart (a gap). A released turn is a coil
 // spring of the bead itself (torsion of a w × h bead). The settled shape is the one with the least
@@ -124,7 +127,7 @@ export const CoilCore = (() => {
     const rho = S.density * 1e-6, z0 = S.relFrom, z1 = S.relTo, tanM = Math.tan(S.maxOver * Math.PI / 180), out = [];
     for (let l = 0; l < L; l++) {
       const z = (l + 0.5) * S.lh, rA = Math.max(5, rf(z)), rB = Math.max(5, rf2(z)), r = (rA + rB) / 2;
-      out.push({ z, r, rA, rB, e: (rA - rB) / 2, rel: l > 0 && z >= z0 && z <= z1, mass: TAU * r * A * rho, over: false });
+      out.push({ z, r, rA, rB, e: (rA - rB) / 2, rel: l > 0 && (S.relAt ? S.relAt(z) : z >= z0 && z <= z1), mass: TAU * r * A * rho, over: false });
     }
     for (let l = 1; l < L; l++) out[l].over = Math.max(Math.abs(out[l].rA - out[l - 1].rA), Math.abs(out[l].rB - out[l - 1].rB)) > S.lh * tanM + 1e-9;
     return out;
@@ -354,7 +357,7 @@ export const CoilCore = (() => {
       for (let s = 0; s < spt; s++, k++) {
         const f = s / spt, ps = f * TAU, r = r0 + (r1 - r0) * f;
         // released by height along the spiral itself, so the change from fused to released has no seam
-        const zp = (l + 0.5 + f) * m.S.lh, inBand = l > 0 && zp >= m.S.relFrom && zp <= m.S.relTo;
+        const zp = (l + 0.5 + f) * m.S.lh, inBand = l > 0 && (m.S.relAt ? m.S.relAt(zp) : zp >= m.S.relFrom && zp <= m.S.relTo);
         rel[k] = inBand && (!m.S.hinge || angDiff(ps, m.phi) > half) ? 1 : 0;
         if (printed) { const e0 = lay[l].e, e = e0 + ((l + 1 < L ? lay[l + 1].e : e0) - e0) * f; pts[k * 3] = e * Math.cos(m.phi) + r * Math.cos(ps); pts[k * 3 + 1] = e * Math.sin(m.phi) + r * Math.sin(ps); pts[k * 3 + 2] = (l + 1 + f) * m.S.lh; continue; }
         const F = frameAt(m, l + f), cs = Math.cos(ps) * r, sn = Math.sin(ps) * r;

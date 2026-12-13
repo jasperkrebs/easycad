@@ -54,13 +54,21 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   save as) or has its own tangents (`[u, r, 2, slope in, slope out, arm in, arm out]`, slopes in
   mm of radius per whole height); each turn's circle has their average radius and is shifted
   toward the wider side, in the direction `bend_dir`.
-- **Release:** between `release_from` and `release_to` the layers bond weakly two ways at once:
-  `lift` (every layer `release_lift` further from the one below, the same bead: the lift grows by
-  that much a layer through the band, so the band's top prints its layers × the lift higher) and
-  `adjust` (`release_extrusion` of the plastic, easing in and out over a layer). A lift that stayed
-  the same through the band (as before 2 Dec 2026) loosened only its first layer: every layer above
-  sat as far from the last as ever. **Switch early** moves the band down by that much
-  path, for the pellet extruder's lag.
+- **Release, by time** (the lamp, since 13 Dec 2026): `released` is a list of sections
+  `[from, to]` in mm from the bed, any number. Every turn takes `turn_bonded` seconds outside
+  them and `turn_released` inside, blended over a layer where a section starts and ends: the
+  owner's G1 tests (prints 23 and 31, 11–13 Dec) bonded at 68–76 s a turn and opened at 135–151 s,
+  the layer below cooler when the next one lands. The speed follows the shape's width (a turn is
+  2π r of the bead's cross-section, the engine's w·h less the rounded sides), so a wide part
+  doesn't slow down and slip by itself. The flow setting is the most it may go: where a bonded
+  turn is too wide to print in its time at that flow, it takes as long as the flow needs, and the
+  recipe warns ("too wide for the flow"). `bond_to` and `slip_from` (seconds) are only for the
+  prediction: the editor colours each height bonds (up to `bond_to`), slips (from `slip_from`) or
+  unsure between, and warns when released turns are set faster than `slip_from`. Defaults 60/140
+  s, bonds up to 80, slips from 130: to be fitted per bead and printer (print 31's base opened at
+  68 s, so the bond also depends on more than time). **Switch early** moves each change down by
+  that much path, for the pellet extruder's lag. The lift and less plastic (`release_lift`,
+  `release_extrusion`, the lamp's release before 13 Dec) are now only the switch and tall tests'.
 - **Print:** layer height, line width, flow; the Ginger G1.
 - **Start:** the brim (`brim`, `brim_lines`, `brim_width`, `brim_layer`, `brim_flow`,
   `brim_extrusion`; each 0 is the wall's own, the layer the first layer's), the engine's `brim`
@@ -93,8 +101,8 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   `light_weight`, `light_depth`): only for the settings window's preview, never in the G-code.
 
 The sketcher's **Save for EasyCAD** fills `height`, `inside`, `outside`, `bend_dir`,
-`release_from`, `release_to`, `layer`, `line` and the physics settings; the release lift and
-extrusion come from the adhesion tests.
+`released` (its one band as one section), `layer`, `line` and the physics settings; the seconds
+per turn come from the adhesion tests.
 
 ## Editors
 
@@ -118,8 +126,13 @@ truth:
     degrees, outward positive). Turning a handle into tangents keeps the curve as it was.
   - The sides linked (one drag moves both) or shaped separately; the stem's outside Ø (every
     handle at the bottom radius).
-  - The released band is shaded over it: drag an edge, or (not zoomed) the band itself.
-- **Physics,** under **Mount**: the coil as it settles once released, side on across the bend (or
+  - The released sections are shaded over it: drag an edge, or (not zoomed) a section itself; add
+    or remove sections in the **Released sections** table.
+  - The bead is coloured by each height's turn time, as the template prints it (`turnTimes` in
+    `coil.js`): text colour where it bonds, amber where unsure, blue where it slips, with a
+    legend; the bottom line gives the turn times and the flows they take, bonded and released.
+- **Physics,** under **Mount**: the coil as it settles once released (where the colours say it
+  slips), side on across the bend (or
   in the cords' plane), fused turns grey and released ones blue, with the floor or the cords; its
   readouts (tip and whether it stands, the widest gap, the weight; hanging: how far below the
   cords, the ends' tilt, the cords' pulls or the fittings' loads). It runs in the page a few
@@ -163,12 +176,16 @@ fit the material in the sketcher.
 bottom, three layers a band, the nozzle 0.5 mm higher each band) is as wide as set, its bands
 three turns each 3.0, 3.5 … 6.5 mm over the one below, its bottom a closed spiral on the bed out to
 the wall; the coil is one spiral with no step between turns and reaches its
-height; every layer of the band prints 0.6 mm further from the one below (a turn 3.1 mm above the
-last instead of 2.5, the top 30 mm higher) with 85 % of the plastic and nothing else changes; a
+height; the lamp's turns take 60 s bonded and 140 s released whatever their width, in several
+sections too, and a turn too wide for the flow takes the flow's time and warns; in the tall test
+every layer prints 0.6 mm further from the one below (a turn 3.1 mm above the last instead of
+2.5, the top 72 mm higher); a
 wider side shifts the circles toward it; the ladder and the grid lift every layer of each band by
 its own amount and carry the total on through the bonded bands between; every test prints a cylinder as wide as the stem; the switch test uses the
 lamp's band settings; the sketcher only sets settings the template has. `scripts/coil.test.mjs`:
-the settings become the physics' own, the physics uses the engine's curve (corners and tangents
+the settings become the physics' own (released where the turn time predicts a slip), each
+height's predicted turn time matches the template's, several sections release the same layers
+in the physics, the physics uses the engine's curve (corners and tangents
 included, against the engine's closed forms), the uplight tips and
 still stands, stiffer layers tip less.
 

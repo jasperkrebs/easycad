@@ -85,37 +85,98 @@ fn the_coil_is_one_spiral_with_no_seam() {
     assert!((top - 700.0).abs() < 2.6, "top at {top}");
 }
 
-#[test]
-fn the_released_band_prints_higher_with_less_plastic() {
-    let plain = run(
-        COIL,
-        &[("release_lift", n(0.0)), ("release_extrusion", n(100.0))],
-    );
-    let weak = run(COIL, &[]);
-    let (a, b) = (path(&plain), path(&weak));
-    assert_eq!(a.points.len(), b.points.len());
-    for i in printing(a) {
-        let z = a.points[i][2];
-        let dz = b.points[i][2] - z;
-        // In the band (575..700 mm): every layer 0.6 mm further from the one below, so the lift
-        // grows 0.6 mm a layer (2.5 mm), and well inside it 85 % of the plastic (easing over a
-        // layer at each end); below it, as before.
-        if z > 575.0 {
-            let want = 0.6 * ((z - 575.0) / 2.5).clamp(0.0, 50.0);
-            assert!((dz - want).abs() < 1e-9, "{dz} at {z}, not {want}");
+/// How long the turn starting at the first printing move above `z0` takes, in seconds: its moves'
+/// lengths over their speeds, round until it's back to the same angle a layer higher.
+fn turn_seconds(p: &Toolpath, z0: f64) -> f64 {
+    let idx = printing(p);
+    let k = idx
+        .iter()
+        .position(|&i| p.points[i][2] > z0)
+        .expect("a point that high");
+    let angle = |i: usize| p.points[i][1].atan2(p.points[i][0]);
+    let (mut turned, mut t) = (0.0, 0.0);
+    for w in idx[k..].windows(2) {
+        let (a, b) = (p.points[w[0]], p.points[w[1]]);
+        let d = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+        let part = &p.parts[usize::from(p.part[w[1]])];
+        let (bw, bh) = (part.width, part.layer);
+        let area = bw * bh - (1.0 - std::f64::consts::FRAC_PI_4) * bh * bh;
+        let mm_s = part.flow.expect("the Coil prints at a set flow") / area * p.speed[w[1]];
+        t += d / mm_s;
+        let mut da = angle(w[1]) - angle(w[0]);
+        if da > std::f64::consts::PI {
+            da -= std::f64::consts::TAU;
+        } else if da < -std::f64::consts::PI {
+            da += std::f64::consts::TAU;
         }
-        if z > 580.0 && z < 695.0 {
-            assert!(
-                (b.flow[i] / a.flow[i] - 0.85).abs() < 1e-6,
-                "flow at {z}: {} / {}",
-                b.flow[i],
-                a.flow[i]
-            );
-        } else if z < 570.0 {
-            assert!(dz.abs() < 1e-12, "lifted at {z}");
-            assert!((b.flow[i] - a.flow[i]).abs() < 1e-12, "flow changed at {z}");
+        turned += da.abs();
+        if turned >= std::f64::consts::TAU - 1e-9 {
+            break;
         }
     }
+    t
+}
+
+#[test]
+fn the_lamp_releases_by_seconds_per_turn() {
+    // The default lamp: 60 s a bonded turn, 140 s a released one (575..700 mm), whatever the
+    // turn's width; the same bead everywhere, no lift.
+    let e = run(COIL, &[]);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    for z in [100.0, 300.0, 500.0] {
+        let t = turn_seconds(p, z);
+        assert!((t - 60.0).abs() < 1.0, "bonded at {z}: {t} s");
+    }
+    for z in [600.0, 640.0] {
+        let t = turn_seconds(p, z);
+        assert!((t - 140.0).abs() < 2.0, "released at {z}: {t} s");
+    }
+    // A wider turn (the top flares to 58.5 mm) goes faster along the path, so it takes as long.
+    let top = turn_seconds(p, 685.0);
+    assert!((top - 140.0).abs() < 3.0, "flared top: {top} s");
+    // No lift: one turn apart, a layer higher everywhere.
+    let lifted = printing(p)
+        .iter()
+        .map(|&i| p.points[i][2])
+        .fold(0.0, f64::max);
+    assert!((lifted - 700.0).abs() < 2.6, "top at {lifted}");
+}
+
+#[test]
+fn the_lamp_can_release_several_sections() {
+    let e = run(
+        COIL,
+        &[("released", table(&[[200.0, 250.0], [400.0, 450.0]]))],
+    );
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    for (z, want) in [
+        (150.0, 60.0),
+        (220.0, 140.0),
+        (320.0, 60.0),
+        (420.0, 140.0),
+        (550.0, 60.0),
+    ] {
+        let t = turn_seconds(p, z);
+        assert!((t - want).abs() < 2.0, "at {z}: {t} s, want {want}");
+    }
+}
+
+#[test]
+fn a_turn_too_wide_for_the_flow_takes_longer_and_says_so() {
+    // At 20 mm³/s a turn of a 5.5 × 2.5 bead (12.41 mm²) about 27 mm out takes about
+    // 2π · 27 · 12.41 / 20 ≈ 105 s: more than the 60 s asked and the 80 s it bonds up to.
+    let e = run(COIL, &[("flow", n(20.0))]);
+    let p = path(&e);
+    let t = turn_seconds(p, 300.0);
+    assert!(t > 100.0 && t < 110.0, "{t} s");
+    let msg = format!("{:?}", e.diagnostics);
+    assert!(msg.contains("too wide for the flow"), "{msg}");
+    // Released turns set faster than slips-from warn too.
+    let e = run(COIL, &[("turn_released", n(100.0))]);
+    let msg = format!("{:?}", e.diagnostics);
+    assert!(msg.contains("may not release"), "{msg}");
 }
 
 #[test]
@@ -128,8 +189,7 @@ fn a_wider_side_leans_the_turns_toward_it() {
             ("height", n(100.0)),
             ("inside", table(&[[0.0, 40.0], [1.0, 40.0]])),
             ("outside", table(&[[0.0, 20.0], [1.0, 20.0]])),
-            ("release_from", n(0.0)),
-            ("release_to", n(0.0)),
+            ("released", Literal::List(vec![])),
         ],
     );
     assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
@@ -290,8 +350,7 @@ fn a_profile_row_can_be_a_corner_or_have_its_own_tangents() {
                 ("height", n(100.0)),
                 ("inside", t.clone()),
                 ("outside", t),
-                ("release_from", n(0.0)),
-                ("release_to", n(0.0)),
+                ("released", Literal::List(vec![])),
             ],
         )
     };
@@ -430,10 +489,12 @@ fn the_grid_test_lifts_each_row_and_gives_each_part_its_own_plastic() {
 
 #[test]
 fn every_released_layer_sits_further_from_the_one_below() {
-    // One turn apart, in the released band, the same place round prints a layer plus the lift
-    // higher (2.5 + 0.6 mm); below the band, a layer higher; the band's top 50 layers × 0.6 higher.
-    let e = run(COIL, &[]);
-    let plain = run(COIL, &[("release_lift", n(0.0))]);
+    // The tall test (its weak section 20..320 mm): one turn apart in it, the same place round
+    // prints a layer plus the lift higher (2.5 + 0.6 mm); below it, a layer higher; its top
+    // 120 layers × 0.6 higher.
+    let tall = Literal::Text("tall test".into());
+    let e = run(COIL, &[("piece", tall.clone())]);
+    let plain = run(COIL, &[("piece", tall), ("release_lift", n(0.0))]);
     let (p, q) = (path(&e), path(&plain));
     let idx = printing(q);
     let turn_at = |z0: f64| {
@@ -450,14 +511,14 @@ fn every_released_layer_sits_further_from_the_one_below() {
             q.points[j][2] - q.points[i][2],
         )
     };
-    let (gap, plain_gap) = turn_at(620.0);
+    let (gap, plain_gap) = turn_at(200.0);
     assert!((plain_gap - 2.5).abs() < 0.02, "{plain_gap}");
     assert!((gap - plain_gap - 0.6).abs() < 1e-6, "{gap} vs {plain_gap}");
-    let (gap, plain_gap) = turn_at(300.0);
+    let (gap, plain_gap) = turn_at(10.0);
     assert!((gap - plain_gap).abs() < 1e-9);
     let top_p = idx.iter().map(|&i| p.points[i][2]).fold(0.0, f64::max);
     let top_q = idx.iter().map(|&i| q.points[i][2]).fold(0.0, f64::max);
-    assert!((top_p - top_q - 30.0).abs() < 1e-6, "{top_p} vs {top_q}");
+    assert!((top_p - top_q - 72.0).abs() < 1e-6, "{top_p} vs {top_q}");
 }
 
 #[test]
@@ -503,10 +564,13 @@ fn the_first_layer_lies_on_the_bed() {
 
 #[test]
 fn too_much_lift_says_so() {
-    // 5 mm a layer over a 600 mm band of 2.5 mm layers would lift the top 1200 mm.
+    // 5 mm a layer over the tall test's 300 mm of 2.5 mm layers would lift the top 600 mm.
     let e = run(
         COIL,
-        &[("release_lift", n(5.0)), ("release_from", n(100.0))],
+        &[
+            ("piece", Literal::Text("tall test".into())),
+            ("release_lift", n(5.0)),
+        ],
     );
     let msg = format!("{:?}", e.errors().collect::<Vec<_>>());
     assert!(msg.contains("adds up to more than 500 mm"), "{msg}");
@@ -564,7 +628,9 @@ fn the_first_layer_can_be_a_flat_ring() {
     let (lo, hi) = speeds
         .iter()
         .fold((f64::MAX, 0.0f64), |(a, b), &v| (a.min(v), b.max(v)));
-    assert!(hi - lo < 1e-6, "speeds {lo}..{hi}");
+    // Even (the lamp's speed follows the turn's width for its seconds per turn, so it changes
+    // only as slowly as the shape does).
+    assert!((hi - lo) / hi < 1e-4, "speeds {lo}..{hi}");
     let after = idx
         .iter()
         .find(|&&i| p.points[i][2] > 4.49)

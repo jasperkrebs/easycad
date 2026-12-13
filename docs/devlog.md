@@ -8,6 +8,19 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: the Coil lamp releases by seconds per turn (Brunos-branch)
+
+- The lamp's released sections are now a list (`released`, `[from, to]` mm, any number) and
+  release by time, as the G1 tests did (prints 23 and 31): `turn_bonded` and `turn_released`
+  seconds a turn, the speed following the shape's width so wide parts don't slow down by
+  themselves; the flow setting is the most it may go (a bonded turn too wide for it takes longer
+  and warns). The lamp's lift and less plastic are gone (the switch and tall tests keep them).
+- The shape editor colours the bead by each height's turn time against `bond_to` / `slip_from`
+  (bonds, unsure, slips), drags any section, and shows the turn times and flows; the physics
+  releases where it predicts a slip. The Coil Sketcher saves its band as one section.
+- Open: fit the times per bead (print 31's base opened at 68 s while the middle held at 68 s);
+  the low flow released turns need (about 20 mm³/s at Ø50) on the G1.
+
 ## 2026-12-09: the Spiral wall lamp in one line (main)
 
 - Each flat layer of the [Spiral wall lamp](spiral-wall-lamp.md) is now one continuous line:
