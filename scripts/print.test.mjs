@@ -172,7 +172,8 @@ test('the G1 checks low flow, pressure advance in vase mode and the fan', () => 
 
 test('the P1P keeps its own checks', () => {
   const checks = printChecks(stats({ widthMm: 0.45, layerMm: 0.2, flowMm3S: 12 }), 'p1p', loadProfile('p1p'));
-  assert.equal(find(checks, /Line width is 1[.,]1× the 0[.,]4 mm nozzle$/)[0], 'ok');
+  // No line width check: wide lines from a small nozzle print (5 mm from 0.8 mm).
+  assert.equal(find(printChecks(stats({ widthMm: 5, layerMm: 0.2, flowMm3S: 12 }), 'p1p', loadProfile('p1p')), /Line width/), undefined);
   assert.equal(find(checks, /manages about 20 mm³\/s$/)[0], 'ok');
   for (const g1 of [/barrel inlet/, /pressure advance/, /Layers/, /Part fan/]) assert.equal(find(checks, g1), undefined, String(g1));
 });

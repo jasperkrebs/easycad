@@ -176,7 +176,8 @@ with the owner's OK and a hand-checked fixture (CLAUDE.md, G-code safety).
 
 A filament printer (1.75 mm, a 0.4 mm nozzle, a 256 × 256 × 256 mm bed), with EasyGCode's
 Marlin-style start and end blocks. Its hotend manages about 20 mm³/s with PLA (the max-flow
-check). Line widths between 1 and 2 times the nozzle pass the check.
+check). The line width isn't checked against the nozzle: much wider lines print (the owner has
+printed 5 mm lines from a 0.8 mm nozzle); the checks are the flow and the bed.
 
 ### Sending a print to the P1P
 

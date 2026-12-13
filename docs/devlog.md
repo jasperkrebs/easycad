@@ -20,6 +20,8 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Tests: Rust (a 1:10 cylinder on the P1P: positions, widths, feed, volume; bad scales; a flow
   too fast for a small bead), node (the scale's parsing and estimates, the connector), the
   smoke test (the spiral disc at 1:10 and back).
+- The Print tab no longer checks the line width against the P1P's nozzle (it warned outside
+  1–2×): the owner has printed 5 mm lines from a 0.8 mm nozzle. Flow and bed remain.
 - Open: a first test print of a G1 project at 1:10 on the P1P.
 - [mac-server.md](mac-server.md) starts with where the Mac connector was left: what's done, and
   the setup step by step, for when the MacBook is ready.

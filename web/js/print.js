@@ -580,11 +580,8 @@ export function printChecks(st, printerId, profile) {
           ],
     );
   }
-  // A fixed nozzle (the P1P's) is checked against the line width; the G1's is chosen per project.
-  if (printer.nozzle) {
-    const ratio = st.widthMm / printer.nozzle;
-    checks.push([ratio >= 1 && ratio <= 2 ? 'ok' : 'warn', `Line width is ${fmt(ratio, 1)}× the ${fmt(printer.nozzle, 1)} mm nozzle`]);
-  }
+  // No check of the line width against the nozzle: much wider lines print well (5 mm from a
+  // 0.8 mm nozzle). The flow and the bed are what's checked.
   if (printer.robot) {
     const tilt = st.maxTiltDeg || 0;
     checks.push(
