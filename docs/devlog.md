@@ -8,6 +8,17 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: the Vessel's arc profile (main)
+
+- **Vessel**: a second profile, **arc** (Profile → "arc"): straight up from the size for
+  "Straight up before the arc" mm, then one circular arc to "Top radius" at the rim, leaving at
+  "Arc's start angle" (0°: upright, tangent to the straight part; more: leaning out). The arc
+  through the rim's point with that start direction is the only one (curvature 2 (d · n) / |d|²).
+  An arc that would lean past level before the rim is refused with a message. The spline profile
+  is unchanged (same G-code). Tests in `vessel_tests.rs`.
+- Open: the rim's lean is not shown; a steep flare on the Ginger needs the pace setting's closer
+  layers.
+
 ## 2026-12-09: the Spiral wall lamp in one line (main)
 
 - Each flat layer of the [Spiral wall lamp](spiral-wall-lamp.md) is now one continuous line:

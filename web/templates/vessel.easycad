@@ -15,10 +15,14 @@ param squareness = 4       in 1..10 step 0.5        "Squircle exponent"  when sh
 param height     = 60 mm   in 5..400                "Height"
 
 group "Profile (radius × the cross-section)"
-param bottom_scale = 1     in 0.3..3 step 0.05      "At the bottom"
-param mid_scale    = 1     in 0.3..3 step 0.05      "In the middle"
-param mid_at       = 50 %  in 5..95                 "Middle point's height"
-param top_scale    = 1     in 0.3..3 step 0.05      "At the top"
+param profile_kind = "spline" of ["spline", "arc"]  "Profile"
+param bottom_scale = 1     in 0.3..3 step 0.05      "At the bottom"  when profile_kind = "spline"
+param mid_scale    = 1     in 0.3..3 step 0.05      "In the middle"  when profile_kind = "spline"
+param mid_at       = 50 %  in 5..95                 "Middle point's height"  when profile_kind = "spline"
+param top_scale    = 1     in 0.3..3 step 0.05      "At the top"  when profile_kind = "spline"
+param arc_top      = 60 mm in 5..400                "Top radius (the bottom's is the size)"  when profile_kind = "arc"
+param straight     = 0 mm  in 0..400                "Straight up before the arc"  when profile_kind = "arc"
+param arc_start    = 0 deg in -45..80 step 1        "Arc's start angle (0: straight up, more: leaning out)"  when profile_kind = "arc"
 
 group "Top"
 param top_star   = false                            "Cross-fade into a rounded star"
@@ -54,22 +58,40 @@ outline  = section0 |> rotate(90) |> resample(240)
 star_top = catmull_rom(vertices(star(top_points, top_outer, top_inner) |> rotate(90)), closed: true) |> resample(240)
 top      = pick(top_star, star_top, outline)
 
-# ---- The radius profile: a spline through (scale, height fraction), read as a table.
-profile  = catmull_rom([[bottom_scale, 0, 0], [mid_scale, 0, mid_at], [top_scale, 0, 1]])
-prof_h   = sample(z, vertices(profile))
-prof_s   = sample(x, vertices(profile))
 # The wall snaps to whole layers.
 wall_h   = max(1, round(height / layer)) * layer
+
+# ---- The radius profile, read as a table of (height fraction, scale): a spline through the
+# bottom, middle and top scales, or straight up from the bottom (the size) and then one circular
+# arc to the top radius at the rim, leaving at the start angle (from upright, + leaning out). The
+# arc touching that direction and passing through the rim's point is the only one: its curvature
+# is k = 2 (d · n) / |d|², d the chord, n the start direction turned outward-down.
+is_arc   = greater(index_of(["spline", "arc"], profile_kind), 0.5)
+profile  = catmull_rom([[bottom_scale, 0, 0], [mid_scale, 0, mid_at], [top_scale, 0, 1]])
+z0       = min(straight, wall_h * 0.95)
+d_r      = arc_top - size
+d_z      = wall_h - z0
+k_arc    = 2 * (d_r * cos(arc_start) - d_z * sin(arc_start)) / (d_r ^ 2 + d_z ^ 2)
+k_safe   = pick(less(abs(k_arc), 0.000001), 0.000001, k_arc)
+len_arc  = 2 * asin(clamp(k_safe * sqrt(d_r ^ 2 + d_z ^ 2) / 2, -1, 1)) * pi / 180 / k_safe
+rim_lean = arc_start + k_safe * len_arc * 180 / pi
+arc_ok   = 1 |> require(pick(is_arc, less(rim_lean, 89), 1), "The arc leans past level before the rim: lower the top radius or the start angle, or make the vessel taller")
+u_arc    = series(0, 1, 61) / 60 * len_arc
+pr_r     = size + (cos(arc_start) - cos(arc_start + k_safe * u_arc * 180 / pi)) / k_safe
+pr_z     = z0 + (sin(arc_start + k_safe * u_arc * 180 / pi) - sin(arc_start)) / k_safe
+prof_h   = pick(is_arc, flatten([[0], pr_z / wall_h * arc_ok]), sample(z, vertices(profile)))
+prof_s   = pick(is_arc, flatten([[1], pr_r / size]), sample(x, vertices(profile)))
+b_scale  = pick(is_arc, 1, bottom_scale)
 
 # ---- The fillet: the bottom, scaled down, rounds into the wall along a quarter circle (tilted to
 # meet a wall that leans), starting flat on the first layer.
 filleted = less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 0.5)
 fillet_h = min(fillet, (wall_h - layer) * 0.95)
-reach    = item(bounds(sqrt(sample(x, vertices(outline)) ^ 2 + sample(y, vertices(outline)) ^ 2)), 1) * bottom_scale
-flat_s   = max(0.05 * bottom_scale, bottom_scale - fillet_h / reach)
+reach    = item(bounds(sqrt(sample(x, vertices(outline)) ^ 2 + sample(y, vertices(outline)) ^ 2)), 1) * b_scale
+flat_s   = max(0.05 * b_scale, b_scale - fillet_h / reach)
 end_h    = (layer + fillet_h) / wall_h
 end_s    = graph(prof_h, prof_s, end_h)
-end_lean = max(0, atan2((graph(prof_h, prof_s, min(1, end_h + 0.01)) - graph(prof_h, prof_s, max(0, end_h - 0.01))) * reach / bottom_scale, 0.02 * wall_h))
+end_lean = max(0, atan2((graph(prof_h, prof_s, min(1, end_h + 0.01)) - graph(prof_h, prof_s, max(0, end_h - 0.01))) * reach / b_scale, 0.02 * wall_h))
 phi_max  = 90 - min(end_lean, 85)
 arc_r    = fillet_h / max(0.000001, 1 - cos(phi_max))
 fz       = series(0, 1, 25) / 24 * fillet_h
@@ -105,7 +127,7 @@ started  = spiral |> adjust(extrude: start_extrusion + (1 - start_extrusion) * r
 rounded  = join([toolpath(centre_out, width: line, layer: layer, flow: flow) |> adjust(extrude: bottom_extrusion), started])
 # Ring fills one line inside the wall, stacked; then the wall from the bed.
 style    = pick(filleted, "staircase", pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), bottom, "staircase"))
-fill     = link_rings(rings(offset(outline |> scale(x: bottom_scale, y: bottom_scale), -line), line), style, line)
+fill     = link_rings(rings(offset(outline |> scale(x: b_scale, y: b_scale), -line), line), style, line)
 ringed   = join([toolpath(fill, width: line, layer: layer, flow: flow) |> adjust(extrude: bottom_extrusion) |> stack(bottom_layers, lift: 0), spiral])
 path     = pick(filleted, rounded, pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), ringed, spiral))
 
