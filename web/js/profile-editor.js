@@ -8,8 +8,9 @@
 //   add or remove), each smooth, a corner or with its own tangent arms (table_graph's rows),
 //   joined or split; the bottom handle's outside Ø, the selected handle and its tangent in mm and
 //   degrees; walls leaning past the project's limit in red;
-// - optionally a band drawn over it, its edges and the band itself draggable (the Coil's released
-//   band).
+// - optionally sections drawn over it, each one's edges and the section itself draggable (the
+//   Coil's released sections, a list setting of [from, to] rows), and the bead coloured height by
+//   height by what the project predicts there (the Coil: bonds, unsure, slips), with a legend.
 // While a handle moves the engine runs at preview quality; letting go is one final change.
 
 import { el } from './dom.js';
@@ -76,7 +77,8 @@ const kindOf = (row) => (row[2] === 1 || row[2] === 2 ? row[2] : 0);
  * @param {(name: string, value: any, quality: string) => void} change
  * @param {{ val: (name: string) => any, num: (name: string, fallback: number) => number,
  *   redraws: Set<() => void>, names: { inside: string, outside?: string },
- *   maxLean?: () => number, band?: { from: string, to: string, shown: () => boolean },
+ *   maxLean?: () => number, sections?: { list: string, shown: () => boolean },
+ *   tint?: (z: number) => string | null, legend?: () => [string, string][], info?: () => string,
  *   height?: string, heightDefault?: number, line?: string, minR?: number, stemLabel?: string,
  *   title?: string, canvasHeight?: number, stretch?: boolean }} opts
  */
@@ -85,8 +87,8 @@ export function profileEditor(p, change, opts) {
   const names = opts.names;
   // One profile drawn on both sides (always the same), or two sides that can differ.
   const single = !names.outside;
-  const band0 = opts.band ?? null;
-  const showBand = () => !!band0 && band0.shown();
+  const secs0 = opts.sections ?? null;
+  const showBand = () => !!secs0 && secs0.shown();
   const maxLean = opts.maxLean ?? (() => 55);
   const minR = opts.minR ?? 5;
   const read = () => ({ inside: rowsOf(val(names.inside)), outside: rowsOf(val(names.outside ?? names.inside)) });
@@ -99,7 +101,7 @@ export function profileEditor(p, change, opts) {
   /** @type {any} what the pointer is dragging */
   let drag = null;
   let moved = false;
-  /** Band edges while dragging (local until letting go). */
+  /** The sections while one is dragged (local until letting go). */
   let band = null;
   // The view: stretched sideways (the radius fills the width) or true to shape; zoom and the
   // point (signed radius, height in mm) at the canvas's centre.
@@ -112,8 +114,14 @@ export function profileEditor(p, change, opts) {
 
   const H = () => num(opts.height ?? 'height', opts.heightDefault ?? 700);
   const half = () => num(opts.line ?? 'line', 5) / 2;
-  const from = () => (band ? band.from : band0 ? num(band0.from, 0) : 0);
-  const to = () => (band ? band.to : band0 ? num(band0.to, 0) : 0);
+  /** The sections, [from, to] in mm, each from below to. */
+  const sections = () => {
+    if (band) return band;
+    if (!secs0) return [];
+    const v = val(secs0.list);
+    const rows = Array.isArray(v) ? v.filter((r) => Array.isArray(r) && r.length >= 2 && r.every((x) => Number.isFinite(Number(x)))) : [];
+    return rows.map((r) => [Math.min(Number(r[0]), Number(r[1])), Math.max(Number(r[0]), Number(r[1]))]);
+  };
   /** Both sides' rows into their settings (one setting for a single profile). */
   const commit = (quality) => {
     change(names.inside, sides.inside.map((r) => [...r]), quality);
@@ -173,27 +181,29 @@ export function profileEditor(p, change, opts) {
     const accent = css('--accent', '#4f9dff');
     const danger = css('--danger', '#e5484d');
     cx.font = '11px system-ui, sans-serif';
-    // The band (the Coil's released band), when shown: shaded, its edges dashed.
+    // The sections (the Coil's released ones), when shown: shaded, their edges dashed.
     if (showBand()) {
-      const y1 = v.Y(Math.min(H(), to()));
-      const y0 = v.Y(Math.max(0, from()));
-      cx.fillStyle = accent;
-      cx.globalAlpha = 0.14;
-      cx.fillRect(0, y1, w, y0 - y1);
-      cx.globalAlpha = 1;
-      cx.setLineDash([5, 4]);
-      cx.strokeStyle = accent;
-      cx.lineWidth = 1;
-      for (const y of [y0, y1]) {
-        cx.beginPath();
-        cx.moveTo(0, y);
-        cx.lineTo(w, y);
-        cx.stroke();
+      for (const [f, t] of sections()) {
+        const y1 = v.Y(Math.min(H(), t));
+        const y0 = v.Y(Math.max(0, f));
+        cx.fillStyle = accent;
+        cx.globalAlpha = 0.1;
+        cx.fillRect(0, y1, w, y0 - y1);
+        cx.globalAlpha = 1;
+        cx.setLineDash([5, 4]);
+        cx.strokeStyle = accent;
+        cx.lineWidth = 1;
+        for (const y of [y0, y1]) {
+          cx.beginPath();
+          cx.moveTo(0, y);
+          cx.lineTo(w, y);
+          cx.stroke();
+        }
+        cx.setLineDash([]);
+        cx.fillStyle = accent;
+        cx.fillText(`${Math.round(f)}`, 4, y0 - 3);
+        cx.fillText(`${Math.round(t)}`, 4, y1 + 12);
       }
-      cx.setLineDash([]);
-      cx.fillStyle = accent;
-      cx.fillText(`${Math.round(from())}`, 4, y0 - 3);
-      cx.fillText(`${Math.round(to())}`, 4, y1 + 12);
     }
     // The axis, the floor and the top.
     cx.strokeStyle = muted;
@@ -213,12 +223,26 @@ export function profileEditor(p, change, opts) {
       const steps = Math.max(200, Math.round(400 * zoom));
       const pts = [];
       for (let k = 0; k <= steps; k++) pts.push([k / steps, f(k / steps)]);
-      cx.strokeStyle = text;
-      cx.globalAlpha = 0.16;
       cx.lineWidth = Math.max(1, 2 * half() * v.sx);
-      cx.beginPath();
-      pts.forEach(([u, r], k) => (k ? cx.lineTo : cx.moveTo).call(cx, v.X(sg * r), v.Y(u * H())));
-      cx.stroke();
+      if (opts.tint) {
+        // The bead in the colour the project gives each height (the Coil: what it predicts there).
+        cx.globalAlpha = 0.5;
+        cx.lineCap = 'butt';
+        for (let k = 1; k < pts.length; k++) {
+          const z = ((pts[k - 1][0] + pts[k][0]) / 2) * H();
+          cx.strokeStyle = opts.tint(z) ?? text;
+          cx.beginPath();
+          cx.moveTo(v.X(sg * pts[k - 1][1]), v.Y(pts[k - 1][0] * H()));
+          cx.lineTo(v.X(sg * pts[k][1]), v.Y(pts[k][0] * H()));
+          cx.stroke();
+        }
+      } else {
+        cx.strokeStyle = text;
+        cx.globalAlpha = 0.16;
+        cx.beginPath();
+        pts.forEach(([u, r], k) => (k ? cx.lineTo : cx.moveTo).call(cx, v.X(sg * r), v.Y(u * H())));
+        cx.stroke();
+      }
       cx.globalAlpha = 1;
       cx.lineWidth = 1.5;
       for (let k = 1; k < pts.length; k++) {
@@ -279,6 +303,21 @@ export function profileEditor(p, change, opts) {
     if (zoom > 1.01 || !stretch) cx.fillText(`${stretch ? 'stretched' : 'true shape'} · ×${zoom.toFixed(1)}`, w - 6, h - 6);
     cx.textAlign = 'left';
     if (!single) cx.fillText('← outside', 6, 14);
+    // The legend for the bead's colours, and the project's own line (the Coil: times and flows).
+    if (opts.legend) {
+      let lx = 6;
+      for (const [label, colour] of opts.legend()) {
+        cx.fillStyle = colour;
+        cx.fillRect(lx, 22, 10, 10);
+        cx.fillStyle = muted;
+        cx.fillText(label, lx + 14, 31);
+        lx += 22 + cx.measureText(label).width;
+      }
+    }
+    if (opts.info) {
+      cx.fillStyle = muted;
+      cx.fillText(opts.info(), 6, h - 6);
+    }
   });
   const cv = ed.cv;
   cv.style.touchAction = 'none';
@@ -370,11 +409,21 @@ export function profileEditor(p, change, opts) {
     } else {
       const z = pt.v.world(pt.x, pt.y).z;
       const near = 8 / pt.v.sy;
-      const f0 = from();
-      const t0 = to();
-      const edge = !showBand() ? null : Math.abs(z - t0) < near ? 'to' : Math.abs(z - f0) < near ? 'from' : null;
-      if (edge) drag = { kind: edge, z0: z, from: f0, to: t0 };
-      else if (showBand() && zoom === 1 && z > f0 && z < t0) drag = { kind: 'band', z0: z, from: f0, to: t0 };
+      const list = showBand() ? sections() : [];
+      // The nearest edge within reach, else the section the pointer is in.
+      let edge = null;
+      let ed0 = near;
+      list.forEach(([f0, t0], i) => {
+        for (const [kind, zz] of /** @type {const} */ ([['to', t0], ['from', f0]])) {
+          if (Math.abs(z - zz) < ed0) {
+            ed0 = Math.abs(z - zz);
+            edge = { kind, i };
+          }
+        }
+      });
+      const inside = list.findIndex(([f0, t0]) => z > f0 && z < t0);
+      if (edge) drag = { kind: edge.kind, i: edge.i, z0: z, list };
+      else if (showBand() && zoom === 1 && inside >= 0) drag = { kind: 'band', i: inside, z0: z, list };
       else if (zoom > 1) drag = { kind: 'pan', x: pt.x, y: pt.y, c: { ...(centre ?? { x: 0, z: H() / 2 }) } };
       else sel = null;
     }
@@ -438,8 +487,7 @@ export function profileEditor(p, change, opts) {
     } else {
       const z = v.world(pt.x, pt.y).z;
       const top = H();
-      let f = drag.from;
-      let t = drag.to;
+      let [f, t] = drag.list[drag.i];
       if (drag.kind === 'from') f = Math.min(t, z);
       else if (drag.kind === 'to') t = Math.max(f, z);
       else {
@@ -447,9 +495,8 @@ export function profileEditor(p, change, opts) {
         f += dz;
         t += dz;
       }
-      band = { from: Math.round(Math.max(0, Math.min(top, f))), to: Math.round(Math.max(0, Math.min(top, t))) };
-      if (band0 && drag.kind !== 'to') change(band0.from, band.from, 'preview');
-      if (band0 && drag.kind !== 'from') change(band0.to, band.to, 'preview');
+      band = drag.list.map((row, i) => (i === drag.i ? [Math.round(Math.max(0, Math.min(top, f))), Math.round(Math.max(0, Math.min(top, t)))] : [...row]));
+      if (secs0) change(secs0.list, band, 'preview');
     }
     sync();
     ed.paint();
@@ -459,10 +506,7 @@ export function profileEditor(p, change, opts) {
     if (pointers.size < 2) pinch = null;
     if (drag && moved) {
       if (drag.kind === 'handle' || drag.kind === 'arm') setSide(drag.side, sides[drag.side], 'final');
-      else if (band && band0) {
-        if (drag.kind !== 'to') change(band0.from, band.from, 'final');
-        if (drag.kind !== 'from') change(band0.to, band.to, 'final');
-      }
+      else if (band && secs0) change(secs0.list, band, 'final');
     }
     drag = null;
     band = null;

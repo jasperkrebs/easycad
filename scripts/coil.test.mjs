@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CoilCore, pushTo } from '../web/js/coil-physics.js';
-import { coilSettings, isCoilProject, rowsOf } from '../web/js/coil.js';
+import { coilSettings, isCoilProject, rowsOf, sectionsOf, turnTimes } from '../web/js/coil.js';
 
 const template = readFileSync(new URL('../web/templates/coil.easycad', import.meta.url), 'utf8');
 
@@ -46,8 +46,10 @@ test("the template's settings become the physics' own", () => {
   assert.equal(S.H, 700);
   assert.equal(S.lh, 2.5);
   assert.equal(S.bead, 5.5);
-  assert.equal(S.relFrom, 575);
-  assert.equal(S.relTo, 700);
+  // Released where the turn time predicts a slip: the default section, 575..700 mm.
+  assert.equal(S.relAt(300), false);
+  assert.equal(S.relAt(600), true);
+  assert.equal(S.relAt(690), true);
   assert.equal(S.E, 16600);
   assert.equal(S.mount, 'stand');
   assert.equal(S.profile.length, 5);
@@ -107,4 +109,39 @@ test('stiffer released layers tip less', () => {
   const soft = settle(coilSettings((n) => v[n]), 160).r.tip;
   const stiff = settle(coilSettings((n) => ({ ...v, stiffness: 60000 })[n]), 160).r.tip;
   assert.ok(stiff < soft, `${stiff}° vs ${soft}°`);
+});
+
+test('each height has the turn time the template prints, and what it predicts', () => {
+  const v = defaults();
+  const times = turnTimes((n) => v[n]);
+  // 60 s a bonded turn, 140 s a released one (575..700 mm), at any width: the flow (200 mm³/s)
+  // is fast enough everywhere.
+  assert.equal(times.at(300).t, 60);
+  assert.equal(times.at(300).state, 'bond');
+  assert.equal(times.at(650).t, 140);
+  assert.equal(times.at(650).state, 'slip');
+  // Easing in over a layer (2.5 mm) from the section's bottom: half way, half way between.
+  assert.ok(Math.abs(times.at(576.25).t - 100) < 1e-9);
+  assert.equal(times.at(576.25).state, 'unsure');
+  // At 20 mm³/s a turn about 27 mm out takes longer than asked: 2π r · 12.41 mm² / 20 ≈ 105 s,
+  // past bonds-up-to (80 s), so unsure.
+  const slow = turnTimes((n) => ({ ...v, flow: 20 })[n]);
+  const t = slow.at(300);
+  assert.ok(t.t > 100 && t.t < 110, `${t.t}`);
+  assert.equal(t.state, 'unsure');
+  // The flow each turn takes: its volume over its time.
+  assert.ok(Math.abs(times.at(300).flow - (2 * Math.PI * times.at(300).r * 12.4087) / 60) < 0.01);
+});
+
+test('the lamp can release several sections', () => {
+  const v = { ...defaults(), released: [[250, 200], [400, 450]] };
+  assert.deepEqual(sectionsOf(v.released), [[200, 250], [400, 450]]);
+  const times = turnTimes((n) => v[n]);
+  const states = [150, 220, 320, 420, 550].map((z) => times.at(z).state);
+  assert.deepEqual(states, ['bond', 'slip', 'bond', 'slip', 'bond']);
+  // The physics releases the same layers.
+  const S = coilSettings((n) => v[n]);
+  const lay = CoilCore.layers(S);
+  const rel = (z) => lay.find((l) => l.z > z).rel;
+  assert.deepEqual([150, 220, 320, 420, 550].map(rel), [false, true, false, true, false]);
 });

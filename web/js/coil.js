@@ -6,10 +6,12 @@
 //   to 0.5 mm, finer zoomed in; double-click to add or remove), each smooth, a corner or with its
 //   own tangent arms (table_graph's rows), joined or split; the sides linked or separate, the
 //   stem's outside Ø, the selected handle and its tangent in mm and degrees; walls leaning past
-//   the limit in red; the released band drawn over it, its edges and the band itself draggable
-//   (release_from, release_to);
+//   the limit in red; the released sections drawn over it, each one's edges and the section itself
+//   draggable (`released`); the bead coloured by each height's turn time (the lamp releases by
+//   time): bonds up to `bond_to` seconds, slips from `slip_from`, unsure between (turnTimes);
 // - mount: the usual choice, and under it the coil as it settles once released (standing and
-//   tipping, or hanging from its cords), from coil-physics.js, with its readouts.
+//   tipping, or hanging from its cords), from coil-physics.js, with its readouts; released where
+//   the turn time is past slips-from.
 // The physics only previews: it never changes the G-code. While a handle moves the engine runs at
 // preview quality; letting go is one final change.
 
@@ -35,6 +37,63 @@ export function coilRedraw() {
 
 export { rowsOf };
 
+/** A list setting's [from, to] rows, each from below to. @param {any} v */
+export function sectionsOf(v) {
+  const rows = Array.isArray(v) ? v.filter((r) => Array.isArray(r) && r.length >= 2 && Number.isFinite(Number(r[0])) && Number.isFinite(Number(r[1]))) : [];
+  return rows.map((r) => [Math.min(Number(r[0]), Number(r[1])), Math.max(Number(r[0]), Number(r[1]))]);
+}
+
+/**
+ * Each height's turn time on the lamp, as the template prints it (web/templates/coil.easycad):
+ * the bonded or the released seconds per turn, blended over a layer where a section starts and
+ * ends, never quicker than the turn takes at the flow setting (2π r of the bead's cross-section,
+ * the engine's w·h less the rounded sides). `at(z)` gives the seconds and what they predict.
+ * @param {(name: string) => any} val a setting's current value
+ */
+export function turnTimes(val) {
+  const names = ['height', 'layer', 'line', 'flow', 'turn_bonded', 'turn_released', 'bond_to', 'slip_from', 'inside', 'outside', 'released'];
+  const key = JSON.stringify(names.map((n) => val(n)));
+  if (timesCache && timesCache.key === key) return timesCache.times;
+  const times = makeTimes(val);
+  timesCache = { key, times };
+  return times;
+}
+/** The last turnTimes, by its settings: the editor asks for every bit of the bead it draws. */
+let timesCache = null;
+/** @param {(name: string) => any} val */
+function makeTimes(val) {
+  const num = (name, fallback) => (Number.isFinite(Number(val(name))) ? Number(val(name)) : fallback);
+  const H = num('height', 700);
+  const layer = Math.max(0.01, num('layer', 2.5));
+  const line = num('line', 5.5);
+  const flow = Math.max(1e-6, num('flow', 200));
+  const bonded = num('turn_bonded', 60);
+  const released = num('turn_released', 140);
+  const bondTo = num('bond_to', 80);
+  const slipFrom = num('slip_from', 130);
+  const inside = CoreGraph(rowsOf(val('inside')));
+  const outside = CoreGraph(rowsOf(val('outside')));
+  const secs = sectionsOf(val('released'));
+  const area = line * layer - (1 - Math.PI / 4) * layer * layer;
+  // 0 outside every section, 1 inside, rising over a layer from each section's bottom and
+  // falling over a layer from its top (the template's straight graph).
+  const rel = (z) => {
+    let best = 0;
+    for (const [a, b] of secs) best = Math.max(best, Math.min(Math.max((z - a) / layer, 0), 1) * Math.min(Math.max((b + layer - z) / layer, 0), 1));
+    return Math.min(1, best);
+  };
+  const at = (z) => {
+    const u = Math.min(1, Math.max(0, z / H));
+    const r = Math.max(2, (inside(u) + outside(u)) / 2);
+    const atFlow = (2 * Math.PI * r * area) / flow;
+    const t = Math.max(bonded + rel(z) * (released - bonded), atFlow);
+    const state = t >= slipFrom ? 'slip' : t <= bondTo ? 'bond' : 'unsure';
+    return { t, state, flow: (2 * Math.PI * r * area) / t, r };
+  };
+  return { at, H, bondTo, slipFrom };
+}
+const CoreGraph = (rows) => CoilCore.tableGraph(rows);
+
 /**
  * The physics' settings (coil-physics.js) from the Coil project's settings: the same shape the
  * engine prints (its smooth curve, level at both ends) and the same band.
@@ -52,8 +111,10 @@ export function coilSettings(val) {
     profile2: prof('outside'),
     levelEnds: true,
     tipDir: num('bend_dir', 0),
-    relFrom: num('release_from', 0),
-    relTo: num('release_to', 0),
+    // Released where the turn time predicts a slip (turnTimes).
+    relFrom: 0,
+    relTo: 0,
+    relAt: ((times) => (z) => times.at(z).state === 'slip')(turnTimes(val)),
     hinge: false,
     hingeW: 40,
     maxOver: 55,
@@ -94,26 +155,45 @@ export function coilEditors(params, values) {
         redraws,
         names: { inside: 'inside', outside: 'outside' },
         maxLean: () => MAX_LEAN,
-        band: { from: 'release_from', to: 'release_to', shown: isLamp },
+        sections: { list: 'released', shown: isLamp },
+        tint: (z) => (isLamp() ? colours()[turnTimes(val).at(z).state] : null),
+        legend: () => (isLamp() ? [['bonds', colours().bond], ['unsure', colours().unsure], ['slips', colours().slip]] : []),
+        info: () => (isLamp() ? timesInfo(turnTimes(val)) : ''),
       }),
     // Drawn together with the inside, in one editor.
     outside: () => el('div', { style: 'display:none' }),
-    release_from: (p, value, change) => syncedRow(p, value, change, val),
-    release_to: (p, value, change) => syncedRow(p, value, change, val),
+    released: (p, value, change) => rebuiltRow(p, value, change, val),
     mount: (p, value, change) => physicsView(p, value, change, { val, isLamp }),
   };
 }
 
-/** A setting's usual row, kept in step when an editor changes the setting (the band's edges). */
-function syncedRow(p, value, change, val) {
-  const row = settingRow(p, value, change);
+/** A list setting's usual table, made again when an editor changes it (the sections' edges). */
+function rebuiltRow(p, value, change, val) {
+  const host = el('div');
+  let shown = JSON.stringify(value);
+  host.append(settingRow(p, value, change));
   redraws.add(() => {
     const v = val(p.name);
-    for (const input of row.querySelectorAll('input')) {
-      if (document.activeElement !== input && input.value !== String(v)) input.value = String(v);
-    }
+    const now = JSON.stringify(v);
+    if (now === shown || host.contains(document.activeElement)) return;
+    shown = now;
+    host.replaceChildren(settingRow(p, v, change));
   });
-  return row;
+  return host;
+}
+
+/** The bead's colours for each prediction (the app's own: text, warning, accent). */
+const colours = () => ({ bond: css('--text', '#e7eaf0'), unsure: css('--warn', '#ffb454'), slip: css('--accent', '#4f9dff') });
+
+/** The editor's bottom line: the turn times and the flows they take, bonded and released. */
+function timesInfo(times) {
+  const z = [];
+  for (let k = 0; k <= 400; k++) z.push((k / 400) * times.H);
+  const all = z.map((h) => times.at(h));
+  const span = (xs) => (xs.length ? `${Math.round(Math.min(...xs))}–${Math.round(Math.max(...xs))}` : '–');
+  const bond = all.filter((a) => a.state !== 'slip');
+  const slip = all.filter((a) => a.state === 'slip');
+  return `bonded ${span(bond.map((a) => a.t))} s, ${span(bond.map((a) => a.flow))} mm³/s · released ${span(slip.map((a) => a.t))} s, ${span(slip.map((a) => a.flow))} mm³/s`;
 }
 
 

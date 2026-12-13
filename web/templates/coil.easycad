@@ -3,7 +3,7 @@ project "Coil"
 printer "Ginger G1"
 note "The coil lamp (docs/coil.md): a vase printed as one continuous spiral, with a band of layers printed to bond weakly so they come apart by hand after printing and the coil opens like a slinky (the uplight's head tipping over, the pendant's U). The settings window draws the shape and the band with handles and shows how the coil settles once released (Physics); the Coil Sketcher can also save this project."
 note "Each turn is a circle. The two sides can follow their own profiles (inside and outside of the bend): the circle's size is their average and its centre leans toward the wider side, so a side can bulge more than the other with no seam."
-note "Released layers bond weakly two ways at once: the nozzle rides higher there, every layer that much further from the one below (the same bead, squeezed less onto it; the band's top rises by the lift times its layers), and each move gets less plastic, easing in and out over a layer. Pellet extruders react late: switch early moves the band down by that much path."
+note "The lamp releases by time: each turn printed slow enough that the layer below has cooled when the next lands (the owner's G1 tests, 11–13 Dec 2026). Set the seconds a turn takes where it bonds and where it releases; the speed follows the shape's width, so a wide part doesn't slow down by itself. Flow is the most it may go: where even that is too slow for a bonded turn, the turn takes longer. The shape editor colours each height by its turn time: bonds up to one time, slips from another, unsure between. The tests release with the nozzle higher and less plastic. Pellet extruders react late: switch early moves the change down by that much path."
 note "Print a test instead of the lamp to find the band's settings, on a cylinder as wide as the lamp's stem. Grid: rows of test bands up the height, each with the nozzle higher than the one below (from the bottom row's lift to the top row's), and each turn split into parts around, each with its own share of plastic (from the first part's to the last's), so one print tries every pair: one part with full plastic is a lift-only ladder, both lifts 0 a plastic-only one. A thicker bead in the bonded layers marks where the first part starts; switch early moves the parts back along the path for a pellet extruder that reacts late. Narrow the ranges round the pair that works and print again. Ladder: test bands, each lifting the nozzle more and giving less plastic than the one below, fully bonded between them; find the band that prints cleanly, stands, and separates by hand without tearing. Switch: weak on one half of every turn, to see how sharp the change is and how far early to switch. Tall: one long weak section, to see whether it stays standing while printing."
 note "Physics settings change only the preview of the opened coil, never the G-code."
 
@@ -16,10 +16,13 @@ param outside  = [[0, 27.8], [0.824, 25.9], [0.895, 27.8], [0.947, 37.4], [1, 58
 param bend_dir = 0 deg   in 0..359 step 1       "Inside of the bend faces (from +X)"  when piece = "lamp"
 
 group "Release"
-param release_from = 575 mm in 0..2000 step 1   "Released from"  when piece = "lamp"
-param release_to   = 700 mm in 0..2000 step 1   "Released to"  when piece = "lamp"
-param release_lift = 0.6 mm in 0..5 step 0.05   "Nozzle higher there"  when piece = ["lamp", "switch test", "tall test"]
-param release_extrusion = 85 % in 30..100       "Extrusion there"  when piece = ["lamp", "switch test", "tall test"]
+param released = [[575, 700]] "Released sections: [from, to] in mm from the bed"
+param turn_bonded   = 60  in 1..1000 step 1     "Bonded: seconds per turn"  when piece = "lamp"
+param turn_released = 140 in 1..1000 step 1     "Released: seconds per turn"  when piece = "lamp"
+param bond_to       = 80  in 1..1000 step 1     "Bonds up to (seconds per turn)"  when piece = "lamp"
+param slip_from     = 130 in 1..1000 step 1     "Slips from (seconds per turn)"  when piece = "lamp"
+param release_lift = 0.6 mm in 0..5 step 0.05   "Nozzle higher there"  when piece = ["switch test", "tall test"]
+param release_extrusion = 85 % in 30..100       "Extrusion there"  when piece = ["switch test", "tall test"]
 param switch_early = 0 mm   in 0..200 step 1    "Switch early (mm along the path)"  when piece = ["lamp", "grid test"]
 
 group "Test"
@@ -61,7 +64,7 @@ param light_depth  = 30 mm   in 0..200 step 5       "Light sits inside the end" 
 group "Print"
 param layer = 2.5 mm in 0.3..6 step 0.1         "Layer height"
 param line  = 5.5 mm in 0.6..12 step 0.1        "Line width"
-param flow  = 200    in 1..400                  "Flow (mm³/s)"
+param flow  = 200    in 1..400                  "Flow (mm³/s; the lamp: the most)"
 
 group "Start"
 param bottom = 0 in 0..10 step 1                  "Bottom (layers of flat spiral; 0: open)"
@@ -136,12 +139,37 @@ discs_up = toolpath(disc |> move(z: more_z), width: line, layer: layer, flow: fl
 discs    = pick(greater(bottom, 1.5), [disc1, discs_up], [disc1])
 wall     = pick(has_bot, join(flatten([discs, [spiral]])), pick(flat, join([ring, spiral]), spiral))
 
-# ---- The lamp's released band, 0..1: easing in over a layer at its bottom and out at its top.
-# Switch early moves the band down along the spiral: each mm of path is layer / (2π r) of height.
-r_here   = table_graph(in_pts, z / tall) / 2 + table_graph(out_pts, z / tall) / 2
+# ---- The lamp's released sections, 0..1: each easing in over a layer from its bottom and out
+# over a layer from its top (a straight graph through 0 below, 1 inside, 0 above; a section's
+# rows in any order). No rows: nothing released.
+# Each turn's radius at the nozzle's height (turn k, k layers above the first, is row k / (n − 1)).
+# Switch early moves the change down along the spiral: each mm of path is layer / (2π r) of height.
+u_here   = clamp((z - z0) / (layer * max(1, n - 1)), 0, 1)
+r_here   = table_graph(in_pts, u_here) / 2 + table_graph(out_pts, u_here) / 2
 z_early  = z + switch_early * layer / (6.2832 * max(2, r_here))
-released = clamp((z_early - release_from) / layer, 0, 1) * clamp((release_to - z_early) / layer, 0, 1)
-band_ok  = require(greater(less(release_from, release_to + 0.001) + (1 - is_lamp), 0.5), greater(less(release_from, release_to + 0.001) + (1 - is_lamp), 0.5), "Released from is above released to: nothing is released", warn: true)
+has_rel  = greater(count(flatten(released)), 1.5)
+rel_rows = pick(has_rel, released, [[-10, -9]])
+rel_a    = min(sample(x, rel_rows), sample(y, rel_rows))
+rel_b    = max(sample(x, rel_rows), sample(y, rel_rows))
+rel_xs   = flatten([rel_a, rel_a + layer, rel_b, rel_b + layer, [-1000000, 1000000]])
+rel_ys   = flatten([rel_a * 0, rel_a * 0 + 1, rel_b * 0 + 1, rel_b * 0, [0, 0]])
+released_at = graph(rel_xs, rel_ys, z_early)
+# Each turn's seconds: the bonded and the released time, blended where a section eases in and
+# out. A turn is 2π r of the bead (its cross-section the engine's: w·h less the rounded sides),
+# which at the flow setting takes t_flow; slower than that is speed below 100 %, so wide turns go
+# as slow as narrow ones. Faster isn't: where t_flow is longer than the turn's time, the turn
+# takes t_flow (flow is the most it may go).
+bead_a   = line * layer - (1 - pi / 4) * layer * layer
+t_flow   = 6.2832 * max(2, r_here) * bead_a / flow
+t_want   = turn_bonded + released_at * (turn_released - turn_bonded)
+lamp_spd = 1 + greater(z, z0 + 0.0001) * (min(1, t_flow / t_want) - 1)
+# The same per turn, for the checks: a bonded turn that can't go fast enough (too wide for the
+# flow) may slip; a released turn set faster than "slips from" may not release.
+t_turn   = max(turn_bonded + graph(rel_xs, rel_ys, z_turn) * (turn_released - turn_bonded), 6.2832 * r_mid * bead_a / flow)
+slow_n   = sum(greater(t_turn, bond_to) * less(graph(rel_xs, rel_ys, z_turn), 0.001))
+ok_bond  = require(1, greater(less(slow_n, 0.5) + (1 - is_lamp), 0.5), "Some bonded turns are too wide for the flow to print in time: they take longer than bonds-up-to and may slip (more flow, or a slower bonded time)", warn: true)
+ok_rel   = require(1, greater(greater(turn_released, slip_from - 0.001) * has_rel + (1 - has_rel) + (1 - is_lamp), 0.5), "Released turns are set faster than slips-from: they may not release", warn: true)
+ok_times = require(1, greater(less(bond_to, slip_from) + (1 - is_lamp), 0.5), "Bonds up to is above slips from", warn: true)
 
 # ---- The tests, weak where 1. Ladder: band k (from 0) lifts lift_first + k · lift_step and
 # extrudes extrusion_first − k · extrusion_step. Switch: the half of every turn on the +Y side.
@@ -173,14 +201,13 @@ in_row   = greater(zz, 0) * less(k, bands - 0.5)
 lad_lift = band_h / layer * (done * lift_first + lift_step * done * (done - 1) / 2) + in_row * (lift_first + lift_step * k) * in_band
 step_g   = (lift_to - lift_from) / max(1, bands - 1)
 grid_lift = band_h / layer * (done * lift_from + step_g * done * (done - 1) / 2) + in_row * row_lift * in_band
-lamp_lift = release_lift * clamp((z_early - release_from) / layer, 0, max(0, release_to - release_from) / layer)
 tall_lift = release_lift * clamp(zz / layer, 0, tall_h / layer)
 
 # ---- How much less plastic at each point.
-weak     = is_lamp * released + is_sw * in_sw + is_tall * in_tall
-lift_raw = is_lamp * lamp_lift + is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
+weak     = is_sw * in_sw + is_tall * in_tall
+lift_raw = is_sw * in_sw * release_lift + is_tall * tall_lift + is_lad * lad_lift + is_grid * grid_lift
 # The most the lift adds up to (at the top), at most 500 mm (the lift step's limit).
-lift_max = is_lamp * release_lift * max(0, release_to - release_from) / layer + is_sw * release_lift + is_tall * release_lift * tall_h / layer + is_lad * band_h / layer * (bands * lift_first + lift_step * bands * (bands - 1) / 2) + is_grid * band_h / layer * bands * (lift_from + lift_to) / 2
+lift_max = is_sw * release_lift + is_tall * release_lift * tall_h / layer + is_lad * band_h / layer * (bands * lift_first + lift_step * bands * (bands - 1) / 2) + is_grid * band_h / layer * bands * (lift_from + lift_to) / 2
 lift_at  = require(lift_raw, less(lift_max, 500), "The lift adds up to more than 500 mm by the top: less lift, a shorter band or thicker layers")
 less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_first + extrusion_step * k) + is_grid * (in_lad * (1 - part_pl) - 0.4 * marked)
 
@@ -199,7 +226,8 @@ start_up = 1 + opening * (start_min / max(climb, 0.0001) - 1)
 band_spd = speed_first - speed_step * k
 ok_speed = require(greater(greater(speed_first - speed_step * (bands - 1), 0.099) + (1 - is_lad), 0.5), greater(greater(speed_first - speed_step * (bands - 1), 0.099) + (1 - is_lad), 0.5), "The last band would go slower than 10 %: fewer bands or smaller steps", warn: true)
 lad_spd  = 1 + is_lad * in_lad * (max(0.1, band_spd) - 1)
-path     = wall |> adjust(extrude: max(0.3, 1 - less_at) * start_up, speed: lad_spd / (1 + 0.4 * is_grid * marked)) |> lift(z: lift_at)
+all_spd  = is_lamp * lamp_spd + (1 - is_lamp) * lad_spd
+path     = wall |> adjust(extrude: max(0.3, 1 - less_at) * start_up, speed: all_spd / (1 + 0.4 * is_grid * marked)) |> lift(z: lift_at)
 # The brim, round the first turn and printed before it: the pellet extruder gets going on it.
 printed  = pick(brim, brim(path, lines: brim_lines, width: brim_width, layer: brim_layer, flow: brim_flow, extrusion: brim_extrusion), path)
 show printed

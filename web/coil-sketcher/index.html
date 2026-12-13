@@ -506,7 +506,7 @@ function coilProject() {
   const rows = p => '[' + [...p].sort((a, b) => a.u - b.u).map(q => `[${Math.round(q.u * 1000) / 1000}, ${r1(q.r * S.scale)}${q.sharp ? ', 1' : ''}]`).join(', ') + ']';
   let t = coilTemplate;
   t = setParam(t, 'height', r1(S.H)); t = setParam(t, 'inside', rows(S.profile)); t = setParam(t, 'outside', rows(S.profile2 || S.profile));
-  t = setParam(t, 'bend_dir', Math.round(S.tipDir)); t = setParam(t, 'release_from', r1(S.relFrom)); t = setParam(t, 'release_to', r1(S.relTo));
+  t = setParam(t, 'bend_dir', Math.round(S.tipDir)); t = setParam(t, 'released', `[[${r1(S.relFrom)}, ${r1(S.relTo)}]]`);
   t = setParam(t, 'layer', r1(S.lh)); t = setParam(t, 'line', r1(S.bead));
   // the physics, so the project's settings window settles the same coil
   t = setParam(t, 'mount', S.mount === 'hang' ? '"hang"' : '"stand"'); t = setParam(t, 'stiffness', Math.min(60000, Math.max(500, Math.round(S.E)))); t = setParam(t, 'density', S.density);
