@@ -126,16 +126,20 @@ z_turn   = z0 + layer * series(0, 1, n)
 unit     = circle(1) |> resample(144)
 turns    = unit |> scale(r_mid) |> move(x: shift * cos(bend_dir), y: shift * sin(bend_dir), z: z_turn)
 spiral   = spiralize(turns, width: line, flow: flow, flat_top: false, steady_start: pick(flat, false, steady))
+# The lamp's bottom (or flat ring) at the flow its first bonded turn takes: the stem's turn, 2π r of
+# the bead, in turn_bonded seconds (never past the flow setting), so it doesn't run at the wall's
+# most and the extruder carries straight on into the wall. The tests' at their flow.
+start_flow = is_lamp * min(flow, 6.2832 * r_base * (line * layer - (1 - pi / 4) * layer * layer) / max(1, turn_bonded)) + (1 - is_lamp) * flow
 # toolpath lays a curve's bead on top of it (the nozzle a layer above): the ring's curve on the bed.
 # Its last bead width runs out to nothing: it closes onto its own start, where the bead already is.
 ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r_base)) * 6.2832 * r_base / line, 0, 1)
-ring     = toolpath([item(turns, 0) |> move(z: -z0)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
+ring     = toolpath([item(turns, 0) |> move(z: -z0)], width: line, layer: first_h, flow: start_flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
 # The bottom's layers: each a spiral from the middle out (link_rings), its curve a layer below its
 # nozzle: the first on the bed, first_h thick; the rest a layer each on it.
 disc     = link_rings(reverse(rings(item(turns, 0) |> move(z: -z0), line)), "spiral", line)
-disc1    = toolpath([disc], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
+disc1    = toolpath([disc], width: line, layer: first_h, flow: start_flow) |> adjust(extrude: first_extrusion)
 more_z   = first_h + layer * (series(1, 1, max(1, round(bottom) - 1)) - 1)
-discs_up = toolpath(disc |> move(z: more_z), width: line, layer: layer, flow: flow) |> adjust(extrude: first_extrusion)
+discs_up = toolpath(disc |> move(z: more_z), width: line, layer: layer, flow: start_flow) |> adjust(extrude: first_extrusion)
 discs    = pick(greater(bottom, 1.5), [disc1, discs_up], [disc1])
 wall     = pick(has_bot, join(flatten([discs, [spiral]])), pick(flat, join([ring, spiral]), spiral))
 

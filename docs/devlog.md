@@ -8,6 +8,12 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: the Coil lamp's bottom at the stem's flow (Brunos-branch)
+
+- The lamp's bottom (or flat ring) runs at the flow its first bonded turn takes (stem turn in
+  `turn_bonded` seconds, never past `flow`), not at `flow`, the wall's most: at flow 200 the bottom
+  of print 37 made the G1's big motor skip. The tests keep their flow.
+
 ## 2026-12-13: the Coil lamp releases by seconds per turn (Brunos-branch)
 
 - The lamp's released sections are now a list (`released`, `[from, to]` mm, any number) and

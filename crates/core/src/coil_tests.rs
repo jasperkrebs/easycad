@@ -164,6 +164,28 @@ fn the_lamp_can_release_several_sections() {
 }
 
 #[test]
+fn the_lamps_bottom_runs_at_the_stems_flow() {
+    // The stem (27.8 mm to the bead's middle, a 5.5 × 2.5 bead of 12.41 mm²) takes 60 s a turn:
+    // 2π · 27.8 · 12.41 / 60 ≈ 36.1 mm³/s, so the bottom runs at that, not the 200 set.
+    let e = run(COIL, &[("bottom", n(1.0))]);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let bottom = p.parts[usize::from(p.part[printing(p)[0]])];
+    let want = 2.0
+        * std::f64::consts::PI
+        * 27.8
+        * (5.5 * 2.5 - (1.0 - std::f64::consts::FRAC_PI_4) * 6.25)
+        / 60.0;
+    let got = bottom.flow.expect("a set flow");
+    assert!((got - want).abs() < 0.01, "{got} vs {want}");
+    // Never past the flow setting.
+    let e = run(COIL, &[("bottom", n(1.0)), ("flow", n(20.0))]);
+    let p = path(&e);
+    let bottom = p.parts[usize::from(p.part[printing(p)[0]])];
+    assert_eq!(bottom.flow, Some(20.0));
+}
+
+#[test]
 fn a_turn_too_wide_for_the_flow_takes_longer_and_says_so() {
     // At 20 mm³/s a turn of a 5.5 × 2.5 bead (12.41 mm²) about 27 mm out takes about
     // 2π · 27 · 12.41 / 20 ≈ 105 s: more than the 60 s asked and the 80 s it bonds up to.
