@@ -14,7 +14,7 @@ import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, load
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
 import { createGallery } from './gallery.js';
-import { changeIssue, changeStatus, templateId, withValuesOf } from './template-changes.js';
+import { changeIssue, changeStatus, templateId, versionUrls, versionsOf, withValuesOf } from './template-changes.js';
 import { createApi } from './api.js';
 import { assemblyMotion, assemblySteps, capturePlan, fitPlan, markKey, markToggles, newPartName, renderPlan, sections, shadeDefaults, shapeSwitch } from './parts.js';
 import { BULBS, CAMERA_VIEWS, bulbsFor, cleanRender, fixtureOf, fixtureTakenOut, kelvinColor, partsExtent, renderFor } from './fixture.js';
@@ -974,9 +974,15 @@ async function projectFileText() {
   return `${fileNote(site)}\n\n${printer}\n${colors ? `${colorsLine(colors)}\n` : ''}${plan ? `${batchPlanLine(plan)}\n` : ''}\n${await currentSource()}`;
 }
 
-async function openTemplate(id) {
+/**
+ * A new project from a template, as it is now or (`sha`) as it was at that version
+ * (docs/templates.md, History).
+ * @param {string} id
+ * @param {string} [sha]
+ */
+async function openTemplate(id, sha = '') {
   if (id === 'thread-pendant') id = 'petal'; // its name until 29 Nov 2026
-  const response = await fetch(`templates/${id}.easycad`);
+  const response = await fetch(sha ? versionUrls(chat.repo(), id, sha).file : `templates/${id}.easycad`);
   if (!response.ok) throw new Error(`template ${id}: ${response.status}`);
   // A new project: the printer's settings the template comes with (a `#~ printer` line, as a
   // project file's), or the printer's own defaults.
@@ -2774,9 +2780,19 @@ function renderChanges() {
     }),
   );
   const t = projectTemplate();
-  const button = $('makeDefault');
-  button.hidden = !t;
-  if (t) button.textContent = `Make these settings the default of “${t.name}”`;
+  const parent = parentOf(t);
+  const show = (id, text) => {
+    $(id).hidden = !text;
+    if (text) $(id).textContent = text;
+  };
+  show('makeDefault', t && `Make these settings the default of “${t.name}”`);
+  show('mergeVariant', parent && `Merge into “${parent.name}”`);
+  show('saveVariant', t && `Save as variant of “${(parent || t).name}”`);
+}
+
+/** The template a variant was made from, if it's in the gallery. */
+function parentOf(t) {
+  return (t?.parent && TEMPLATES.find((p) => p.id === t.parent)) || null;
 }
 
 /** Asks GitHub how the changes filed from here are getting on. */
@@ -2850,34 +2866,74 @@ async function templateFile(recipe) {
   return `${printerLine(state.printer, settingsOf(state.printer, state.profile), 1)}\n${recipe}`;
 }
 
-/**
- * Makes this project the new default of the template it came from: only its setting values (and
- * printer settings), or with its recipe changes too (`whole`). Returns an error, or ''.
- * @param {boolean} whole
- */
-async function makeTemplateDefault(whole) {
-  const t = projectTemplate();
-  if (!t) return 'This project isn’t from a template in the gallery.';
-  const raw = await fetch(`templates/${t.id}.easycad`, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null));
-  if (raw === null) return 'Can’t read the template (offline?).';
-  const latest = withoutPrinter(raw).text;
-  const source = await currentSource();
-  const recipe = whole ? source : withValuesOf(withPartsOf(latest, source), source);
-  return fileChange({ action: 'update', id: t.id, name: t.name, file: await templateFile(recipe) }, `New defaults for “${t.name}”`);
+/** A template's file as it is now on the site ('' when it can't be read). */
+async function liveTemplate(id) {
+  const raw = await fetch(`templates/${id}.easycad`, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null));
+  return raw === null ? '' : withoutPrinter(raw).text;
 }
 
 /**
- * Publishes this project as a new template under `name`. Returns an error, or ''.
- * @param {string} name
+ * Makes this project the new default of a template: the one it came from, or `target` (a
+ * variant's own template, when merging). Only its setting values (and printer settings) onto
+ * that template's recipe, or with its recipe changes too (`whole`). Returns an error, or ''.
+ * @param {boolean} whole
+ * @param {string} [target]
+ * @param {string} [what]
  */
-async function saveAsTemplate(name) {
+async function makeTemplateDefault(whole, target = '', what = '') {
+  const t = target ? TEMPLATES.find((x) => x.id === target) : projectTemplate();
+  if (!t) return target ? `No template "${target}".` : 'This project isn’t from a template in the gallery.';
+  const latest = await liveTemplate(t.id);
+  if (!latest) return 'Can’t read the template (offline?).';
+  const source = await currentSource();
+  let recipe = whole ? source : withValuesOf(withPartsOf(latest, source), source);
+  // Merged into its template, a variant's recipe keeps the template's name.
+  if (whole && target) recipe = withName(recipe, projectOf(latest) || t.name);
+  return fileChange({ action: 'update', id: t.id, name: t.name, file: await templateFile(recipe) }, what || `New defaults for “${t.name}”`);
+}
+
+/** The recipe with its `project "…"` line naming `name`. */
+function withName(recipe, name) {
+  return /^project\s+"/m.test(recipe) ? recipe.replace(/^project\s+"(?:[^"\\]|\\.)*"/m, `project ${JSON.stringify(name)}`) : recipe;
+}
+
+/**
+ * Publishes this project as a new template under `name`, or (`variant`) as a variant of the
+ * template it came from: shown with it in the gallery, and able to be merged back into it.
+ * Returns an error, or ''.
+ * @param {string} name
+ * @param {{ variant?: boolean }} [o]
+ */
+async function saveAsTemplate(name, { variant = false } = {}) {
   name = String(name || '').replace(/\s+/g, ' ').trim();
   const id = templateId(name);
   if (!id) return 'Give it a name.';
   if (TEMPLATES.some((t) => t.id === id || t.name.toLowerCase() === name.toLowerCase())) return `There is a “${name}” template already: another name, or make these its defaults.`;
-  const source = await currentSource();
-  const recipe = /^project\s+"/m.test(source) ? source.replace(/^project\s+"(?:[^"\\]|\\.)*"/m, `project ${JSON.stringify(name)}`) : source;
-  return fileChange({ action: 'add', id, name, file: await templateFile(recipe) }, `New template “${name}”`);
+  let parent = '';
+  if (variant) {
+    const t = projectTemplate();
+    if (!t) return 'This project isn’t from a template in the gallery.';
+    parent = parentOf(t)?.id || t.id;
+  }
+  const recipe = withName(await currentSource(), name);
+  const of = parent ? TEMPLATES.find((t) => t.id === parent)?.name : '';
+  return fileChange({ action: 'add', id, name, file: await templateFile(recipe), ...(parent ? { parent } : {}) }, of ? `New variant “${name}” of “${of}”` : `New template “${name}”`);
+}
+
+/**
+ * Merges this project (made from a variant) into the variant's template: its settings become the
+ * template's defaults (only the values, or with the recipe changes: `whole`), and the variant is
+ * taken out after if `remove`. Returns an error, or ''.
+ * @param {boolean} whole
+ * @param {boolean} remove
+ */
+async function mergeVariant(whole, remove) {
+  const t = projectTemplate();
+  const parent = parentOf(t);
+  if (!t || !parent) return 'This project isn’t from a variant in the gallery.';
+  const error = await makeTemplateDefault(whole, parent.id, `Merge “${t.name}” into “${parent.name}”`);
+  if (error || !remove) return error;
+  return removeTemplate(t.id);
 }
 
 /**
@@ -2891,7 +2947,34 @@ async function removeTemplate(id) {
   return fileChange({ action: 'delete', id: t.id, name: t.name, file: '' }, `Take out “${t.name}”`);
 }
 
-/** @param {(id: string) => void} pick opens a template (asking first if the project changed) */
+/**
+ * A template's versions, newest first: every change to its file (GitHub's history of the repo).
+ * @param {string} id
+ */
+async function templateHistory(id) {
+  const repo = chat.repo();
+  if (!repo) throw new Error('This copy of the app doesn’t know its GitHub repository.');
+  const r = await fetch(versionUrls(repo, id).list, { headers: { Accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw new Error(r.status === 403 ? 'GitHub asks to wait a while (too many requests).' : `GitHub answered ${r.status}.`);
+  return versionsOf(await r.json());
+}
+
+/**
+ * Makes a template's file what it was at version `sha` again, as a new change (the history keeps
+ * every version). Returns an error, or ''.
+ * @param {string} id
+ * @param {string} sha
+ */
+async function restoreTemplateVersion(id, sha) {
+  const t = TEMPLATES.find((x) => x.id === id);
+  if (!t) return `No template "${id}".`;
+  if (!/^[0-9a-f]{40}$/.test(sha)) return 'Not a version.';
+  const r = await fetch(versionUrls(chat.repo(), id, sha).file).catch(() => null);
+  if (!r?.ok) return 'Can’t read that version (offline?).';
+  return fileChange({ action: 'update', id, name: t.name, file: await r.text() }, `“${t.name}” back to ${sha.slice(0, 7)}`);
+}
+
+/** @param {(id: string, sha?: string) => void} pick opens a template (asking first if the project changed) */
 function wireTemplates(pick) {
   gallery = createGallery({
     templates: () => TEMPLATES,
@@ -2899,28 +2982,37 @@ function wireTemplates(pick) {
     makeEngine: createEngine,
     text: templateText,
     pick,
-    remove: (t) =>
-      void ask(`Take “${t.name}” out of the gallery? Projects made from it keep working.`, 'Take out', () => removeTemplate(t.id)),
+    manage: (t) => void showPanel(t),
   });
   $('templatesButton').addEventListener('click', () => {
     renderChanges();
     $('publishConfirm').hidden = true;
+    $('templatePanel').hidden = true;
     gallery?.open();
     pollChanges();
   });
+  $('gallery').addEventListener('close', () => ($('templatePanel').hidden = true));
+  $('panelClose').addEventListener('click', () => ($('templatePanel').hidden = true));
 
   /** @type {(() => Promise<string>) | null} */
   let onYes = null;
   /** Shows the confirm panel; `yes` files the change and returns an error, or ''. */
-  function ask(text, yesLabel, yes, { name = false, what = false } = {}) {
+  function ask(text, yesLabel, yes, { name = false, what = false, remove = '' } = {}) {
     $('publishText').textContent = text;
     $('publishYes').textContent = yesLabel;
     $('publishNameRow').hidden = !name;
     $('publishWhat').hidden = !what;
+    $('publishRemoveRow').hidden = !remove;
+    $('publishRemoveText').textContent = remove;
+    /** @type {HTMLInputElement} */ ($('publishRemove')).checked = false;
+    /** @type {HTMLInputElement} */ (document.querySelector('input[name="publishWhat"][value="values"]')).checked = true;
     onYes = yes;
-    $('publishConfirm').hidden = false;
+    const box = $('publishConfirm');
+    box.hidden = false;
+    box.scrollIntoView({ block: 'nearest' });
     if (name) /** @type {HTMLInputElement} */ ($('publishName')).focus();
   }
+  const whole = () => /** @type {HTMLInputElement} */ (document.querySelector('input[name="publishWhat"]:checked')).value === 'recipe';
   $('publishNo').addEventListener('click', () => ($('publishConfirm').hidden = true));
   $('publishYes').addEventListener('click', async () => {
     if (!onYes) return;
@@ -2932,21 +3024,36 @@ function wireTemplates(pick) {
     else $('publishConfirm').hidden = true;
   });
 
+  /** Whether this project's recipe differs from template `id`'s as it is now. */
+  const recipeDiffers = async (id) => withoutValues(await currentSource()) !== withoutValues(await liveTemplate(id));
+
   $('makeDefault').addEventListener('click', async () => {
     const t = projectTemplate();
     if (!t) return;
-    const raw = await fetch(`templates/${t.id}.easycad`, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null));
-    if (raw === null) return;
-    const latest = withoutPrinter(raw).text;
-    const source = await currentSource();
-    const recipeChanged = withoutValues(source) !== withoutValues(latest);
-    /** @type {HTMLInputElement} */ (document.querySelector('input[name="publishWhat"][value="values"]')).checked = true;
+    const what = await recipeDiffers(t.id);
+    ask(`Make these settings the new default of “${t.name}”, for everyone who opens it? Projects already made from it keep their own.`, 'Publish', () => makeTemplateDefault(what && whole()), { what });
+  });
+
+  $('mergeVariant').addEventListener('click', async () => {
+    const t = projectTemplate();
+    const parent = parentOf(t);
+    if (!t || !parent) return;
+    const what = await recipeDiffers(parent.id);
     ask(
-      `Make these settings the new default of “${t.name}”, for everyone who opens it? Projects already made from it keep their own.`,
-      'Publish',
-      () => makeTemplateDefault(recipeChanged && /** @type {HTMLInputElement} */ (document.querySelector('input[name="publishWhat"]:checked')).value === 'recipe'),
-      { what: recipeChanged },
+      `Make these settings the new default of “${parent.name}”, for everyone who opens it?`,
+      'Merge',
+      () => mergeVariant(what && whole(), /** @type {HTMLInputElement} */ ($('publishRemove')).checked),
+      { what, remove: `Then take “${t.name}” out of the gallery` },
     );
+  });
+
+  $('saveVariant').addEventListener('click', () => {
+    const t = projectTemplate();
+    if (!t) return;
+    const of = parentOf(t) || t;
+    const input = /** @type {HTMLInputElement} */ ($('publishName'));
+    input.value = `${of.name} variant`;
+    ask(`Save this project as a variant of “${of.name}”? “${of.name}” stays as it is.`, 'Publish', () => saveAsTemplate(input.value, { variant: true }), { name: true });
   });
 
   $('saveAsTemplate').addEventListener('click', () => {
@@ -2954,6 +3061,42 @@ function wireTemplates(pick) {
     input.value = projectName();
     ask('Save this project as a new template, for everyone?', 'Publish', () => saveAsTemplate(input.value), { name: true });
   });
+
+  /** The panel of one template (Edit, then a template): its history, and taking it out. */
+  async function showPanel(t) {
+    const panel = $('templatePanel');
+    $('panelTitle').textContent = t.name;
+    $('panelRemove').onclick = () => ask(`Take “${t.name}” out of the gallery? Projects made from it keep working.`, 'Take out', () => removeTemplate(t.id));
+    const list = $('panelVersions');
+    list.replaceChildren(el('li', { text: 'Loading…' }));
+    panel.hidden = false;
+    panel.scrollIntoView({ block: 'nearest' });
+    let versions;
+    try {
+      versions = await templateHistory(t.id);
+    } catch (err) {
+      list.replaceChildren(el('li', { className: 'error', text: err.message || String(err) }));
+      return;
+    }
+    if ($('panelTitle').textContent !== t.name) return; // another template was chosen meanwhile
+    const when = (d) => (d ? new Date(d).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+    list.replaceChildren(
+      ...versions.map((v, i) => {
+        const openIt = el('button', { type: 'button', className: 'btn', text: 'Open' });
+        openIt.addEventListener('click', () => {
+          gallery?.close();
+          pick(t.id, i === 0 ? '' : v.sha);
+        });
+        const restore = i === 0 ? el('span', { className: 'when', text: 'current' }) : el('button', { type: 'button', className: 'btn', text: 'Restore' });
+        if (i > 0)
+          restore.addEventListener('click', () =>
+            ask(`Make “${t.name}” as it was on ${when(v.date)} its default again, for everyone? The versions since stay in its history.`, 'Restore', () => restoreTemplateVersion(t.id, v.sha)),
+          );
+        return el('li', {}, [el('span', { className: 'when', text: when(v.date) }), el('span', { className: 'what', text: v.what }), openIt, restore]);
+      }),
+    );
+    if (!versions.length) list.replaceChildren(el('li', { text: 'No history yet.' }));
+  }
 }
 
 function wire() {
@@ -3168,27 +3311,29 @@ function wire() {
     renderLegend();
   });
 
-  const open = async (id) => {
+  const open = async (id, sha = '') => {
     $('replaceConfirm').hidden = true;
     try {
-      await openTemplate(id);
+      await openTemplate(id, sha);
     } catch (err) {
       showSettingsError(`Could not open the template: ${err.message || err}`);
     }
   };
   // Replacing a changed project asks first, inside the page (no browser dialog).
   let pending = '';
-  const pick = (id) => {
+  let pendingSha = '';
+  const pick = (id, sha = '') => {
     if (!state.unsaved) {
-      open(id);
+      open(id, sha);
       return;
     }
     pending = id;
+    pendingSha = sha;
     const name = TEMPLATES.find((t) => t.id === id)?.name || id;
     $('replaceText').textContent = `Replace “${projectName()}” with a new “${name}”? Changes since you last saved it are lost.`;
     $('replaceConfirm').hidden = false;
   };
-  $('replaceYes').addEventListener('click', () => open(pending));
+  $('replaceYes').addEventListener('click', () => open(pending, pendingSha));
   $('replaceNo').addEventListener('click', () => ($('replaceConfirm').hidden = true));
   wireTemplates(pick);
 
@@ -3351,7 +3496,11 @@ const agentApi = createApi({
   templates: TEMPLATES,
   makeTemplateDefault,
   saveAsTemplate,
+  mergeVariant,
   removeTemplate,
+  templateHistory,
+  restoreTemplateVersion,
+  openTemplateVersion: (id, sha) => openTemplate(id, sha),
   templateChanges: () => filedChanges().map(({ number, url, id, what, status, message }) => ({ number, url, id, what, status, message })),
   openTemplate,
   openProjectFile,

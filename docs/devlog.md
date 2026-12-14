@@ -8,6 +8,17 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-14: Template history and variants (recipe-developer)
+
+- **History:** Edit, then a template, lists every version of its file (GitHub's history, read
+  without a password). Open starts a project from an old version; Restore makes it the default
+  again as a new version, so nothing is lost.
+- **Variants:** "Save as variant of X" publishes a copy that remembers X (`parent` in
+  `index.json`); the gallery shows it after X. "Merge into X" makes its settings X's defaults
+  (values only, or with the recipe) and can take the variant out after.
+- Commands for all of it on `window.easycad`; `docs/templates.md`.
+- Still open: trying a variant on a preview site before it goes live.
+
 ## 2026-12-14: A Templates page, and templates changed from the app (recipe-developer)
 
 - **Templates page** instead of the drop-down: a grid of every template, each a picture of its

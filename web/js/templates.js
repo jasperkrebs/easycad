@@ -7,21 +7,22 @@
  * their order: `web/templates/index.json`, so templates can be added, changed and taken out of
  * the gallery from the app (docs/templates.md) without touching the code. Filled in place by
  * `loadTemplates`; a template taken out keeps its file, so projects made from it still find it.
- * @type {{ id: string, name: string }[]}
+ * A variant names the template it was made from (`parent`): the gallery shows it with that one.
+ * @type {{ id: string, name: string, parent?: string }[]}
  */
 export const TEMPLATES = [];
 
 /**
  * The template list from an `index.json`'s text (bad entries left out).
  * @param {string} text
- * @returns {{ id: string, name: string }[]}
+ * @returns {{ id: string, name: string, parent?: string }[]}
  */
 export function parseTemplateIndex(text) {
   const list = JSON.parse(text)?.templates;
   if (!Array.isArray(list)) throw new Error('index.json has no template list');
   return list
     .filter((t) => t && /^[a-z0-9][a-z0-9-]{0,62}$/.test(String(t.id)) && typeof t.name === 'string' && t.name.trim())
-    .map((t) => ({ id: String(t.id), name: t.name.trim() }));
+    .map((t) => ({ id: String(t.id), name: t.name.trim(), ...(typeof t.parent === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(t.parent) && t.parent !== t.id ? { parent: String(t.parent) } : {}) }));
 }
 
 /**

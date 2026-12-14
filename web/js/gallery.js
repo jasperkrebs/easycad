@@ -8,6 +8,7 @@
 
 import { el } from './dom.js';
 import { fingerprint } from './templates.js';
+import { galleryOrder } from './template-changes.js';
 
 const THUMBS_KEY = 'easycad.templateThumbs';
 /** At most this many points in a picture. */
@@ -96,7 +97,7 @@ function thumbSvg(d) {
  *   makeEngine: () => { ready: Promise<any>, evaluate: (source: string, values: object, quality: 'preview' | 'final') => Promise<any> },
  *   text: (id: string) => Promise<string | null>,
  *   pick: (id: string) => void,
- *   remove: (t: { id: string, name: string }) => void,
+ *   manage: (t: { id: string, name: string, parent?: string }) => void,
  * }} o
  */
 export function createGallery(o) {
@@ -154,12 +155,18 @@ export function createGallery(o) {
     const current = o.current();
     // One at a time, in order: the engine runs them one after another anyway.
     let chain = Promise.resolve();
-    for (const t of o.templates()) {
+    const all = o.templates();
+    for (const { t, variant } of galleryOrder(all)) {
       const thumb = el('div', { className: 'thumb' }, [document.createTextNode(t.name.slice(0, 1))]);
-      const remove = el('span', { className: 'remove', text: '✕', 'aria-hidden': 'true' });
-      const tile = el('button', { type: 'button', 'data-id': t.id, className: `tile${t.id === current ? ' current' : ''}`, title: t.name }, [thumb, el('span', { className: 'name', text: t.name }), remove]);
+      const of = variant ? all.find((p) => p.id === t.parent)?.name || '' : '';
+      const tile = el('button', { type: 'button', 'data-id': t.id, className: `tile${variant ? ' variant' : ''}${t.id === current ? ' current' : ''}`, title: t.name }, [
+        thumb,
+        el('span', { className: 'name', text: t.name }),
+        of ? el('span', { className: 'of', text: `variant of ${of}` }) : null,
+        el('span', { className: 'manage', text: '⋯', 'aria-hidden': 'true' }),
+      ]);
       tile.addEventListener('click', () => {
-        if (dialog.classList.contains('managing')) o.remove(t);
+        if (dialog.classList.contains('managing')) o.manage(t);
         else {
           dialog.close();
           o.pick(t.id);

@@ -19,7 +19,11 @@ export const API_VERSION = 1;
  * @property {{ id: string, name: string }[]} templates
  * @property {(id: string) => Promise<void>} openTemplate
  * @property {(whole: boolean) => Promise<string>} makeTemplateDefault
- * @property {(name: string) => Promise<string>} saveAsTemplate
+ * @property {(name: string, o?: { variant?: boolean }) => Promise<string>} saveAsTemplate
+ * @property {(whole: boolean, remove: boolean) => Promise<string>} mergeVariant
+ * @property {(id: string) => Promise<{ sha: string, date: string, what: string }[]>} templateHistory
+ * @property {(id: string, sha: string) => Promise<string>} restoreTemplateVersion
+ * @property {(id: string, sha: string) => Promise<void>} openTemplateVersion
  * @property {(id: string) => Promise<string>} removeTemplate
  * @property {() => any[]} templateChanges
  * @property {(text: string, name?: string) => Promise<void>} openProjectFile
@@ -112,8 +116,30 @@ export function createApi(app) {
      */
     makeTemplateDefault: async ({ recipe = false } = {}) => done(await app.makeTemplateDefault(Boolean(recipe))),
 
-    /** Publishes this project as a new template called `name`, for everyone. */
-    saveAsTemplate: async (name) => done(await app.saveAsTemplate(String(name ?? ''))),
+    /**
+     * Publishes this project as a new template called `name`, for everyone; `variant: true` makes
+     * it a variant of the template it came from (shown with it; `mergeVariant` brings it back).
+     */
+    saveAsTemplate: async (name, { variant = false } = {}) => done(await app.saveAsTemplate(String(name ?? ''), { variant: Boolean(variant) })),
+
+    /**
+     * From a project made from a variant: its settings become the variant's template's defaults
+     * (only the values, or with its recipe changes: `recipe: true`); `remove: true` then takes
+     * the variant out of the gallery.
+     */
+    mergeVariant: async ({ recipe = false, remove = false } = {}) => done(await app.mergeVariant(Boolean(recipe), Boolean(remove))),
+
+    /** A template's versions, newest first: `{ sha, date, what }`. */
+    templateHistory: (id) => app.templateHistory(String(id ?? '')),
+
+    /** A new project from a template as it was at version `sha` (from `templateHistory`). */
+    openTemplateVersion: async (id, sha) => {
+      await app.openTemplateVersion(String(id ?? ''), String(sha ?? ''));
+      return { opened: true };
+    },
+
+    /** Makes a template what it was at version `sha` again, for everyone (a new version). */
+    restoreTemplateVersion: async (id, sha) => done(await app.restoreTemplateVersion(String(id ?? ''), String(sha ?? ''))),
 
     /** Takes a template out of the gallery (its file stays, for projects made from it). */
     removeTemplate: async (id) => done(await app.removeTemplate(String(id ?? ''))),
