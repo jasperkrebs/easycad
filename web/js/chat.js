@@ -812,6 +812,18 @@ export function createChat(app) {
   }
 
   return {
+    /**
+     * The proxy to file things through (its address and the password), or null when the app
+     * talks to the Claude API with a key of its own, or no password is set.
+     */
+    proxy() {
+      const s = settings();
+      return s.mode === 'proxy' && s.proxyUrl && secret() ? { url: s.proxyUrl.replace(/\/+$/, ''), password: secret() } : null;
+    },
+
+    /** The app's GitHub repository (owner/name), or ''. */
+    repo: () => repo,
+
     /** Loads the saved chat and the proxy address the site was deployed with. */
     async start() {
       try {

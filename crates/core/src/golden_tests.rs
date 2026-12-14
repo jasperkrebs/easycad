@@ -26,7 +26,7 @@ use crate::eval::{Quality, evaluate};
 use crate::gcode::{self, Filament, Mode, Pellet, Profile};
 use easycad_lang::{Literal, set_values};
 
-const SPIRAL_DISC: &str = include_str!("../../../web/templates/spiral-disc.easycad");
+const SPIRAL_DISC: &str = include_str!("../../../fixtures/templates/spiral-disc.easycad");
 
 struct Case {
     fixture: &'static str,
@@ -433,7 +433,7 @@ fn the_lampshade_compensates_steep_overhangs_more_on_a_curve() {
     );
 }
 
-const THREAD: &str = include_str!("../../../web/templates/thread-connector.easycad");
+const THREAD: &str = include_str!("../../../fixtures/templates/thread-connector.easycad");
 
 /// The thread connector template against EasyGCode's thread connector: its defaults (M8,
 /// 20 mm, no brim); an M12 with a brim of its own layer height on the filament printer (the hop
@@ -561,7 +561,7 @@ fn spoon_recipe_matches_easygcode() {
     );
 }
 
-const STOOL: &str = include_str!("../../../web/templates/bend-stool.easycad");
+const STOOL: &str = include_str!("../../../fixtures/templates/bend-stool.easycad");
 
 /// The bend stool template against EasyGCode's bend stool (its seat, without legs): as it
 /// ships, one layer in volumetric flow mode; foaming over four layers at EasyGCode's set feed
@@ -807,7 +807,7 @@ fn toolpath_tuning_matches_the_hand_checked_fixture() {
     assert_matches(&body, fixture);
 }
 
-const LAMPSHADE_TEMPLATE: &str = include_str!("../../../web/templates/lampshade.easycad");
+const LAMPSHADE_TEMPLATE: &str = include_str!("../../../fixtures/templates/lampshade.easycad");
 const STEADY_ON: &str = "param steady     = true ";
 
 const COMPENSATION: &str = "param compensation = \"layer height\"";
@@ -922,7 +922,7 @@ fn lampshade_recipe_matches_easygcode() {
     );
 }
 
-const LAMP_TEMPLATE: &str = include_str!("../../../web/templates/lamp.easycad");
+const LAMP_TEMPLATE: &str = include_str!("../../../fixtures/templates/lamp.easycad");
 
 /// The lamp builder's first shade (`docs/lamp-builder.md`), set up as each of the lampshade's
 /// golden prints, prints EasyGCode's G-code too: its shade is the lampshade's arithmetic, its

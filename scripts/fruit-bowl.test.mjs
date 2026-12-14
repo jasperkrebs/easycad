@@ -8,7 +8,7 @@ import { FRUIT_BOWL_PROJECTS, isFruitBowlProject } from '../web/js/fruit-bowl.js
 import { rowsOf } from '../web/js/profile-editor.js';
 import { CoilCore } from '../web/js/coil-physics.js';
 
-const template = readFileSync(new URL('../web/templates/fruit-bowl.easycad', import.meta.url), 'utf8');
+const template = readFileSync(new URL('../fixtures/templates/fruit-bowl.easycad', import.meta.url), 'utf8');
 
 test('the template is the Fruit bowl, and its editor is for its profile', () => {
   const project = template.match(/^project "(.+)"/m)?.[1];

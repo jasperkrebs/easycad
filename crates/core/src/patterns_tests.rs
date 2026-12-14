@@ -4,8 +4,8 @@ use crate::eval::{Evaluation, Quality, evaluate};
 use crate::geom::P3;
 use easycad_lang::{Literal, set_values};
 
-const LAMPSHADE: &str = include_str!("../../../web/templates/lampshade.easycad");
-const LAMP: &str = include_str!("../../../web/templates/lamp.easycad");
+const LAMPSHADE: &str = include_str!("../../../fixtures/templates/lampshade.easycad");
+const LAMP: &str = include_str!("../../../fixtures/templates/lamp.easycad");
 
 fn lampshade(values: &[(&str, Literal)]) -> Evaluation {
     let v: Vec<(String, Literal)> = values

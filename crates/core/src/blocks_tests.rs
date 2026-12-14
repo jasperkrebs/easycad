@@ -575,7 +575,7 @@ none = stack(layer, 0)"#);
 #[test]
 fn every_lampshade_shade_prints_both_ways_up() {
     use easycad_lang::{Literal, set_values};
-    let template = include_str!("../../../web/templates/lampshade.easycad");
+    let template = include_str!("../../../fixtures/templates/lampshade.easycad");
     for shape in [
         "cone",
         "bell",
@@ -822,7 +822,7 @@ open =vase_revolve(profile, layer: 2, width: 3, flow: 10, tolerance: 0.1, flat_t
 #[test]
 fn the_vessel_rounds_its_bottom_into_the_wall_and_lifts_its_rim() {
     use easycad_lang::{Literal, set_values};
-    let template = include_str!("../../../web/templates/vessel.easycad");
+    let template = include_str!("../../../fixtures/templates/vessel.easycad");
     let run_with = |values: &[(&str, Literal)]| {
         let values: Vec<(String, Literal)> = values
             .iter()
@@ -883,7 +883,7 @@ fn the_vessel_rounds_its_bottom_into_the_wall_and_lifts_its_rim() {
 #[test]
 fn the_shaker_prints_a_container_and_a_lid_that_fits_it() {
     use easycad_lang::{Literal, set_values};
-    let template = include_str!("../../../web/templates/salt-shaker.easycad");
+    let template = include_str!("../../../fixtures/templates/salt-shaker.easycad");
     let run_with = |values: &[(&str, Literal)]| {
         let values: Vec<(String, Literal)> = values
             .iter()
@@ -1086,7 +1086,7 @@ fn the_shaker_prints_a_container_and_a_lid_that_fits_it() {
 #[test]
 fn the_lampshade_slices_along_the_surface_on_request() {
     use easycad_lang::{Literal, set_values};
-    let template = include_str!("../../../web/templates/lampshade.easycad");
+    let template = include_str!("../../../fixtures/templates/lampshade.easycad");
     let path_of = |slicing: &str| {
         let values = vec![
             ("shape".to_string(), Literal::Text("bell".into())),
@@ -1204,7 +1204,7 @@ mod wings {
     use crate::geom::P3;
     use easycad_lang::{Literal, set_values};
 
-    const TEMPLATE: &str = include_str!("../../../web/templates/lampshade.easycad");
+    const TEMPLATE: &str = include_str!("../../../fixtures/templates/lampshade.easycad");
     /// The E27 tube's nozzle radius: (40 mm thread + a 6 mm line) / 2.
     const R: f64 = 23.0;
     const PITCH: f64 = 2.5;

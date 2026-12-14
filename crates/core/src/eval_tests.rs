@@ -18,7 +18,7 @@ const TEMPLATES: [(&str, &str); 8] = [
     ),
     (
         "spiral-disc",
-        include_str!("../../../web/templates/spiral-disc.easycad"),
+        include_str!("../../../fixtures/templates/spiral-disc.easycad"),
     ),
     (
         "cut-cylinder",
@@ -30,7 +30,7 @@ const TEMPLATES: [(&str, &str); 8] = [
     ),
     (
         "thread-connector",
-        include_str!("../../../web/templates/thread-connector.easycad"),
+        include_str!("../../../fixtures/templates/thread-connector.easycad"),
     ),
     (
         "spoon",

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GLASSES, glassNumbers, glassRows, isGlassProject, maxInside } from '../web/js/glass.js';
 
-const template = readFileSync(new URL('../web/templates/champagne-glass.easycad', import.meta.url), 'utf8');
+const template = readFileSync(new URL('../fixtures/templates/champagne-glass.easycad', import.meta.url), 'utf8');
 
 test('the template opens with the Flute, and is the glass', () => {
   assert.ok(isGlassProject({ project: template.match(/^project "(.+)"/m)?.[1] }));

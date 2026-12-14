@@ -1,0 +1,110 @@
+easycad 0.1
+project "Fruit bowl"
+printer "Ginger G1"
+note "A footed bowl in one line, vase mode: up the foot, in to the waist and out over the dish to the rim, open through the middle. The printed layers are its rings. Draw its profile in the settings window: radius to the bead's middle against height, each handle smooth, a corner or with its own tangent arms."
+note "The dish runs nearly flat, so its wall overhangs far: where it leans, each turn rises less than a layer (or prints wider) and is still extruded for a whole layer, as the Lampshade's compensation; or slice along the surface (experimental), each turn a layer along the wall. Where it runs flat the flow can drop and the fan come up. A brim round the first turn gets the pellet extruder going."
+
+group "Shape"
+param height   = 120 mm in 20..1000 step 1    "Height"
+param profile  = [[0, 82], [0.08, 74], [0.28, 30], [0.36, 27], [0.45, 45], [0.7, 140], [1, 247]] "Profile: [height 0..1, radius to the bead's middle, how the curve passes: 0 smooth, 1 corner, 2 tangents (slope in, out, arm in, out)]"
+
+group "Overhangs"
+param max_overhang = 70 deg in 10..89 step 1  "Warn past (from upright)"
+param slicing      = "height" of ["height", "surface"] "Slicing (surface: along the wall, experimental)"
+param compensation = "layer height" of ["layer height", "width", "off"] "Compensation"
+param strength     = 86 %   in 0..500         "Strength (over 100 %: closer than the lean asks)"  when slicing = "height" and not compensation = "off"
+param surface_strength = 0 % in 0..100        "Strength along the surface"  when slicing = "surface" and not compensation = "off"
+param steep        = 0.85   in 0..4 step 0.1  "Steep curve (0: even; more: less when shallow, more when steep)"  when not compensation = "off"
+param pivot        = 73 deg in 5..85 step 1   "Steep curve pivot (as now at this angle)"  when steep and not compensation = "off"
+param max_width    = 2.5    in 1..5 step 0.1  "Max line width (× the line)"  when compensation = "width"
+
+group "Where it runs flat"
+param flat_from = 60 deg   in 0..89 step 1    "From (lean from upright; full at 90°)"
+param flat_flow = 0        in 0..400          "Flow there (mm³/s, 0: as the wall)"
+param fan       = 30 %     in 0..100          "Part fan"
+param fan_flat  = 100 %    in 0..100          "Part fan there"
+param fan_from  = 5 mm     in 0..200 step 1   "Fan from height"
+
+group "Print"
+param line      = 6 mm     in 1..12 step 0.1  "Line width"
+param layer     = 2.5 mm   in 0.3..6 step 0.1 "Layer height"
+param flow      = 120      in 1..400          "Flow (mm³/s)"
+param tolerance = 0.1 mm   in 0.01..1         "Chord tolerance"
+
+group "Start"
+param start     = "flat ring" of ["flat ring", "ramp"] "First layer"
+param first_h   = 2.5 mm   in 0.5..6 step 0.1 "First layer height"  when start = "flat ring"
+param first_extrusion = 100 % in 50..200      "First layer extrusion"  when start = "flat ring"
+param steady    = true                        "Steady start (pellets)"  when start = "ramp"
+param brim      = true                        "Brim"
+param brim_lines = 4       in 1..60 step 1    "Brim lines"  when brim
+param brim_width = 0 mm    in 0..15 step 0.1  "Brim line width (0: the wall's)"  when brim
+param brim_layer = 0 mm    in 0..10 step 0.05 "Brim layer height (0: the first layer's)"  when brim
+param brim_flow  = 0       in 0..400 step 0.1 "Brim flow (mm³/s, 0: the wall's)"  when brim
+param brim_extrusion = 100 % in 10..300       "Brim extrusion"  when brim
+
+# ---- The profile: a curve through the rows (each smooth, level at both ends and never
+# overshooting a point; a corner; or along its own tangents: table_graph), read every half
+# millimetre of height. A profile with no rows is a 100 mm cylinder.
+rows     = pick(greater(count(flatten(profile)), 0.5), profile, [[0, 50], [1, 50]])
+n        = max(2, ceil(height * 2)) + 1
+pz       = range(0, height, n)
+pr       = max(line / 2, table_graph(rows, pz / height))
+# Each piece's lean from upright (°, outward +), at its middle; and its length along the wall.
+seg_n    = n - 1
+dr       = item(pr, series(1, 1, seg_n)) - item(pr, series(0, 1, seg_n))
+dz       = item(pz, series(1, 1, seg_n)) - item(pz, series(0, 1, seg_n))
+seg_l    = atan2(dr, dz)
+seg_mid  = (item(pz, series(1, 1, seg_n)) + item(pz, series(0, 1, seg_n))) / 2
+seg_len  = sqrt(dr ^ 2 + dz ^ 2)
+along    = flatten([[0], accumulate(seg_len)])
+along_mid = (item(along, series(1, 1, seg_n)) + item(along, series(0, 1, seg_n))) / 2
+steepest = item(bounds(abs(seg_l)), 1)
+
+# Printed on a flat first ring (its own layer, below) or ramping up from the bed.
+flat_ring = less(abs(index_of(["flat ring", "ramp"], start)), 0.5)
+z0       = pick(flat_ring, first_h, 0)
+wall     = polyline(point(pr, 0, pz + z0))
+
+# ---- Turn by turn, as the Lampshade's: where the wall leans, a shorter rise squeezing the bead
+# (each turn still extruded for a whole layer), or a wider bead; the extra (1 − cos, or 1/cos − 1)
+# scaled by (lean / pivot)^steep. Along the surface each turn steps a layer along the wall, so its
+# own strength starts at 0; there the turn's fields read z as the distance along the wall.
+surface  = less(abs(index_of(["height", "surface"], slicing) - 1), 0.5)
+comp     = index_of(["layer height", "width", "off"], compensation)
+by_layer = less(abs(comp), 0.5)
+by_width = less(abs(comp - 1), 0.5)
+lean_at  = pick(surface, graph(along_mid, seg_l, z), graph(seg_mid, seg_l, z - z0))
+c        = max(0.05, cos(abs(lean_at)))
+curve    = (1 - less(abs(comp - 2), 0.5)) * pick(surface, surface_strength, strength) * (min(abs(lean_at), 89) / pivot) ^ steep
+width    = pick(by_width, min(20, line * min(max_width, 1 + curve * (1 / c - 1))), line)
+squeeze  = pick(by_layer, max(0.05, 1 - curve * (1 - c)), 1)
+rise     = layer * squeeze
+# Where it runs flat: blending in from `flat_from` to 90°.
+flat_at  = smoothstep(clamp((abs(lean_at) - flat_from) / max(1, 90 - flat_from), 0, 1))
+flow_at  = pick(greater(flat_flow, 0), flow + flat_at * (flat_flow - flow), flow)
+bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
+
+# ---- The first layer: a flat ring on the bed under the foot, first_h thick at its own extrusion;
+# the spiral's opening turn climbs onto it while the plastic ramps up. Or the spiral from the bed.
+# The ring's last bead runs out to nothing as it closes onto its own start.
+r0       = item(pr, 0)
+ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r0)) * 6.2832 * r0 / line, 0, 1)
+ring     = toolpath([circle(r0, tolerance)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
+path     = pick(flat_ring, join([ring, bowl]), bowl)
+
+# ---- The part fan: off below `fan_from`, then the wall's level, up to its own where it runs flat
+# (the lean by height, whichever way it's sliced).
+lean_h   = graph(seg_mid, seg_l, z - z0)
+flat_h   = smoothstep(clamp((abs(lean_h) - flat_from) / max(1, 90 - flat_from), 0, 1))
+fanned   = path |> fan(level: greater(z, fan_from) * (fan + flat_h * (fan_flat - fan)))
+  |> require(less(steepest, max_overhang + 0.001), "The wall leans past the warning in places (red in the editor): its turns overhang far; check the compensation, or try slicing along the surface", warn: true)
+  |> require(less(item(bounds(pr), 1) * 2 + line, 1000), "Wider than the Ginger's bed", warn: true)
+
+# The brim, round the first turn and printed before it: the pellet extruder gets going on it.
+printed  = pick(brim, brim(fanned, lines: brim_lines, width: brim_width, layer: brim_layer, flow: brim_flow, extrusion: brim_extrusion), fanned)
+
+shape    = revolve(wall)
+export shape as "fruit-bowl.step"
+show printed
+print printed

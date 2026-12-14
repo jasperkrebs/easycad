@@ -1,0 +1,174 @@
+easycad 0.1
+project "Nutcracker"
+printer "Ginger G1"
+note "A cap and a key that screws into it: put a nut in the cap, screw the key down onto it until it cracks. Two prints from one set of settings, each centred on the bed with its own G-code file, each one continuous line: a flat spiral bottom, a fillet, then the wall in vase mode, whose layer height is the thread's pitch, so every turn lays one turn of thread."
+note "The key is a threaded tube as long as the cap is deep and a bit more; above it the tube flattens gradually (round to a flat stadium shape, along an S-curve or straight) into a broad flat handle, like the bow of a large key. The handle is as wide as keeps every layer as long as the tube's (or your own width); at its thinnest, two lines thick, its walls meet into one solid blade."
+note "The cap sits one line width outside the key, plus the fit. Both spirals turn the same way, so the key screws in closed end first, as it prints."
+note "The bottoms take the force, so each is tied to its wall by a cross: as soon as the wall is a layer up from the bottom (part way up the fillet), the line runs in to the middle and back out, flat on the bottom's spiral, four times (or as many as set, for the cap and the key each; each spoke as long as keeps its tip clear of the others', one runs right across); or, instead, it spirals in to the middle and back out between, a second bottom in one line. More of them, a layer up each, on top of each other, if set. The fillets and the flattening lean, so their layers come closer (overhang compensation by layer height); the threads stay exactly a pitch a turn."
+
+group "Thread"
+param thread_d   = 80 mm   in 20..300 step 0.5   "Thread diameter (the key's inside)"
+param pitch      = 2.5 mm  in 0.5..5 step 0.05   "Pitch (= layer height)"
+param fit        = 0 mm    in -2..2 step 0.05    "Fit (+ looser, − tighter)"
+
+group "Cap"
+param cap_h      = 80 mm   in 20..300 step 0.5   "Cap height"
+param cap_fillet = 8 mm    in 1..60              "Cap bottom fillet"
+
+group "Key"
+param key_thread = 90 mm   in 20..400 step 0.5   "Threaded length (goes into the cap)"
+param key_fillet = 8 mm    in 1..60              "Key bottom fillet (the end that presses the nut)"
+param flatten    = 80 mm   in 10..400 step 1     "Flattening (round to flat)"
+param flat_curve = "smooth" of ["smooth", "linear"] "Flattening curve"
+param handle_len = 60 mm   in 0..400 step 1      "Handle length (flat)"
+param handle_w   = 0 mm    in 0..600 step 1      "Handle width (0: as long round as the tube)"
+param handle_t   = 0 mm    in 0..200 step 0.5    "Handle thickness (0: solid, its two walls a line apart)"
+
+group "Bottom"
+param cap_tie    = "spokes" of ["spokes", "spiral"] "Cap: tied to the wall by"
+param cap_spokes = 4       in 0..12 step 1       "Cap: spokes (4: a cross; 0: none)"  when cap_tie = "spokes"
+param cap_crosses = 1      in 1..5 step 1        "Cap: how many, on top of each other"
+param key_tie    = "spokes" of ["spokes", "spiral"] "Key: tied to the wall by"
+param key_spokes = 4       in 0..12 step 1       "Key: spokes (4: a cross; 0: none)"  when key_tie = "spokes"
+param key_crosses = 1      in 1..5 step 1        "Key: how many, on top of each other"
+
+group "Print"
+param line       = 6 mm    in 1..12 step 0.1     "Line width"
+param flow       = 20      in 1..400             "Flow (mm³/s)"
+param disc_extrusion = 100 % in 50..200          "Bottom extrusion"
+param wall_extrusion = 100 % in 50..200          "Wall extrusion"
+
+group "Overhangs"
+param compensation = "layer height" of ["layer height", "off"] "Compensation (the fillets and the flattening)"
+param strength   = 86 %    in 0..500             "Strength (over 100 %: closer than the lean asks)"  when compensation = "layer height"
+param steep      = 0.85    in 0..4 step 0.1      "Steep curve (0: even; more: less when shallow, more when steep)"  when compensation = "layer height"
+param pivot      = 73 deg  in 5..85 step 1       "Steep curve pivot (as now at this angle)"  when steep
+param flat_strength = 86 % in 0..500             "Flattening: strength (each point by its own lean; over 100 %: closer than the lean asks)"  when compensation = "layer height"
+param hand_top   = "uneven" of ["uneven", "flat"] "Flattening: the handle's top (uneven: straight parts at the full layer, the overhangs fall behind; flat: the straight parts make it up)"  when compensation = "layer height"
+
+# ---- Sizes. The key's wall runs half a line outside its thread diameter (its inside face on the
+# thread), the cap's one line and the fit further out. Heights on whole layers (the pitch).
+key_r    = thread_d / 2 + line / 2
+cap_r    = key_r + line + fit
+cap_wh   = max(2, round(cap_h / pitch)) * pitch
+key_th   = max(2, round(key_thread / pitch)) * pitch
+hand_h   = round(handle_len / pitch) * pitch
+key_wh   = key_th + flat_h + hand_h
+# Fillets that leave room for the flat spiral inside them.
+# On whole layers, so the straight wall above starts and ends on whole layers too (the key's
+# tube meets the flattening at exactly its height, no squeezed layer between).
+cap_fil  = max(1, round(min(cap_fillet, min((cap_wh - pitch) * 0.95, cap_r - 2 * line)) / pitch)) * pitch
+key_fil  = max(1, round(min(key_fillet, min((key_th - pitch) * 0.95, key_r - 2 * line)) / pitch)) * pitch
+# The handle, by its bead's middle: solid (0, as it ships), half a line either side of the middle,
+# so its two walls are a line apart and touch, whatever the line; or half its thickness less half
+# a line (at least half a line), and as wide as keeps the length round the tube's
+# (a stadium: two straights and two half circles), or the width set.
+hand_ry  = pick(greater(handle_t, 0), max(line / 2, (handle_t - line) / 2), line / 2)
+same_rx  = max(hand_ry, (2 * pi * key_r - 2 * pi * hand_ry) / 4 + hand_ry)
+hand_rx  = pick(greater(handle_w, 0), max(hand_ry, (handle_w - line) / 2), same_rx)
+# The flattening, on whole layers, and never so short its sides would lean past about 70° (an
+# S-curve's steepest is 1.5 times its average): the layers couldn't stack.
+flat_d   = max(abs(key_r - hand_ry), abs(hand_rx - key_r))
+flat_h   = max(max(1, round(flatten / pitch)), ceil(0.55 * flat_d / pitch)) * pitch
+
+# ---- Overhang compensation by layer height, as the Lampshade's: where the wall leans (the
+# fillets, the flattening) layers come closer, pitch × (1 − strength × (lean / pivot)^steep ×
+# (1 − cos lean)), each still extruded for a whole layer; where it's straight (the threads) every
+# layer is exactly the pitch. The lean at height z: up a quarter-circle fillet of radius f from the
+# flat bottom (at `pitch`), from flat to straight. The flattening leans differently all round (the
+# sides moving in, the ends moving out, the corners hardly): there each point of a layer is paced
+# by its own lean (`contour(…, across: true)`), so the layers come closer only where the wall
+# overhangs; flat where it starts and ends, leaning a little between.
+comp     = less(abs(index_of(["layer height", "off"], compensation)), 0.5) * strength
+cap_h0   = clamp(z - pitch, 0, cap_fil)
+cap_lean = atan2(cap_fil - cap_h0, sqrt(max(0.000001, cap_fil ^ 2 - (cap_fil - cap_h0) ^ 2)))
+key_h0   = clamp(z - pitch, 0, key_fil)
+key_fl   = atan2(key_fil - key_h0, sqrt(max(0.000001, key_fil ^ 2 - (key_fil - key_h0) ^ 2)))
+key_lean = key_fl * less(z, key_th)
+cap_lay  = pitch * max(0.05, 1 - comp * (min(cap_lean, 89) / pivot) ^ steep * (1 - cos(cap_lean)))
+key_lay  = pitch * max(0.05, 1 - comp * (min(key_lean, 89) / pivot) ^ steep * (1 - cos(key_lean)))
+
+# Sections: closed curves with their seam at the back (+Y), where the bottom spiral ends and the
+# wall starts; every section the same number of points, so they line up layer to layer.
+unit     = circle(1) |> rotate(90) |> resample(160)
+fz       = series(0, 1, 25) / 24
+
+# ---- The cap: a quarter-circle fillet from the flat bottom up to straight, then straight up.
+cap_flat = cap_r - cap_fil
+cap_fr   = cap_flat + sqrt(cap_fil ^ 2 - (cap_fil - fz * cap_fil) ^ 2)
+cap_fils = unit |> scale(cap_fr) |> move(z: pitch + fz * cap_fil)
+cap_top  = unit |> scale(cap_r) |> move(z: cap_wh)
+cap_shape = loft(flatten([cap_fils, [cap_top]]))
+# Sliced in two, so the thread is exactly a pitch a turn: the fillet in compensated steps fitted
+# to its own height, the straight wall at the pitch (stretched a hair to whole layers).
+cap_fil_s = loft(cap_fils)
+cap_str_s = loft([item(cap_fils, 24), cap_top])
+# (Each piece's first layer is the last one's top: left out.)
+cap_l2   = contour(cap_str_s, pitch)
+cap_lays = flatten([contour(cap_fil_s, cap_lay), item(cap_l2, series(1, 1, count(cap_l2) - 1))])
+cap_wall = spiralize(cap_lays, width: line, flow: flow, flat_top: false, ramp: false)
+  |> bead(layer: pitch) |> adjust(extrude: wall_extrusion)
+# The bottom: rings one line apart from the fillet's foot inward, linked into a spiral from the
+# centre out: its last turn widens onto the fillet's foot and ends on the seam, where the wall starts.
+cap_rings = rings(unit |> scale(cap_flat), line)
+cap_disc = toolpath(link_rings(reverse(cap_rings), "spiral", line), width: line, layer: pitch, flow: flow) |> adjust(extrude: disc_extrusion)
+# The cross: as soon as the wall is a layer up from the bottom (part way up the fillet), the line
+# runs in to the middle and back out `cap_spokes` times, flat on the bottom, tying its spiral to
+# the wall; more crosses each a layer up, on the one below (all from the seam's angle, so they stack).
+# Each spoke as long as keeps its tip clear of the others' (one spoke: across to the opposite wall).
+cap_base  = join([cap_disc, cap_wall])
+cap_sp    = less(abs(index_of(["spokes", "spiral"], cap_tie) - 1), 0.5)
+cap_n     = pick(cap_sp, 0, cap_spokes)
+cap_x     = spokes(cap_base, height: 2 * pitch, count: cap_n, width: line, angle: 90, layers: cap_crosses, layer: pitch)
+# Or a second bottom: in to the middle and back out in one line, on top of the first (and more,
+# each a layer up).
+cap_s    = spiral_tie(cap_base, height: 2 * pitch, width: line, count: cap_sp * cap_crosses, layer: pitch)
+cap      = pick(cap_sp, cap_s, cap_x)
+
+# ---- The key, printed its pressing end down: the fillet, the threaded tube, then flattening
+# from round into the handle's stadium (along an S-curve or straight), then the flat handle.
+key_flat = key_r - key_fil
+key_fr   = key_flat + sqrt(key_fil ^ 2 - (key_fil - fz * key_fil) ^ 2)
+key_fils = unit |> scale(key_fr) |> move(z: pitch + fz * key_fil)
+key_tube = unit |> scale(key_r) |> move(z: key_th)
+hand     = rectangle(2 * hand_rx, 2 * hand_ry, radius: hand_ry) |> rotate(90) |> resample(160)
+ft       = series(1, 1, 24) / 24
+fb       = pick(index_of(["smooth", "linear"], flat_curve), ft, smoothstep(ft))
+key_morph = tween(unit |> scale(key_r), hand, fb) |> move(z: key_th + ft * flat_h)
+key_hand = hand |> move(z: key_wh)
+key_shape = loft(flatten([key_fils, [key_tube], key_morph, pick(greater(hand_h, 0), [key_hand], [])]))
+# Sliced in pieces, so the thread is exactly a pitch a turn: the fillet in compensated steps fitted
+# to its height, the threaded tube at the pitch, then the flattening and the handle together,
+# each point paced by its own lean (straight: the pitch; leaning: closer). Uneven at the top: the
+# points that overhang fall behind and the handle's top edge is lower there; flat: every point
+# ends on the top, the straight parts making it up where the flattening leans.
+key_fil_s = loft(key_fils)
+key_tub_s = loft([item(key_fils, 24), key_tube])
+# (The handle in sections as close as the flattening's, so the smooth loft stays straight.)
+hand_n   = max(1, ceil(hand_h / (flat_h / 24)))
+key_hands = hand |> move(z: key_th + flat_h + hand_h * series(1, 1, hand_n) / hand_n)
+key_mh_s = loft(flatten([[key_tube], key_morph, pick(greater(hand_h, 0), key_hands, [])]))
+key_l2   = contour(key_tub_s, pitch)
+flat_comp = less(abs(index_of(["layer height", "off"], compensation)), 0.5) * flat_strength
+key_l3   = contour(key_mh_s, pitch, pace: flat_comp, steep: steep, pivot: pivot, across: true, flat_top: less(abs(index_of(["uneven", "flat"], hand_top) - 1), 0.5))
+key_lays = flatten([contour(key_fil_s, key_lay), item(key_l2, series(1, 1, count(key_l2) - 1)), item(key_l3, series(1, 1, count(key_l3) - 1))])
+key_wall = spiralize(key_lays, width: line, flow: flow, flat_top: false, ramp: false)
+  |> bead(layer: pitch) |> adjust(extrude: wall_extrusion)
+key_rings = rings(unit |> scale(key_flat), line)
+key_disc = toolpath(link_rings(reverse(key_rings), "spiral", line), width: line, layer: pitch, flow: flow) |> adjust(extrude: disc_extrusion)
+key_base  = join([key_disc, key_wall])
+key_sp    = less(abs(index_of(["spokes", "spiral"], key_tie) - 1), 0.5)
+key_n     = pick(key_sp, 0, key_spokes)
+key_x     = spokes(key_base, height: 2 * pitch, count: key_n, width: line, angle: 90, layers: key_crosses, layer: pitch)
+# Or a second bottom: in to the middle and back out in one line, on top of the first (and more,
+# each a layer up).
+key_s    = spiral_tie(key_base, height: 2 * pitch, width: line, count: key_sp * key_crosses, layer: pitch)
+key      = pick(key_sp, key_s, key_x)
+  |> require(1 - less(key_th + pitch, cap_wh), "The threaded length is shorter than the cap is deep: screwed all the way down, the key's flattening would hit the cap's rim", warn: true)
+  |> require(less(atan2(1.5 * max(abs(key_r - hand_ry), abs(hand_rx - key_r)), flat_h), 60), "The flattening leans more than 60°: make it longer", warn: true)
+
+# Both on the bed's centre, each its own G-code file. Shown together: the key in the cap, on its floor.
+key_shown = key_shape |> move(z: pitch)
+show cap_shape, key_shown
+print cap
+print key

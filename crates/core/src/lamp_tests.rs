@@ -3,7 +3,7 @@
 use crate::eval::{Evaluation, Quality, Severity, evaluate};
 use easycad_lang::{Literal, add_part, set_between, set_values};
 
-const LAMP: &str = include_str!("../../../web/templates/lamp.easycad");
+const LAMP: &str = include_str!("../../../fixtures/templates/lamp.easycad");
 
 fn run(src: &str) -> Evaluation {
     evaluate(src, Quality::Final)
@@ -268,7 +268,7 @@ fn marks_lead_to_each_shades_own_settings() {
         .filter_map(|m| m.label.as_deref())
         .collect();
     assert_eq!(tube_marks, ["Start"], "a tube is one straight piece");
-    let lampshade = include_str!("../../../web/templates/lampshade.easycad");
+    let lampshade = include_str!("../../../fixtures/templates/lampshade.easycad");
     let e = run(lampshade);
     assert!(
         e.marks
@@ -456,7 +456,7 @@ fn a_closed_end_runs_from_its_disc_into_the_wall_without_a_step() {
     use Literal::{Bool, Number, Text};
     // The lamp's shade, and the single lampshade (the same arithmetic, its own names); the last
     // rows with the shade's own layer height and line width.
-    let lampshade = include_str!("../../../web/templates/lampshade.easycad");
+    let lampshade = include_str!("../../../fixtures/templates/lampshade.easycad");
     for ((slicing, comp, layer, shade_layer, shade_line), (template, part)) in [
         ("height", "layer height", 0.0, 0.0, 0.0),
         ("height", "width", 0.0, 0.0, 0.0),
@@ -528,7 +528,7 @@ fn a_closed_end_runs_from_its_disc_into_the_wall_without_a_step() {
 #[test]
 fn a_closed_ends_fillet_meets_a_curved_wall_tangent() {
     use Literal::{Bool, Number, Text};
-    let lampshade = include_str!("../../../web/templates/lampshade.easycad");
+    let lampshade = include_str!("../../../fixtures/templates/lampshade.easycad");
     for (template, part) in [(LAMP, "main."), (lampshade, "")] {
         let own = |name: &str| format!("{part}{name}");
         let src = set_values(
@@ -599,7 +599,7 @@ fn a_brim_is_a_print_aid_that_nothing_runs_into() {
     );
 }
 
-const LAMPSHADE: &str = include_str!("../../../web/templates/lampshade.easycad");
+const LAMPSHADE: &str = include_str!("../../../fixtures/templates/lampshade.easycad");
 
 /// One turn of a vase-mode spiral as printed: where it starts, how far the next one starts
 /// above it, its line width and the layer height its bead is extruded for.
@@ -839,7 +839,7 @@ fn a_cone_in_outs_fillets_meet_its_lines_without_a_kink() {
         Some(crate::value::Value::Number(n)) => *n,
         other => panic!("{other:?}"),
     };
-    let lampshade = include_str!("../../../web/templates/lampshade.easycad");
+    let lampshade = include_str!("../../../fixtures/templates/lampshade.easycad");
     for (template, part, end) in [(LAMP, "main.", "end_straight"), (lampshade, "", "lip")] {
         let own = |name: &str| format!("{part}{name}");
         let src = set_values(
@@ -886,7 +886,7 @@ fn a_bell_in_out_can_run_straight_at_its_widest() {
             .collect::<Vec<f64>>(),
         other => panic!("{other:?}"),
     };
-    let lampshade = include_str!("../../../web/templates/lampshade.easycad");
+    let lampshade = include_str!("../../../fixtures/templates/lampshade.easycad");
     for (template, part, end) in [(LAMP, "main.", "end_straight"), (lampshade, "", "lip")] {
         let own = |name: &str| format!("{part}{name}");
         for (band, extra) in [(60.0, ""), (0.0, ""), (60.0, "closed"), (60.0, "end")] {
@@ -951,7 +951,7 @@ fn a_cone_in_out_can_run_straight_at_its_widest_with_filleted_corners() {
             .collect::<Vec<f64>>(),
         other => panic!("{other:?}"),
     };
-    let lampshade = include_str!("../../../web/templates/lampshade.easycad");
+    let lampshade = include_str!("../../../fixtures/templates/lampshade.easycad");
     for (template, part, end) in [(LAMP, "main.", "end_straight"), (lampshade, "", "lip")] {
         let own = |name: &str| format!("{part}{name}");
         for (band, extra) in [(50.0, ""), (0.0, ""), (50.0, "closed"), (50.0, "end")] {
@@ -1016,7 +1016,7 @@ fn a_cone_in_out_can_run_straight_at_its_widest_with_filleted_corners() {
 #[test]
 fn an_open_tops_last_turn_keeps_the_pitch() {
     use Literal::{Bool, Number, Text};
-    let lampshade = include_str!("../../../web/templates/lampshade.easycad");
+    let lampshade = include_str!("../../../fixtures/templates/lampshade.easycad");
     let src = set_values(
         lampshade,
         &[
@@ -1066,10 +1066,10 @@ fn the_brim_has_its_own_extrusion() {
     use crate::gcode::{self, Profile};
     use Literal::{Bool, Number};
     let templates = [
-        include_str!("../../../web/templates/lampshade.easycad"),
+        include_str!("../../../fixtures/templates/lampshade.easycad"),
         LAMP,
-        include_str!("../../../web/templates/bend-stool.easycad"),
-        include_str!("../../../web/templates/thread-connector.easycad"),
+        include_str!("../../../fixtures/templates/bend-stool.easycad"),
+        include_str!("../../../fixtures/templates/thread-connector.easycad"),
     ];
     for template in templates {
         let moves = |pct: f64| -> Vec<(String, f64)> {

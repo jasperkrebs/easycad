@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { isSketcherSettings, sketcherToValues, valuesToSketcher } from '../web/js/sketcher.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/sketcher/${name}.json`, import.meta.url), 'utf8'));
-const template = readFileSync(new URL('../web/templates/petal.easycad', import.meta.url), 'utf8');
+const template = readFileSync(new URL('../fixtures/templates/petal.easycad', import.meta.url), 'utf8');
 const params = [...template.matchAll(/^param\s+(\w+)\s*=/gm)].map((m) => m[1]);
 
 test("the sketcher's files are told from EasyCAD's own settings", () => {

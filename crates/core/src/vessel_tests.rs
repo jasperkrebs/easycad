@@ -5,7 +5,7 @@ use crate::eval::{Evaluation, Quality, evaluate};
 use crate::toolpath::Toolpath;
 use easycad_lang::{Literal, set_values};
 
-const TEMPLATE: &str = include_str!("../../../web/templates/vessel.easycad");
+const TEMPLATE: &str = include_str!("../../../fixtures/templates/vessel.easycad");
 
 /// The vessel as printed on the Ginger: a 6 mm layer, a 9 mm line and a 1 mm fillet.
 fn vessel(values: &[(&str, f64)]) -> Evaluation {
