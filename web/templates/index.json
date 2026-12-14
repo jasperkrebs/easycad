@@ -1,0 +1,21 @@
+{
+  "templates": [
+    {"id":"lampshade","name":"Lampshade"},
+    {"id":"lamp","name":"Lamp"},
+    {"id":"petal","name":"Petal"},
+    {"id":"coil","name":"Coil"},
+    {"id":"champagne-glass","name":"Champagne glass"},
+    {"id":"fruit-bowl","name":"Fruit bowl"},
+    {"id":"spiral-wall-lamp","name":"Spiral wall lamp"},
+    {"id":"logo","name":"Ampersand logo"},
+    {"id":"vessel","name":"Vessel"},
+    {"id":"salt-shaker","name":"Salt & pepper shaker"},
+    {"id":"nutcracker","name":"Nutcracker"},
+    {"id":"coat-hanger","name":"Coat hanger"},
+    {"id":"pedestal-table","name":"Pedestal table"},
+    {"id":"bend-stool","name":"Bend stool"},
+    {"id":"thread-connector","name":"Thread connector"},
+    {"id":"spiral-disc","name":"Spiral disc"}
+  ],
+  "removed": []
+}

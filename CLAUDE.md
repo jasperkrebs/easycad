@@ -43,7 +43,7 @@ node scripts/smoke-test.cjs [dir]  # headless Chromium, phone + desktop; screens
 node scripts/agent-test.cjs [dir]  # the Chat tab against a scripted stand-in for the AI
 node scripts/request-test.cjs [dir]  # feature requests: filed, shipped, the chat carries on
 node scripts/render-test.cjs [dir]   # the Render view: fittings, a path-traced render (slow on a software GPU)
-node --test agent-proxy/worker.test.mjs scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs cloud-connector/server.test.mjs cloud-connector/node.test.mjs   # the AI proxy, feature requests, printers, list settings, the sketcher's files, the Petal's editors, the Coil's physics, the glass's editor, the Fruit bowl's, the lamp's fittings, the plan's light and the agents' connectors (desktop and claude.ai)
+node --test agent-proxy/worker.test.mjs scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs cloud-connector/server.test.mjs cloud-connector/node.test.mjs scripts/template-changes.test.mjs   # the AI proxy, feature requests, printers, list settings, the sketcher's files, the Petal's editors, the Coil's physics, the glass's editor, the Fruit bowl's, the lamp's fittings, the plan's light and the agents' connectors (desktop and claude.ai)
 node --test scripts/prints.test.mjs   # the owner's approved prints still make their G-code (needs scripts/build-web.sh)
 python3 scripts/hand-checked-fixtures.py --check   # hand-checked G-code fixtures up to date
 FUZZ_CASES=5000 cargo test --release -p easycad-core --test fuzz   # a long round of damaged recipes (40 run with every `cargo test`)
@@ -59,7 +59,8 @@ request that changes the app (`web/`, but not only `web/templates/`) also runs t
 yourself before a UI change, and look at the smoke-test screenshots.
 
 **Which checks a change needs** (keep it quick: the full set only for app changes):
-- **A recipe or template** (`web/templates/`, `fixtures/recipes/`, recipe docs): `cargo test
+- **A recipe or template** (`web/templates/`, `fixtures/recipes/`, recipe docs; tests read frozen
+  copies in `fixtures/templates/`, update the copy when a recipe change should be tested, `docs/templates.md`): `cargo test
   --workspace` (it opens and prints every template, `templates_tests.rs`, in seconds). No smoke
   test, no web build.
 - **The engine or the language** (`crates/`): the Rust checks and tests, then

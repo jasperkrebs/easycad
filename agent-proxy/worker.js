@@ -38,6 +38,10 @@ const MAX_OPEN_REQUESTS = 5;
 const REQUEST_MARKER = '<!-- easycad-feature-request v1';
 const MAX_TITLE = 140;
 const MAX_ISSUE_BODY = 20000;
+/** Template changes from the app (docs/templates.md): the marker, their size and how many may wait. */
+const CHANGE_MARKER = '<!-- easycad-template-change v1';
+const MAX_CHANGE_BODY = 60000;
+const MAX_OPEN_CHANGES = 10;
 
 export default {
   /**
@@ -75,6 +79,7 @@ export default {
       return json({ ok: true }, 200, cors);
     }
     if (request.method === 'POST' && url.pathname === '/feature-request') return fileFeatureRequest(request, env, cors);
+    if (request.method === 'POST' && url.pathname === '/template-change') return fileTemplateChange(request, env, cors);
     if (request.method !== 'POST' || !PATHS.has(url.pathname)) {
       return failure(404, 'not_found_error', `the proxy only forwards ${[...PATHS].join(' and ')}`, cors);
     }
@@ -178,6 +183,55 @@ async function fileFeatureRequest(request, env, cors) {
     });
     if (!r.ok) return failure(502, 'api_error', `GitHub answered ${r.status} when filing the request`, cors);
     const issue = await r.json();
+    return json({ number: issue.number, url: issue.html_url }, 201, cors);
+  } catch {
+    return failure(502, 'api_error', 'GitHub could not be reached', cors);
+  }
+}
+
+/**
+ * Files a template change from the app (web/js/template-changes.js) as an issue labelled
+ * `template-change`; the Template change workflow publishes it (docs/templates.md).
+ * @param {Request} request
+ * @param {{ GITHUB_TOKEN?: string, GITHUB_REPO?: string }} env
+ * @param {Record<string, string>} cors
+ */
+async function fileTemplateChange(request, env, cors) {
+  const repo = String(env.GITHUB_REPO || '');
+  if (!env.GITHUB_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    return failure(501, 'not_configured', 'template changes are not set up on this proxy (docs/templates.md)', cors);
+  }
+  let body;
+  try {
+    body = JSON.parse(await request.text());
+  } catch {
+    return failure(400, 'invalid_request_error', 'the request is not JSON', cors);
+  }
+  const title = typeof body?.title === 'string' ? body.title : '';
+  const text = typeof body?.body === 'string' ? body.body : '';
+  if (!/^Template: (update|add|delete) [a-z0-9][a-z0-9-]{0,62}$/.test(title) || !text.startsWith(CHANGE_MARKER) || text.length > MAX_CHANGE_BODY) {
+    return failure(400, 'invalid_request_error', 'not a template change from the EasyCAD app', cors);
+  }
+  const headers = {
+    Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'easycad-agent',
+  };
+  try {
+    const r = await fetch(`${GITHUB_API}/repos/${repo}/issues?labels=template-change&state=open&per_page=100`, { headers });
+    if (!r.ok) return failure(502, 'api_error', `GitHub answered ${r.status} when listing template changes`, cors);
+    const open = (await r.json()).filter((i) => !i.pull_request);
+    if (open.length >= MAX_OPEN_CHANGES) {
+      return failure(429, 'rate_limit_error', `${open.length} template changes are still being published; wait until some are live`, cors);
+    }
+    const made = await fetch(`${GITHUB_API}/repos/${repo}/issues`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ title, body: text, labels: ['template-change'] }),
+    });
+    if (!made.ok) return failure(502, 'api_error', `GitHub answered ${made.status} when filing the change`, cors);
+    const issue = await made.json();
     return json({ number: issue.number, url: issue.html_url }, 201, cors);
   } catch {
     return failure(502, 'api_error', 'GitHub could not be reached', cors);

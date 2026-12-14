@@ -139,7 +139,7 @@ jobs:
         with:
           node-version: 22
       # The node tests, and the owner's approved prints on the engine just built (fixtures/prints).
-      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs cloud-connector/server.test.mjs cloud-connector/node.test.mjs scripts/prints.test.mjs
+      - run: node --test scripts/requests.test.mjs scripts/print.test.mjs scripts/settings.test.mjs scripts/sketcher.test.mjs scripts/petal.test.mjs scripts/coil.test.mjs scripts/glass.test.mjs scripts/fruit-bowl.test.mjs scripts/fixture.test.mjs scripts/light.test.mjs scripts/connector.test.mjs cloud-connector/server.test.mjs cloud-connector/node.test.mjs scripts/template-changes.test.mjs scripts/prints.test.mjs
       # The claude.ai connector (cloud-connector/, a Worker with the engine just built): deployed
       # from the default branch with the proxy's Cloudflare secrets. It needs Workers Paid (the
       # engine's runs are over the free plan's CPU limit); a failed deploy doesn't stop the site.

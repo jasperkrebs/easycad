@@ -5,7 +5,7 @@ use crate::eval::{Evaluation, Quality, Severity, evaluate};
 use crate::geom::P3;
 use easycad_lang::{Literal, set_values};
 
-const TEMPLATE: &str = include_str!("../../../web/templates/petal.easycad");
+const TEMPLATE: &str = include_str!("../../../fixtures/templates/petal.easycad");
 
 fn num(v: f64) -> Literal {
     Literal::Number(v)

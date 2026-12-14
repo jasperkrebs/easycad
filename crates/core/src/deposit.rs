@@ -489,8 +489,8 @@ mod survey {
             "spiral-disc",
             "thread-connector",
         ] {
-            let src =
-                std::fs::read_to_string(format!("../../web/templates/{name}.easycad")).unwrap();
+            let src = std::fs::read_to_string(format!("../../fixtures/templates/{name}.easycad"))
+                .unwrap();
             let e = crate::eval::evaluate(&src, crate::eval::Quality::Final);
             let paths: Vec<&crate::toolpath::Toolpath> =
                 e.drawing.paths.iter().map(|p| p.as_ref()).collect();

@@ -219,3 +219,33 @@ test('feature requests: duplicates, too many open ones, bad input, no password, 
   assert.equal(res.status, 501);
   assert.match((await res.json()).error.message, /feature-requests\.md/);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Template changes (POST /template-change, docs/templates.md): filed like feature requests.
+// ---------------------------------------------------------------------------------------------
+
+const CHANGE = { title: 'Template: update vessel', body: '<!-- easycad-template-change v1 action:update id:vessel -->\nMake this the new default.' };
+
+test('files a template change as a labelled issue; only the app’s own, and not too many', async () => {
+  let created = stubGitHub();
+  let res = await worker.fetch(post('/template-change', CHANGE), GH_ENV);
+  assert.equal(res.status, 201);
+  assert.deepEqual(created[0], { ...CHANGE, labels: ['template-change'] });
+  for (const bad of [
+    { ...CHANGE, title: 'Template: rename vessel' },
+    { ...CHANGE, title: 'Template: update ../x' },
+    { ...CHANGE, body: 'hello' },
+    { ...CHANGE, body: CHANGE.body + 'x'.repeat(60000) },
+  ]) {
+    res = await worker.fetch(post('/template-change', bad), GH_ENV);
+    assert.equal(res.status, 400, JSON.stringify(bad).slice(0, 60));
+  }
+  created = stubGitHub(Array.from({ length: 10 }, (_, n) => ({ number: n, title: `t ${n}`, html_url: '' })));
+  res = await worker.fetch(post('/template-change', CHANGE), GH_ENV);
+  assert.equal(res.status, 429);
+  assert.equal(created.length, 0);
+  res = await worker.fetch(post('/template-change', CHANGE, { password: 'wrong' }), GH_ENV);
+  assert.equal(res.status, 401);
+  res = await worker.fetch(post('/template-change', CHANGE), ENV);
+  assert.equal(res.status, 501);
+});

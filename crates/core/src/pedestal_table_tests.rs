@@ -6,7 +6,7 @@ use crate::eval::{Evaluation, Quality, evaluate};
 use crate::toolpath::Toolpath;
 use easycad_lang::{Literal, set_values};
 
-const TEMPLATE: &str = include_str!("../../../web/templates/pedestal-table.easycad");
+const TEMPLATE: &str = include_str!("../../../fixtures/templates/pedestal-table.easycad");
 
 /// The table these tests measure: the template's settings before it shipped the owner's own
 /// (a 110 × 95 leg, plain arms), so their numbers stay put when the defaults change.

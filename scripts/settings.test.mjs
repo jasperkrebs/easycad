@@ -92,7 +92,7 @@ test('the agent sees list settings as lists, and every part a recipe prints', ()
 });
 
 test('a project made from a template matches it whatever its sliders say', () => {
-  const template = readFileSync(new URL('../web/templates/salt-shaker.easycad', import.meta.url), 'utf8');
+  const template = readFileSync(new URL('../fixtures/templates/salt-shaker.easycad', import.meta.url), 'utf8');
   assert.equal(projectOf(template), 'Salt & pepper shaker');
   // Values moved, as the sliders write them: numbers, lists, toggles, text.
   const moved = template
@@ -116,7 +116,7 @@ test('a project made from a template matches it whatever its sliders say', () =>
 });
 
 test("a saved project starts with a note for whoever gets it, which opening leaves out", () => {
-  const recipe = readFileSync(new URL('../web/templates/lampshade.easycad', import.meta.url), 'utf8');
+  const recipe = readFileSync(new URL('../fixtures/templates/lampshade.easycad', import.meta.url), 'utf8');
   const note = fileNote('https://example.github.io/easycad/');
   assert.ok(note.split('\n').every((l) => l.startsWith('#| ')), 'every line of the note is a comment');
   assert.match(note, /Copy for AI/);
@@ -468,21 +468,28 @@ test('every file the app runs on is saved for offline use (web/sw.js)', async ()
     .flatMap(walk)
     .filter((f) => /\.(js|mjs|easycad|png)$/.test(f));
   const cached = new Set([...read(new URL('sw.js', web), 'utf8').matchAll(/'\.\/([^']+)'/g)].map((m) => m[1]));
-  const missing = shipped.filter((f) => !cached.has(f));
+  // Templates are saved from templates/index.json at install (they change from the app).
+  const missing = shipped.filter((f) => !cached.has(f) && !/^templates\/[^/]+\.easycad$/.test(f));
   assert.deepEqual(missing, [], `add these to ASSETS in web/sw.js: ${missing.join(', ')}`);
+  assert.match(read(new URL('sw.js', web), 'utf8'), /templates\/index\.json/);
   for (const f of ['index.html', 'styles.css', 'manifest.webmanifest', 'pkg/easycad_wasm.js', 'pkg/easycad_wasm_bg.wasm']) {
     assert.ok(cached.has(f), f);
   }
 });
 
-test("the template list and the template files agree (web/js/templates.js, web/templates)", async () => {
-  const { readdirSync } = await import('node:fs');
-  const { TEMPLATES } = await import('../web/js/templates.js');
-  const listed = TEMPLATES.map((t) => t.id).sort();
+test('the template list and the template files agree (web/templates/index.json)', async () => {
+  const { readdirSync, readFileSync: read } = await import('node:fs');
+  const { parseTemplateIndex } = await import('../web/js/templates.js');
+  const text = read(new URL('../web/templates/index.json', import.meta.url), 'utf8');
+  const listed = parseTemplateIndex(text).map((t) => t.id);
+  const removed = JSON.parse(text).removed || [];
+  assert.ok(listed.length > 0);
+  assert.equal(new Set(listed).size, listed.length, 'a template listed twice');
+  assert.deepEqual(listed.filter((id) => removed.includes(id)), [], 'listed and removed');
   const files = readdirSync(new URL('../web/templates/', import.meta.url))
     .filter((f) => f.endsWith('.easycad'))
     .map((f) => f.replace(/\.easycad$/, ''))
     .sort();
-  assert.ok(listed.length > 0);
-  assert.deepEqual(listed, files);
+  // Every file is listed or taken out (kept so projects made from it still find it).
+  assert.deepEqual([...listed, ...removed].sort(), files);
 });

@@ -4,6 +4,8 @@
  * refresh always gets the latest deploy when online. The cache is only the offline fallback.
  * One fixed cache name: nothing to bump per release. ASSETS lists every shipped file the app
  * runs on (scripts/settings.test.mjs checks it against web/), so it works offline once opened.
+ * The templates come from templates/index.json, which the app can change (docs/templates.md):
+ * install saves the ones it lists.
  */
 const CACHE = 'easycad';
 const ASSETS = [
@@ -43,25 +45,12 @@ const ASSETS = [
   './js/glass.js',
   './js/profile-editor.js',
   './js/fruit-bowl.js',
+  './js/gallery.js',
   './js/templates.js',
+  './js/template-changes.js',
   './js/viewport.js',
   './js/wall.js',
-  './templates/spiral-disc.easycad',
-  './templates/thread-connector.easycad',
-  './templates/bend-stool.easycad',
-  './templates/lampshade.easycad',
-  './templates/vessel.easycad',
-  './templates/salt-shaker.easycad',
-  './templates/nutcracker.easycad',
-  './templates/coat-hanger.easycad',
-  './templates/pedestal-table.easycad',
-  './templates/lamp.easycad',
-  './templates/petal.easycad',
-  './templates/coil.easycad',
-  './templates/champagne-glass.easycad',
-  './templates/fruit-bowl.easycad',
-  './templates/spiral-wall-lamp.easycad',
-  './templates/logo.easycad',
+  './templates/index.json',
   './pkg/easycad_wasm.js',
   './pkg/easycad_wasm_bg.wasm',
   './vendor/anthropic/anthropic-sdk.min.mjs',
@@ -86,7 +75,14 @@ self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(ASSETS))
+      .then((c) =>
+        c.addAll(ASSETS).then(() =>
+          fetch('./templates/index.json', { cache: 'no-cache' })
+            .then((r) => r.json())
+            .then((j) => c.addAll((j.templates || []).map((t) => `./templates/${t.id}.easycad`)))
+            .catch(() => {}),
+        ),
+      )
       .then(() => self.skipWaiting()),
   );
 });

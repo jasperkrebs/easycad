@@ -9,10 +9,12 @@ import { createEngine } from './engine.js';
 import { createViewport } from './viewport.js';
 import { $, copyText, download, el, fmt, load, loadJSON, parseNumber, save, saveJSON, slug } from './dom.js';
 import { foldout, layoutKey, renderSettings, settingRow } from './settings.js';
-import { TEMPLATES, batchPlanLine, colorsLine, fileNote, fingerprint, printerLine, projectLink, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
+import { TEMPLATES, batchPlanLine, loadTemplates, colorsLine, fileNote, fingerprint, printerLine, projectLink, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
 import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, parseScale, printerFor, profileFrom, renderPrint, renderPrinterSettings, scaleRatio, scaledStats, settingsOf } from './print.js';
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
+import { createGallery } from './gallery.js';
+import { changeIssue, changeStatus, templateId, withValuesOf } from './template-changes.js';
 import { createApi } from './api.js';
 import { assemblyMotion, assemblySteps, capturePlan, fitPlan, markKey, markToggles, newPartName, renderPlan, sections, shadeDefaults, shapeSwitch } from './parts.js';
 import { BULBS, CAMERA_VIEWS, bulbsFor, cleanRender, fixtureOf, fixtureTakenOut, kelvinColor, partsExtent, renderFor } from './fixture.js';
@@ -2731,6 +2733,229 @@ function wireRender() {
   $('renderSave').addEventListener('click', () => saveRenderPng());
 }
 
+// ---------- templates: the gallery, and changing them from the app (docs/templates.md) ----------
+
+const CHANGES_KEY = 'easycad.templateChanges';
+const CHANGE_POLL_MS = 30000;
+
+/**
+ * Template changes filed from this device, newest first.
+ * @typedef {{ number: number, url: string, id: string, what: string, status: 'waiting' | 'live' | 'refused', message: string, filedAt: number }} FiledChange
+ * @returns {FiledChange[]}
+ */
+function filedChanges() {
+  const all = loadJSON(CHANGES_KEY, []);
+  return Array.isArray(all) ? all.filter((c) => c && Number.isInteger(c.number)) : [];
+}
+
+/** @param {FiledChange[]} all */
+function saveChanges(all) {
+  // The finished ones are kept for a day.
+  const day = Date.now() - 24 * 3600 * 1000;
+  saveJSON(CHANGES_KEY, all.filter((c) => c.status === 'waiting' || c.filedAt > day).slice(0, 20));
+}
+
+/** @type {ReturnType<typeof createGallery> | null} */
+let gallery = null;
+let changeTimer = 0;
+
+/** The template this project came from, if it's still in the gallery. */
+function projectTemplate() {
+  const id = state.template?.id;
+  return (id && TEMPLATES.find((t) => t.id === id)) || null;
+}
+
+function renderChanges() {
+  const list = $('publishList');
+  list.replaceChildren(
+    ...filedChanges().map((c) => {
+      const text = c.status === 'waiting' ? `${c.what}: publishing…` : c.status === 'live' ? `${c.what}: live.` : `${c.what}: not published. ${c.message}`;
+      return el('li', { className: c.status }, [el('a', { href: c.url, target: '_blank', rel: 'noopener', text })]);
+    }),
+  );
+  const t = projectTemplate();
+  const button = $('makeDefault');
+  button.hidden = !t;
+  if (t) button.textContent = `Make these settings the default of “${t.name}”`;
+}
+
+/** Asks GitHub how the changes filed from here are getting on. */
+async function pollChanges() {
+  clearTimeout(changeTimer);
+  const repo = chat.repo();
+  const all = filedChanges();
+  if (!repo || !all.some((c) => c.status === 'waiting')) return;
+  let wentLive = false;
+  for (const c of all) {
+    if (c.status !== 'waiting') continue;
+    try {
+      const api = `https://api.github.com/repos/${repo}/issues/${c.number}`;
+      const head = { headers: { Accept: 'application/vnd.github+json' } };
+      const [issue, comments] = await Promise.all([fetch(api, head).then((r) => r.json()), fetch(`${api}/comments?per_page=100`, head).then((r) => r.json())]);
+      const now = changeStatus(issue, Array.isArray(comments) ? comments : []);
+      if (now.status === 'waiting') continue;
+      c.status = now.status;
+      c.message = now.message;
+      if (now.status === 'live') {
+        wentLive = true;
+        templateTexts.delete(c.id);
+      }
+    } catch {
+      // Offline: asked again later.
+    }
+  }
+  saveChanges(all);
+  if (wentLive) {
+    await loadTemplates().catch(() => {});
+    // This project is the template now: no offer to update it to itself.
+    const t = state.template;
+    if (t) {
+      const text = await templateText(t.id);
+      if (text && withoutValues(text) === withoutValues(state.source)) state.template = { id: t.id, base: withoutValues(text) };
+    }
+    if ($('gallery').hasAttribute('open')) gallery?.render();
+  }
+  renderChanges();
+  if (filedChanges().some((c) => c.status === 'waiting')) changeTimer = setTimeout(pollChanges, CHANGE_POLL_MS);
+}
+
+/**
+ * Files a template change through the proxy. Returns an error message, or '' when it went out.
+ * @param {import('./template-changes.js').Change} change
+ * @param {string} what
+ */
+async function fileChange(change, what) {
+  const proxy = chat.proxy();
+  if (!proxy) return 'Needs the proxy password (Chat → AI settings).';
+  try {
+    const issue = await changeIssue(change);
+    const res = await fetch(`${proxy.url}/template-change`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${proxy.password}`, 'content-type': 'application/json' },
+      body: JSON.stringify(issue),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !Number.isInteger(data.number)) return `Not sent: ${data.error?.message || `the proxy answered ${res.status}`}.`;
+    saveChanges([{ number: data.number, url: data.url, id: change.id, what, status: 'waiting', message: '', filedAt: Date.now() }, ...filedChanges()]);
+    renderChanges();
+    changeTimer = setTimeout(pollChanges, CHANGE_POLL_MS);
+    return '';
+  } catch (err) {
+    return `Not sent: ${err.message || err}.`;
+  }
+}
+
+/** The template file this project makes: its printer settings and its recipe. */
+async function templateFile(recipe) {
+  return `${printerLine(state.printer, settingsOf(state.printer, state.profile), 1)}\n${recipe}`;
+}
+
+/**
+ * Makes this project the new default of the template it came from: only its setting values (and
+ * printer settings), or with its recipe changes too (`whole`). Returns an error, or ''.
+ * @param {boolean} whole
+ */
+async function makeTemplateDefault(whole) {
+  const t = projectTemplate();
+  if (!t) return 'This project isn’t from a template in the gallery.';
+  const raw = await fetch(`templates/${t.id}.easycad`, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null));
+  if (raw === null) return 'Can’t read the template (offline?).';
+  const latest = withoutPrinter(raw).text;
+  const source = await currentSource();
+  const recipe = whole ? source : withValuesOf(withPartsOf(latest, source), source);
+  return fileChange({ action: 'update', id: t.id, name: t.name, file: await templateFile(recipe) }, `New defaults for “${t.name}”`);
+}
+
+/**
+ * Publishes this project as a new template under `name`. Returns an error, or ''.
+ * @param {string} name
+ */
+async function saveAsTemplate(name) {
+  name = String(name || '').replace(/\s+/g, ' ').trim();
+  const id = templateId(name);
+  if (!id) return 'Give it a name.';
+  if (TEMPLATES.some((t) => t.id === id || t.name.toLowerCase() === name.toLowerCase())) return `There is a “${name}” template already: another name, or make these its defaults.`;
+  const source = await currentSource();
+  const recipe = /^project\s+"/m.test(source) ? source.replace(/^project\s+"(?:[^"\\]|\\.)*"/m, `project ${JSON.stringify(name)}`) : source;
+  return fileChange({ action: 'add', id, name, file: await templateFile(recipe) }, `New template “${name}”`);
+}
+
+/**
+ * Takes a template out of the gallery (its file stays, for projects made from it). Returns an
+ * error, or ''.
+ * @param {string} id
+ */
+async function removeTemplate(id) {
+  const t = TEMPLATES.find((x) => x.id === id);
+  if (!t) return `No template "${id}".`;
+  return fileChange({ action: 'delete', id: t.id, name: t.name, file: '' }, `Take out “${t.name}”`);
+}
+
+/** @param {(id: string) => void} pick opens a template (asking first if the project changed) */
+function wireTemplates(pick) {
+  gallery = createGallery({
+    templates: () => TEMPLATES,
+    current: () => state.template?.id || '',
+    makeEngine: createEngine,
+    text: templateText,
+    pick,
+    remove: (t) =>
+      void ask(`Take “${t.name}” out of the gallery? Projects made from it keep working.`, 'Take out', () => removeTemplate(t.id)),
+  });
+  $('templatesButton').addEventListener('click', () => {
+    renderChanges();
+    $('publishConfirm').hidden = true;
+    gallery?.open();
+    pollChanges();
+  });
+
+  /** @type {(() => Promise<string>) | null} */
+  let onYes = null;
+  /** Shows the confirm panel; `yes` files the change and returns an error, or ''. */
+  function ask(text, yesLabel, yes, { name = false, what = false } = {}) {
+    $('publishText').textContent = text;
+    $('publishYes').textContent = yesLabel;
+    $('publishNameRow').hidden = !name;
+    $('publishWhat').hidden = !what;
+    onYes = yes;
+    $('publishConfirm').hidden = false;
+    if (name) /** @type {HTMLInputElement} */ ($('publishName')).focus();
+  }
+  $('publishNo').addEventListener('click', () => ($('publishConfirm').hidden = true));
+  $('publishYes').addEventListener('click', async () => {
+    if (!onYes) return;
+    const yes = /** @type {HTMLButtonElement} */ ($('publishYes'));
+    yes.disabled = true;
+    const error = await onYes();
+    yes.disabled = false;
+    if (error) $('publishText').textContent = error;
+    else $('publishConfirm').hidden = true;
+  });
+
+  $('makeDefault').addEventListener('click', async () => {
+    const t = projectTemplate();
+    if (!t) return;
+    const raw = await fetch(`templates/${t.id}.easycad`, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null));
+    if (raw === null) return;
+    const latest = withoutPrinter(raw).text;
+    const source = await currentSource();
+    const recipeChanged = withoutValues(source) !== withoutValues(latest);
+    /** @type {HTMLInputElement} */ (document.querySelector('input[name="publishWhat"][value="values"]')).checked = true;
+    ask(
+      `Make these settings the new default of “${t.name}”, for everyone who opens it? Projects already made from it keep their own.`,
+      'Publish',
+      () => makeTemplateDefault(recipeChanged && /** @type {HTMLInputElement} */ (document.querySelector('input[name="publishWhat"]:checked')).value === 'recipe'),
+      { what: recipeChanged },
+    );
+  });
+
+  $('saveAsTemplate').addEventListener('click', () => {
+    const input = /** @type {HTMLInputElement} */ ($('publishName'));
+    input.value = projectName();
+    ask('Save this project as a new template, for everyone?', 'Publish', () => saveAsTemplate(input.value), { name: true });
+  });
+}
+
 function wire() {
   for (const t of TABS) $(`tab-${t}`).addEventListener('click', () => selectTab(t));
 
@@ -2943,8 +3168,6 @@ function wire() {
     renderLegend();
   });
 
-  const templates = /** @type {HTMLSelectElement} */ ($('template'));
-  for (const t of TEMPLATES) templates.append(el('option', { value: t.id, text: t.name }));
   const open = async (id) => {
     $('replaceConfirm').hidden = true;
     try {
@@ -2955,10 +3178,7 @@ function wire() {
   };
   // Replacing a changed project asks first, inside the page (no browser dialog).
   let pending = '';
-  templates.addEventListener('change', () => {
-    const id = templates.value;
-    templates.value = '';
-    if (!id) return;
+  const pick = (id) => {
     if (!state.unsaved) {
       open(id);
       return;
@@ -2967,9 +3187,10 @@ function wire() {
     const name = TEMPLATES.find((t) => t.id === id)?.name || id;
     $('replaceText').textContent = `Replace “${projectName()}” with a new “${name}”? Changes since you last saved it are lost.`;
     $('replaceConfirm').hidden = false;
-  });
+  };
   $('replaceYes').addEventListener('click', () => open(pending));
   $('replaceNo').addEventListener('click', () => ($('replaceConfirm').hidden = true));
+  wireTemplates(pick);
 
   $('openProject').addEventListener('click', () => $('projectFile').click());
   $('projectFile').addEventListener('change', async (e) => {
@@ -3128,6 +3349,10 @@ async function agentRender(o) {
 const agentApi = createApi({
   state: () => state,
   templates: TEMPLATES,
+  makeTemplateDefault,
+  saveAsTemplate,
+  removeTemplate,
+  templateChanges: () => filedChanges().map(({ number, url, id, what, status, message }) => ({ number, url, id, what, status, message })),
   openTemplate,
   openProjectFile,
   projectFileText,
@@ -3200,7 +3425,7 @@ async function start() {
   /** @type {any} */ (window).easycad = agentApi;
   renderView.listeners.add((p) => (lastRenderProgress = p));
   wire();
-  chat.start();
+  chat.start().then(pollChanges);
   const saved = restore();
   // The project left open keeps its printer settings; one left open from before they went into
   // the project (23 Nov 2026) takes the ones this device had then.
@@ -3210,6 +3435,7 @@ async function start() {
   setPrinter(state.printer);
   renderAbout();
   try {
+    await loadTemplates().catch((err) => console.warn('the template list:', err));
     state.engineInfo = await engine.ready;
     engine.catalog().then((text) => {
       state.catalog = text;

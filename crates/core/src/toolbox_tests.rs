@@ -462,7 +462,7 @@ fn lampshade_with(values: &[(&str, easycad_lang::Literal)]) -> crate::eval::Eval
         .iter()
         .map(|(k, v)| (k.to_string(), v.clone()))
         .collect();
-    let src = include_str!("../../../web/templates/lampshade.easycad");
+    let src = include_str!("../../../fixtures/templates/lampshade.easycad");
     crate::eval::evaluate(
         &easycad_lang::set_values(src, &values).unwrap(),
         Quality::Final,

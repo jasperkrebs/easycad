@@ -6,7 +6,7 @@ use crate::eval::{Evaluation, Quality, evaluate};
 use crate::toolpath::Toolpath;
 use easycad_lang::{Literal, set_values};
 
-const COIL: &str = include_str!("../../../web/templates/coil.easycad");
+const COIL: &str = include_str!("../../../fixtures/templates/coil.easycad");
 
 fn run(src: &str, values: &[(&str, Literal)]) -> Evaluation {
     let v: Vec<(String, Literal)> = values

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { CoilCore, pushTo } from '../web/js/coil-physics.js';
 import { coilSettings, isCoilProject, rowsOf, sectionsOf, turnTimes } from '../web/js/coil.js';
 
-const template = readFileSync(new URL('../web/templates/coil.easycad', import.meta.url), 'utf8');
+const template = readFileSync(new URL('../fixtures/templates/coil.easycad', import.meta.url), 'utf8');
 
 /** The template's own settings, as the app would hold them (lists as rows, % as fractions). */
 function defaults() {

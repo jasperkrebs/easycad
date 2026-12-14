@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn each_part_of_the_lamp_makes_its_bead_centreline() {
-        let lamp = include_str!("../../../web/templates/lamp.easycad");
+        let lamp = include_str!("../../../fixtures/templates/lamp.easycad");
         let e = evaluate(lamp, Quality::Final);
         assert!(!e.prints.is_empty());
         for (i, print) in e.prints.iter().enumerate() {
@@ -572,7 +572,7 @@ mod tests {
     /// cylinders); its header says what it was made with (the socket gives the thread's pitch).
     #[test]
     fn the_lampshade_exports_its_wall_as_a_step_surface() {
-        let src = include_str!("../../../web/templates/lampshade.easycad");
+        let src = include_str!("../../../fixtures/templates/lampshade.easycad");
         let e = evaluate(src, Quality::Final);
         let i = e
             .exports
@@ -619,7 +619,7 @@ mod tests {
     /// in the lamp.
     #[test]
     fn each_lamp_shade_exports_its_own_step_file() {
-        let lamp = include_str!("../../../web/templates/lamp.easycad");
+        let lamp = include_str!("../../../fixtures/templates/lamp.easycad");
         let src = easycad_lang::add_part(lamp, "shade", "top", &[]).unwrap();
         let e = evaluate(&src, Quality::Final);
         let steps: Vec<(usize, &str)> = e

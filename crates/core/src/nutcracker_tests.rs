@@ -5,7 +5,7 @@ use crate::eval::{Evaluation, Quality, evaluate};
 use crate::geom::P3;
 use easycad_lang::{Literal, set_values};
 
-const TEMPLATE: &str = include_str!("../../../web/templates/nutcracker.easycad");
+const TEMPLATE: &str = include_str!("../../../fixtures/templates/nutcracker.easycad");
 
 fn nutcracker(values: &[(&str, f64)]) -> Evaluation {
     let v: Vec<(String, Literal)> = values

@@ -2,25 +2,38 @@
 // (app.js offers to update it, keeping the project's setting values), and the note a saved
 // project file starts with, for whoever (or whichever AI) gets the file.
 
-/** The templates a new project starts from (the app's menu, and the claude.ai connector's). */
-export const TEMPLATES = [
-  { id: 'lampshade', name: 'Lampshade' },
-  { id: 'lamp', name: 'Lamp' },
-  { id: 'petal', name: 'Petal' },
-  { id: 'coil', name: 'Coil' },
-  { id: 'champagne-glass', name: 'Champagne glass' },
-  { id: 'fruit-bowl', name: 'Fruit bowl' },
-  { id: 'spiral-wall-lamp', name: 'Spiral wall lamp' },
-  { id: 'logo', name: 'Ampersand logo' },
-  { id: 'vessel', name: 'Vessel' },
-  { id: 'salt-shaker', name: 'Salt & pepper shaker' },
-  { id: 'nutcracker', name: 'Nutcracker' },
-  { id: 'coat-hanger', name: 'Coat hanger' },
-  { id: 'pedestal-table', name: 'Pedestal table' },
-  { id: 'bend-stool', name: 'Bend stool' },
-  { id: 'thread-connector', name: 'Thread connector' },
-  { id: 'spiral-disc', name: 'Spiral disc' },
-];
+/**
+ * The templates a new project starts from (the app's gallery, and the claude.ai connector's), in
+ * their order: `web/templates/index.json`, so templates can be added, changed and taken out of
+ * the gallery from the app (docs/templates.md) without touching the code. Filled in place by
+ * `loadTemplates`; a template taken out keeps its file, so projects made from it still find it.
+ * @type {{ id: string, name: string }[]}
+ */
+export const TEMPLATES = [];
+
+/**
+ * The template list from an `index.json`'s text (bad entries left out).
+ * @param {string} text
+ * @returns {{ id: string, name: string }[]}
+ */
+export function parseTemplateIndex(text) {
+  const list = JSON.parse(text)?.templates;
+  if (!Array.isArray(list)) throw new Error('index.json has no template list');
+  return list
+    .filter((t) => t && /^[a-z0-9][a-z0-9-]{0,62}$/.test(String(t.id)) && typeof t.name === 'string' && t.name.trim())
+    .map((t) => ({ id: String(t.id), name: t.name.trim() }));
+}
+
+/**
+ * Reads the template list (`templates/index.json` next to the page) into TEMPLATES.
+ * @param {(url: string) => Promise<Response>} [get]
+ */
+export async function loadTemplates(get = (u) => globalThis.fetch(u, { cache: 'no-cache' })) {
+  const r = await get('templates/index.json');
+  if (!r.ok) throw new Error(`the template list: ${r.status}`);
+  TEMPLATES.splice(0, TEMPLATES.length, ...parseTemplateIndex(await r.text()));
+  return TEMPLATES;
+}
 
 /**
  * A recipe with its settings' values left out (and spacing evened out): what a template and a

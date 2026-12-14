@@ -42,6 +42,12 @@ function sameCommand(a, b) {
   );
 }
 
+/** Opens a template from the Templates page (web/js/gallery.js). */
+async function pickTemplate(page, id) {
+  await page.click('#templatesButton');
+  await page.click(`#galleryGrid .tile[data-id="${id}"]`);
+}
+
 /** Opens every settings group (fold-out), so their settings can be typed into. */
 async function openGroups(page) {
   await page.evaluate(() => document.querySelectorAll('#settings details.group').forEach((d) => (d.open = true)));
@@ -140,10 +146,12 @@ async function saveFrom(page, selector) {
 
       // Templates replace the project. Only EasyGCode's projects (and the shaker) are offered.
       await page.click('#tab-settings');
-      const offered = await page.locator('#template option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
+      await page.click('#templatesButton');
+      const offered = await page.locator('#galleryGrid .tile').evaluateAll((ts) => ts.map((t) => t.dataset.id));
+      await page.click('#galleryClose');
       if (offered.join() !== 'lampshade,lamp,petal,coil,champagne-glass,fruit-bowl,spiral-wall-lamp,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
       if (await page.isVisible('#tab-graph')) failures.push(`${name}: the Graph tab is still there`);
-      await page.selectOption('#template', 'vessel');
+      await pickTemplate(page, 'vessel');
       // The project was edited, so the page asks before replacing it.
       if (!(await page.isVisible('#replaceConfirm'))) failures.push(`${name}: no confirmation before replacing an edited project`);
       await page.click('#replaceYes');
@@ -152,7 +160,7 @@ async function saveFrom(page, selector) {
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-settings.png`), fullPage: name === 'phone' });
 
       // The Champagne glass opens with its inside drawn in section (glass.js).
-      await page.selectOption('#template', 'champagne-glass');
+      await pickTemplate(page, 'champagne-glass');
       if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Champagne glass', null, { timeout: 15000 });
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
@@ -160,7 +168,7 @@ async function saveFrom(page, selector) {
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-glass.png`), fullPage: name === 'phone' });
 
       // The Fruit bowl opens with its profile drawn (fruit-bowl.js, the shared profile editor).
-      await page.selectOption('#template', 'fruit-bowl');
+      await pickTemplate(page, 'fruit-bowl');
       if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Fruit bowl', null, { timeout: 15000 });
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
@@ -221,7 +229,7 @@ async function saveFrom(page, selector) {
 
       // EasyGCode's spiral disc, rebuilt as a recipe from general steps, prints EasyGCode's G-code.
       await page.click('#tab-settings');
-      await page.selectOption('#template', 'spiral-disc');
+      await pickTemplate(page, 'spiral-disc');
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Spiral disc', null, { timeout: 15000 });
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-disc-settings.png`), fullPage: name === 'phone' });
@@ -271,7 +279,7 @@ async function saveFrom(page, selector) {
         ['lampshade', 'Lampshade', 'lampshade-flow.gcode'],
       ]) {
         await page.click('#tab-settings');
-        await page.selectOption('#template', id);
+        await pickTemplate(page, id);
         // A setting changed for the one before (the stool's brim), so the page asks first.
         if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
         await page.waitForFunction((t) => document.getElementById('projectName').textContent === t, title, { timeout: 15000 });
@@ -349,7 +357,7 @@ async function saveFrom(page, selector) {
       // The vessel is built from general steps, not checked line by line against EasyGCode:
       // the app must still make its G-code (one line from the bottom's centre to the rim).
       await page.click('#tab-settings');
-      await page.selectOption('#template', 'vessel');
+      await pickTemplate(page, 'vessel');
       // The lampshade's setting was changed, so the app asks before replacing it.
       if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Vessel', null, { timeout: 15000 });
@@ -390,7 +398,7 @@ async function saveFrom(page, selector) {
       // The salt & pepper shaker: two parts (a container and its lid) from one set of settings,
       // each its own G-code file; its body follows a list setting, edited as a table.
       await page.click('#tab-settings');
-      await page.selectOption('#template', 'salt-shaker');
+      await pickTemplate(page, 'salt-shaker');
       // Choosing the P1P edited the vessel's printer line, so the page asks first.
       if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Salt & pepper shaker', null, { timeout: 15000 });
@@ -567,7 +575,7 @@ async function saveFrom(page, selector) {
       // The lamp builder in the plan: shades added with the add buttons (a part line, its own
       // fold-out and G-code file), changed and removed from the selected shade's bar.
       await page.click('#tab-settings');
-      await page.selectOption('#template', 'lamp');
+      await pickTemplate(page, 'lamp');
       if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Lamp', null, { timeout: 15000 });
       const ready = () => page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
