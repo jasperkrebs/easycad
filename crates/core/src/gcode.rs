@@ -140,6 +140,13 @@ pub struct Profile {
     pub pellet: Pellet,
     /// A robot arm instead of a printer: no G-code, a KUKA program (`krl`) for this cell.
     pub robot: Option<crate::krl::Robot>,
+    /// The print made smaller (or larger) by this factor when it's saved: positions, line
+    /// widths and layer heights alike, so the same toolpath prints in miniature (a test print
+    /// of a pellet project on a desktop printer). 1: as designed. See [`Toolpath::scaled`].
+    pub scale: f64,
+    /// The most volumetric flow (mm³/s) this printer melts reliably; a scaled print's flow is
+    /// kept under it (0: no limit). Unscaled prints are left as they are.
+    pub max_flow: f64,
 }
 
 impl Default for Profile {
@@ -156,7 +163,19 @@ impl Default for Profile {
             filament: Filament::default(),
             pellet: Pellet::default(),
             robot: None,
+            scale: 1.0,
+            max_flow: 0.0,
         }
+    }
+}
+
+/// A scale factor as a ratio: 0.1 is "1:10", 2 is "2:1".
+pub fn scale_ratio(s: f64) -> String {
+    let tidy = |v: f64| num((v * 1000.0).round() / 1000.0);
+    if s < 1.0 {
+        format!("1:{}", tidy(1.0 / s))
+    } else {
+        format!("{}:1", tidy(s))
     }
 }
 
@@ -441,6 +460,17 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
     let mut lines: Vec<String> = Vec::with_capacity(path.points.len() + 64);
     let stats = path.stats();
     lines.push(format!("; EasyCAD — {}", title.replace(['\n', '\r'], " ")));
+    if (profile.scale - 1.0).abs() > 1e-12 {
+        lines.push(format!(
+            "; scaled {} (positions, line widths and layer heights){}",
+            scale_ratio(profile.scale),
+            if profile.max_flow > 0.0 {
+                format!(", flow at most {} mm3/s", num(profile.max_flow))
+            } else {
+                String::new()
+            }
+        ));
+    }
     lines.push(format!(
         "; {} layer(s), {} mm of extrusion, {} mm3",
         stats.layers,

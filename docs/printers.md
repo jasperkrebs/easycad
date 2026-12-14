@@ -198,6 +198,32 @@ The file (`crates/core/src/bambu.rs`, `exportFile(…, "bambu")`) is a 3MF (a st
 No thumbnail, no project settings. Not yet tried on the printer: if Bambu Connect refuses it or
 warns, the error goes here, and a `.gcode.3mf` Bambu Studio sliced for the P1P shows what to add.
 
+## Test prints at a smaller scale
+
+A pellet project can be test-printed small on the P1P (or any project at any size) without
+changing its settings: the Settings tab's **Export** has a **Scale** field next to the G-code
+buttons. Type `1:10` (or `10`, `1/10`, `0.1`; `2:1` makes it bigger), and every G-code, Bambu
+Connect file, robot program and bead export is the toolpath at that size:
+- the positions, the line widths and the layer heights are scaled, so the toolpath keeps its
+  shape (a 5 mm bead at 1:10 is a 0.5 mm one); the print sits on the chosen printer's bed
+  centre;
+- the flow stays the part's own mm³/s, but at most the chosen printer's **Max flow** (the P1P's
+  20 mm³/s) and at most what the smaller bead carries at 999 mm/s; the G-code writer then slows
+  any move to the printer's travel speed. A part set by speed keeps its mm/s, slower if its
+  flow would pass the max flow;
+- temperatures, fan, the bed, the start and end blocks are the chosen printer's: switch the
+  printer in the Print tab first (the project keeps its own settings for each printer).
+
+The scale is saved in the project (`"scale": 0.1` in its `#~ printer` line, only when it isn't
+1:1), so it reopens scaled; type `1:1` to go back. While scaled, the field is blue, the buttons
+say `· 1:10`, the files end in `-1to10`, the G-code's header says
+`; scaled 1:10 (positions, line widths and layer heights), flow at most 20 mm3/s`, and the
+Print tab's estimates are for the scaled print. The recipe and its settings never change. The
+agent (`set_printer`'s `scale`, 10 for 1:10) and both connectors set it too.
+
+Built in the engine (`Toolpath::scaled`, `gcode::Profile`'s `scale` and `max_flow`), applied
+only when the scale isn't 1, so unscaled G-code is byte for byte what it was. Not yet printed.
+
 ## The KUKA KR50 (the SPHR cell)
 
 ### Bead centreline: a handover for the cell's own pipeline

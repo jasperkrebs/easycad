@@ -475,11 +475,10 @@ test('every file the app runs on is saved for offline use (web/sw.js)', async ()
   }
 });
 
-test("the template list in the app and the template files agree (web/js/app.js, web/templates)", async () => {
+test("the template list and the template files agree (web/js/templates.js, web/templates)", async () => {
   const { readdirSync } = await import('node:fs');
-  const app = readFileSync(new URL('../web/js/app.js', import.meta.url), 'utf8');
-  const list = app.slice(app.indexOf('const TEMPLATES = ['), app.indexOf('];', app.indexOf('const TEMPLATES = [')));
-  const listed = [...list.matchAll(/id: '([^']+)'/g)].map((m) => m[1]).sort();
+  const { TEMPLATES } = await import('../web/js/templates.js');
+  const listed = TEMPLATES.map((t) => t.id).sort();
   const files = readdirSync(new URL('../web/templates/', import.meta.url))
     .filter((f) => f.endsWith('.easycad'))
     .map((f) => f.replace(/\.easycad$/, ''))

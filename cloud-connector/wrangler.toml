@@ -1,0 +1,17 @@
+# The claude.ai connector (docs/agents.md). CI deploys it from main (.github/workflows/ci.yml);
+# it needs Workers Paid: one run of a lamp takes ~120 ms of CPU, the free plan allows 10.
+name = "easycad-connector"
+main = "worker.js"
+compatibility_date = "2026-09-15"
+workers_dev = true
+
+[limits]
+cpu_ms = 30000
+
+[[durable_objects.bindings]]
+name = "PROJECTS"
+class_name = "Projects"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Projects"]

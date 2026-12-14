@@ -150,6 +150,10 @@ const TOOLS = [
           description: 'Setting key → new value, for the chosen printer (the new one, when `printer` is given). E.g. {"filament.nozzle": 215}.',
           additionalProperties: { type: ['number', 'boolean'] },
         },
+        scale: {
+          type: 'number',
+          description: 'The print saved scaled 1:N, as N (10 for 1:10: positions, line widths and layer heights a tenth, flow at most the max flow; 1 as designed). For a test print of a pellet project on the P1P: set the scale, then the printer.',
+        },
       },
       additionalProperties: false,
     },

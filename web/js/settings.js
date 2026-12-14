@@ -45,6 +45,60 @@ export function listValue(p, raw) {
   return { value: v.map(Number) };
 }
 
+/**
+ * Settings given by name (an agent's: the chat's `set_settings`, `window.easycad.set`), checked
+ * against the recipe's settings: each in its own unit, numbers clamped to their range, choices
+ * one of theirs. The values to apply, and a note for each one changed or left out.
+ * @param {any[]} params the last run's settings
+ * @param {Record<string, unknown>} input
+ * @returns {{ values: Record<string, unknown>, notes: string[] }}
+ */
+export function checkValues(params, input) {
+  const byName = new Map(params.map((p) => [p.name, p]));
+  /** @type {Record<string, unknown>} */
+  const values = {};
+  const notes = [];
+  for (const [key, raw] of Object.entries(input || {})) {
+    const p = byName.get(key);
+    if (!p) {
+      // Many settings (a lamp of three shades has hundreds): the ones like it.
+      const all = [...byName.keys()];
+      const stem = key.split('.').pop()?.toLowerCase() || key;
+      const like = all.length > 40 ? all.filter((n) => n.toLowerCase().includes(stem) || stem.includes(n.split('.').pop()?.toLowerCase() || n)) : all;
+      notes.push(`\`${key}\` is not a setting (${all.length > 40 ? `like it: ${like.slice(0, 40).join(', ') || 'none'}; ${all.length} settings in all` : `settings: ${all.join(', ') || 'none'}`})`);
+      continue;
+    }
+    let v = raw;
+    if (p.kind === 'number') {
+      v = Number(raw);
+      if (!Number.isFinite(v)) {
+        notes.push(`\`${key}\` needs a number`);
+        continue;
+      }
+      const clamped = Math.min(p.max ?? v, Math.max(p.min ?? v, /** @type {number} */ (v)));
+      if (clamped !== v) notes.push(`\`${key}\` clamped to ${clamped} (range ${p.min}..${p.max})`);
+      v = clamped;
+    } else if (p.kind === 'list') {
+      const r = listValue(p, raw);
+      if ('error' in r) {
+        notes.push(`\`${key}\` ${r.error}`);
+        continue;
+      }
+      v = r.value;
+    } else if (p.kind === 'toggle') v = raw === true || raw === 'true';
+    else if (p.kind === 'choice') {
+      const choice = p.choices.find((c) => String(c) === String(raw));
+      if (choice === undefined) {
+        notes.push(`\`${key}\` must be one of ${p.choices.join(', ')}`);
+        continue;
+      }
+      v = choice;
+    } else v = String(raw);
+    values[key] = v;
+  }
+  return { values, notes };
+}
+
 /** Everything about the settings window except the values, to know when it must be rebuilt. */
 export function layoutKey(params) {
   return JSON.stringify(params.map((p) => [p.name, p.label, p.group, p.kind, p.unit, p.min, p.max, p.step, p.choices, p.attrs, p.when, p.part]));

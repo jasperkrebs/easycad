@@ -75,6 +75,18 @@ async function saveFrom(page, selector) {
       const status = () => page.textContent('#status');
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
 
+      // The commands for agents (window.easycad, docs/agents.md): there, ready, and answering
+      // without changing anything.
+      if (name === 'desktop') {
+        const api = await page.evaluate(async () => {
+          const e = /** @type {any} */ (window).easycad;
+          const saved = await e.save();
+          const bad = await e.set({ no_such_setting: 1 });
+          return { ready: e.status().ready, settings: e.settings().length, saved: /^easycad 0\.1/m.test(saved), bad: bad.ok, files: e.files().length, look: (await e.look('shape')).startsWith('data:image/jpeg') };
+        });
+        if (!api.ready || !api.settings || !api.saved || api.bad !== false || !api.files || !api.look) failures.push(`${name}: window.easycad: ${JSON.stringify(api)}`);
+      }
+
       // The lampshade opens first. Its settings are fold-outs, one per group: the first open,
       // the others closed until tapped (and remembered).
       await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Lampshade', null, { timeout: 15000 });
@@ -239,6 +251,17 @@ async function saveFrom(page, selector) {
           `${name}: spiral disc G-code ${gcode.name} differs from EasyGCode's: ${got.length} vs ${want.length} commands, first difference at ${differ}: "${got[differ]}" vs "${want[differ]}"`,
         );
       }
+      // The same print saved scaled 1:10 (a test print): the button says so, the G-code too.
+      await page.fill('#exportScale', '1:10');
+      await page.press('#exportScale', 'Enter');
+      if (!/· 1:10/.test(await page.textContent('#exportButtons button.primary'))) failures.push(`${name}: the G-code button doesn't show the scale`);
+      const scaledFile = await saveFrom(page, '#exportButtons button.primary').catch(async (e) => { throw new Error(`${e.message}; note: ${await page.textContent('#exportNote')}`); });
+      if (scaledFile.name !== 'spiral-disc-1to10.gcode' || !scaledFile.data.toString('utf8').includes('; scaled 1:10 (positions, line widths and layer heights)')) {
+        failures.push(`${name}: the scaled G-code (${scaledFile.name}) isn't scaled`);
+      }
+      await page.fill('#exportScale', '1');
+      await page.press('#exportScale', 'Enter');
+      if ((await page.inputValue('#exportScale')) !== '1:1' || /·/.test(await page.textContent('#exportButtons button.primary'))) failures.push(`${name}: the scale didn't go back to 1:1`);
       // So do the thread connector and the lampshade (EasyGCode's defaults, its pellet printer),
       // and the bend stool: the owner's own, with their G1's settings (the stool centred at
       // 500/500, zones at 195 °C, the bed at 65 °C, travel at 50 mm/s).
@@ -591,7 +614,13 @@ async function saveFrom(page, selector) {
       await ready();
       await page.click('#plan .plan-bar .close');
       if (!(await barIs('main'))) failures.push(`${name}: the fillet's mark didn't select main (bar: ${await barFor()})`);
-      // One tap: a shade outside main's end, going up; it arrives selected.
+      // One tap: a shade outside main's end, going up; it arrives selected. Where the pairs
+      // don't fit (a phone), main's end has a small `+` that opens into its pair first.
+      const endMore = page.locator('#plan .plan-add-more[data-port="main.end_out"]');
+      if (await endMore.count()) {
+        if (await page.locator('#plan .plan-add:not(.folded)').count()) failures.push(`${name}: folded and open add buttons mixed`);
+        await endMore.click();
+      }
       await page.click('#plan .plan-add-btn[data-port="main.end_out"][data-way="up"]');
       if (!(await recipeHas(/^part cone = shade\(.*direction: "up".*mount: main\.end_out|^part cone = shade\(.*mount: main\.end_out.*direction: "up"/m))) failures.push(`${name}: the add button's shade: ${await partLines()}`);
       await ready();

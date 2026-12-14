@@ -2675,3 +2675,20 @@ body[data-render] .view-legend {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 14%, transparent);
 }
+
+/* The scale the print is saved at (Export): a short field beside its label; marked while the
+   print is saved at another scale than designed. */
+.field.export-scale {
+  grid-template-columns: auto 7.5em;
+  align-items: center;
+  justify-content: start;
+  gap: 10px;
+  margin: 4px 0 0;
+}
+.field.export-scale input[type="text"] {
+  text-align: center;
+}
+.field.export-scale.scaled input[type="text"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}

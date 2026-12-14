@@ -13,6 +13,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './config.json',
   './js/agent.js',
+  './js/api.js',
   './js/app.js',
   './js/batch.js',
   './js/beads.js',

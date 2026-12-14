@@ -306,14 +306,30 @@ pub fn link_rings(
             let area = |r: &Vec<P3>| signed_area_xy(r).abs();
             let outward = rings.len() < 2 || area(&rings[0]) <= area(&rings[rings.len() - 1]);
             if outward {
-                // An opening turn out of the middle onto the first ring.
+                // Out of the middle onto the first ring at the same pitch as the rest: rings
+                // step in a line at a time from the outline, so what's left in the middle is
+                // between half a line and one and a half. The opening runs as much of a turn as
+                // that is (its size over the step to the next ring), starting that far back
+                // round from the seam, so the spiral is the same all the way in, whatever the
+                // outline's size (a whole opening turn left a curl with a gap when the middle
+                // was wide).
                 let first = &rings[0];
-                for (j, p) in first
-                    .iter()
-                    .enumerate()
-                    .chain(std::iter::once((n, &first[0])))
-                {
-                    let f = j as f64 / n as f64;
+                let size = |r: &Vec<P3>| area(r).sqrt();
+                let turns = if rings.len() >= 2 {
+                    let step = size(&rings[1]) - size(first);
+                    if step > 1e-9 { size(first) / step } else { 1.0 }
+                } else {
+                    (area(first) / std::f64::consts::PI).sqrt() / width
+                }
+                .clamp(0.05, 4.0);
+                let steps = ((turns * n as f64).ceil() as usize).max(2);
+                for k in 0..=steps {
+                    let s = turns * k as f64 / steps as f64;
+                    // Where round the ring (its points start at the seam), and how far out.
+                    let u = (s - turns).rem_euclid(1.0) * n as f64;
+                    let j = (u.floor() as usize).min(n - 1);
+                    let p = lerp3(first[j], first[(j + 1) % n], u - j as f64);
+                    let f = s / turns;
                     out.push([c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f, p[2]]);
                 }
             } else {
@@ -454,5 +470,44 @@ mod tests {
         let end = s.points.last().unwrap();
         assert!((end[0].hypot(end[1]) - 10.0).abs() < 0.05);
         assert!(Link::parse("swirl").is_err());
+    }
+
+    #[test]
+    fn a_spiral_from_the_middle_keeps_its_pitch_whatever_the_size() {
+        // Rings step in 6 mm from the outline, so the middle left over is 3 to 9 mm across
+        // depending on the size. The spiral out of it keeps the 6 mm pitch all the way in (a
+        // whole opening turn used to curl out 9 mm, leaving a gap), and ends at the seam.
+        for r in [20.0, 21.5, 23.0, 24.5, 26.0, 28.9] {
+            let c = Curve::circle(r, 240);
+            let rs = rings(&c, 6.0, false, 100_000).unwrap();
+            let rev: Vec<&Curve> = rs.iter().rev().collect();
+            let s = link_rings(&rev, Link::Spiral, 6.0, 1_000_000).unwrap();
+            let p = &s.points;
+            // Each point's angle, unwrapped along the line, and its radius.
+            let mut turn = vec![0.0f64];
+            for w in p.windows(2) {
+                let (a, b) = (w[0][1].atan2(w[0][0]), w[1][1].atan2(w[1][0]));
+                let mut d = b - a;
+                if d > std::f64::consts::PI {
+                    d -= 2.0 * std::f64::consts::PI;
+                } else if d < -std::f64::consts::PI {
+                    d += 2.0 * std::f64::consts::PI;
+                }
+                turn.push(turn.last().unwrap() + d.abs() / (2.0 * std::f64::consts::PI));
+            }
+            let rad = |q: P3| q[0].hypot(q[1]);
+            for i in 0..p.len() {
+                if rad(p[i]) < 1.0 {
+                    continue;
+                }
+                let Some(j) = (i..p.len()).find(|&j| turn[j] >= turn[i] + 1.0) else {
+                    break;
+                };
+                let step = rad(p[j]) - rad(p[i]);
+                assert!((step - 6.0).abs() < 0.3, "r {r}: {:?} → {step}", p[i]);
+            }
+            let end = p.last().unwrap();
+            assert!((rad(*end) - r).abs() < 1e-6, "r {r}");
+        }
     }
 }
