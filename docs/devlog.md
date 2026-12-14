@@ -8,6 +8,15 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-14: Turning a lamp's shade round without its bulb (recipe-developer)
+
+- The owner's ask: ↓ on the shade turned the shade and the bulb together. On the shade on the
+  socket it now keeps the bulb as it was (the view's `hang` turns with it), so only the shade
+  turns, in the Plan, the 3D view and the render. The Plan also has a ⇅ button for the bulb
+  alone (the Lampshade has no ↓). `docs/lamp-builder.md`.
+- Still open: a log spiral's focus (the light's centre in the recipe) still assumes the bulb
+  inside the shade.
+
 ## 2026-12-14: Template history and variants (recipe-developer)
 
 - **History:** Edit, then a template, lists every version of its file (GitHub's history, read

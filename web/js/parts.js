@@ -350,6 +350,7 @@ export function fitPlan() {
  *   fixture?: ReturnType<typeof import('./fixture.js').fixtureOf>,
  *   fittingsShown?: boolean,
  *   onFittings?: (shown: boolean) => void,
+ *   onHang?: (hang: 'down' | 'up') => void,
  *   light?: PlanLight,
  *   kit?: PlanKit,
  * }} PlanHandlers
@@ -669,10 +670,10 @@ function wire(host) {
   host.addEventListener('click', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
     // (A button the tap took away, a small `+` opened into its pair, was not a tap on nothing.)
-    if (t.isConnected && !t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar')) drawn?.handlers.onSelect(null);
+    if (t.isConnected && !t.closest('.plan-part[data-part], .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar, .plan-hang-btn')) drawn?.handlers.onSelect(null);
   });
   host.addEventListener('dblclick', (e) => {
-    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar'))) fitPlan();
+    if (!(/** @type {HTMLElement} */ (e.target).closest('.plan-part, .plan-mark, .plan-add, .plan-bar, .plan-zoom, .plan-fittings, .plan-light-btn, .plan-light-bar, .plan-kit-btn, .plan-kit-bar, .plan-hang-btn'))) fitPlan();
   });
   host.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && drawn?.handlers.selected) drawn.handlers.onSelect(null);
@@ -1106,6 +1107,16 @@ function paint() {
     if (kitOn) host.append(kitBar(kit, handlers.kit, Boolean(barred)));
   }
 
+  // The bulb into the shades or away from them (the shades then above it as it hangs). The
+  // view's `hang` (Render, "Shades hang").
+  if (handlers.fixture && handlers.onHang) {
+    const away = !handlers.fixture.shadesBelow;
+    const label = away ? 'The bulb away from the shades: turn it into them' : 'Turn the bulb away from the shades';
+    const b = el('button', { type: 'button', className: 'plan-hang-btn', 'aria-pressed': String(away), 'aria-label': label, title: label, text: '⇅' });
+    b.addEventListener('click', () => handlers.onHang?.(away ? 'down' : 'up'));
+    host.append(b);
+  }
+
   if (markOn) host.append(markBar(result, markOn, markPart(markOn, partNames), handlers));
   else if (selected) host.append(partBar(result, selected, component, handlers));
 }
@@ -1365,7 +1376,13 @@ function partBar(result, name, component, handlers) {
       const b = el('button', { type: 'button', className: 'plan-bar-btn', 'data-set': key, title: `${p.label}: ${value} → ${next}`, 'aria-label': `${p.label}: ${value}, switch to ${next}` });
       if (arrows) b.append(icon(ICONS[/** @type {'up' | 'down'} */ (value)]));
       else b.textContent = value;
-      b.addEventListener('click', () => handlers.onSet(name, { [key]: next }));
+      b.addEventListener('click', () => {
+        handlers.onSet(name, { [key]: next });
+        // The shade on the socket turned round: the bulb stays as it is (the view's `hang` turns
+        // with it), so only the shade turns.
+        const fx = handlers.fixture;
+        if (key === 'direction' && fx && fx.part === name && handlers.onHang) handlers.onHang(fx.shadesBelow ? 'up' : 'down');
+      });
       bar.append(b);
     } else {
       // (A blend is made by "Shades in between", not chosen.)

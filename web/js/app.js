@@ -1357,6 +1357,7 @@ function renderPlanView(result) {
       save(PLAN_FITTINGS_KEY, shown ? 'on' : 'off');
       renderPlanView(result);
     },
+    onHang: (hang) => onRenderSetting('hang', hang),
     kit: fixture
       ? {
           on: load(PLAN_KIT_KEY) === 'on',

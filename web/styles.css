@@ -2554,6 +2554,30 @@ body[data-render] .view-legend {
   color: var(--on-accent);
 }
 
+/* The shades turned round the bulb: under the kit's button. */
+.plan-hang-btn {
+  position: absolute;
+  top: 242px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.plan-hang-btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* The cordless kit in the base: its button under the light's, its bar along the plan's foot. */
 .plan-kit-btn {
   position: absolute;
