@@ -8,6 +8,22 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-14: A Templates page, and templates changed from the app (recipe-developer)
+
+- **Templates page** instead of the drop-down: a grid of every template, each a picture of its
+  default toolpath (drawn in the app by an engine of its own, kept until the template changes),
+  its name underneath (`web/js/gallery.js`).
+- **Changing templates from the app:** make the project the new default of its template (only
+  the values, or with its recipe changes), save it as a new template, or take one out of the
+  gallery. Filed as an issue through the proxy (`POST /template-change`), published by the new
+  Template change workflow (checks, commits to `main`, CI deploys; undone if CI fails). The app
+  shows each change until it's live. `docs/templates.md`.
+- The template list is `web/templates/index.json` now (the app, the service worker and the
+  claude.ai connector read it), not code.
+- Tests that need a template's recipe read frozen copies in `fixtures/templates/`, so new
+  defaults from the app can't break them.
+- Still open: the in-app agent has no tool for these yet (the commands are on `window.easycad`).
+
 ## 2026-12-13: spiral bottoms keep their pitch into the middle (recipe-developer)
 
 The owner's vessel (fillet 16.3 mm) printed a bottom with a loose curl and a gap in the middle,

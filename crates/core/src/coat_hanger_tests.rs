@@ -9,7 +9,7 @@ use crate::eval::{Evaluation, Quality, evaluate};
 use crate::toolpath::Toolpath;
 use easycad_lang::{Literal, set_values};
 
-const TEMPLATE: &str = include_str!("../../../web/templates/coat-hanger.easycad");
+const TEMPLATE: &str = include_str!("../../../fixtures/templates/coat-hanger.easycad");
 
 /// The template with these values; the hooks' corners sharp unless asked otherwise (most tests
 /// check the staple's own corners: EasyGCode's shape).

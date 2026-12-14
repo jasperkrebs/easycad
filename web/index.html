@@ -156,9 +156,7 @@
           <div class="project">
             <p class="project-name" id="projectName"></p>
             <div class="project-bar">
-              <select id="template" aria-label="New project from a template">
-                <option value="">New from template…</option>
-              </select>
+              <button class="btn" type="button" id="templatesButton">Templates</button>
               <button class="btn" type="button" id="openProject">Open</button>
             </div>
             <div class="project-bar">
@@ -328,5 +326,36 @@
         </section>
       </div>
     </main>
+
+    <dialog class="gallery" id="gallery" aria-labelledby="galleryTitle">
+      <div class="gallery-head">
+        <h2 id="galleryTitle">Templates</h2>
+        <button class="btn" type="button" id="galleryManage" aria-pressed="false">Edit</button>
+        <button class="btn" type="button" id="galleryClose" aria-label="Close">✕</button>
+      </div>
+      <div class="gallery-publish" id="galleryPublish">
+        <div class="buttons tight">
+          <button class="btn" type="button" id="makeDefault" hidden></button>
+          <button class="btn" type="button" id="saveAsTemplate">Save as new template</button>
+        </div>
+        <div class="confirm" id="publishConfirm" role="alertdialog" aria-labelledby="publishText" hidden>
+          <p id="publishText"></p>
+          <div class="field" id="publishNameRow" hidden>
+            <label for="publishName">Name</label>
+            <input type="text" id="publishName" autocomplete="off" spellcheck="false" maxlength="60">
+          </div>
+          <div class="publish-what" id="publishWhat" hidden>
+            <label><input type="radio" name="publishWhat" value="values" checked> Only the setting values</label>
+            <label><input type="radio" name="publishWhat" value="recipe"> The values and the recipe changes</label>
+          </div>
+          <div class="buttons">
+            <button class="btn primary" type="button" id="publishYes">Publish</button>
+            <button class="btn" type="button" id="publishNo">Cancel</button>
+          </div>
+        </div>
+        <ul class="publish-list" id="publishList" aria-live="polite"></ul>
+      </div>
+      <div class="gallery-grid" id="galleryGrid"></div>
+    </dialog>
   </body>
 </html>

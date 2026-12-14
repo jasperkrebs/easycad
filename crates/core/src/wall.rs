@@ -254,7 +254,7 @@ mod tests {
     use easycad_lang::{Literal, set_values};
 
     fn lampshade(values: &[(&str, Literal)]) -> std::rc::Rc<Toolpath> {
-        let template = include_str!("../../../web/templates/lampshade.easycad");
+        let template = include_str!("../../../fixtures/templates/lampshade.easycad");
         let values: Vec<(String, Literal)> = values
             .iter()
             .map(|(k, v)| (k.to_string(), v.clone()))
@@ -295,7 +295,7 @@ mod tests {
     fn layers_without_a_spiral_find_the_bead_underneath() {
         // The bend stool prints layer by layer: nothing underneath its first layer, and every
         // later extruding point has a bead below it within a few line widths.
-        let template = include_str!("../../../web/templates/bend-stool.easycad");
+        let template = include_str!("../../../fixtures/templates/bend-stool.easycad");
         let (e, _) = step_values(template, Quality::Final);
         assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
         let p = e.print.unwrap().path;

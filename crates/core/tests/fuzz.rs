@@ -76,7 +76,7 @@ const NUMBERS: &[&str] = &[
 fn recipes() -> Vec<String> {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let mut out = Vec::new();
-    for dir in ["web/templates", "fixtures/recipes"] {
+    for dir in ["fixtures/templates", "fixtures/recipes"] {
         let mut names: Vec<_> = std::fs::read_dir(format!("{root}/{dir}"))
             .unwrap()
             .map(|e| e.unwrap().path())

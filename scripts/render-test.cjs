@@ -20,6 +20,12 @@ const shots = process.argv[2];
 const SAMPLES = Number(process.env.RENDER_SAMPLES || 16);
 const SIZE = Number(process.env.RENDER_SIZE || 320);
 
+/** Opens a template from the Templates page (web/js/gallery.js). */
+async function pickTemplate(page, id) {
+  await page.click('#templatesButton');
+  await page.click(`#galleryGrid .tile[data-id="${id}"]`);
+}
+
 /** The alpha channel's lowest and highest values of a PNG data URL, read in the page. */
 async function alphaRange(page, url) {
   return page.evaluate(async (src) => {
@@ -201,7 +207,7 @@ async function centreSpread(page, url) {
     const shot = async (name) => shots && (await page.locator('.viewport').screenshot({ path: path.join(shots, `${name}.png`) }));
 
     for (const template of ['lampshade', 'lamp']) {
-      await page.selectOption('#template', template);
+      await pickTemplate(page, template);
       await page.waitForFunction((t) => document.getElementById('projectName').textContent.toLowerCase() === t, template, { timeout: 30000 });
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
       await page.waitForTimeout(300);
@@ -273,7 +279,7 @@ async function centreSpread(page, url) {
       if (current !== sc.project) {
         // The template list is in the Settings tab (the Render tab is in front in the Render view).
         await page.click('#tab-settings');
-        await page.selectOption('#template', sc.template);
+        await pickTemplate(page, sc.template);
         // A scene that edited its recipe (the taken-apart one): replacing it is asked first.
         if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
         await page.waitForFunction((t) => document.getElementById('projectName').textContent === t, sc.project, { timeout: 30000 });

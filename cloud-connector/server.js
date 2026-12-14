@@ -9,7 +9,7 @@ import { LANGUAGE_GUIDE } from '../web/js/language-guide.js';
 import { PRINTERS, applyMaterial, changeSettings, isRobot, machineGuide, newProfile, printerFor, profileFrom, scaleRatio, settingsOf } from '../web/js/print.js';
 import { checkInput, formatIssue, newId as newRequestId, newIssueUrl, statusOf } from '../web/js/requests.js';
 import { checkValues } from '../web/js/settings.js';
-import { TEMPLATES, batchPlanLine, colorsLine, fileNote, printerLine, withoutBatch, withoutColors, withoutFileNote, withoutPrinter } from '../web/js/templates.js';
+import { batchPlanLine, colorsLine, fileNote, parseTemplateIndex, printerLine, withoutBatch, withoutColors, withoutFileNote, withoutPrinter } from '../web/js/templates.js';
 import { PALETTE, VIEWS, base64, png, sheet } from './picture.js';
 
 export const SERVER_VERSION = '1.0.0';
@@ -84,6 +84,8 @@ export async function packLink(text) {
  */
 export function createServer({ engine, store, site, origin = '', renderer = null, requests = {}, fetchText = defaultFetch }) {
   const app = new URL('.', site).href;
+  /** The app's template list (it changes from the app, so read each time). */
+  const templates = async () => parseTemplateIndex(await fetchText(new URL('templates/index.json', app).href));
 
   /** Runs a project file, with settings' values written in first. */
   const run = (text, values = {}, quality = 'preview') => engine.evaluate(text, values, quality, undefined, false);
@@ -302,7 +304,7 @@ export function createServer({ engine, store, site, origin = '', renderer = null
       name: 'list_templates',
       description: 'The templates a new project can start from.',
       inputSchema: obj({}),
-      run: async () => ({ content: [text(TEMPLATES.map((t) => `${t.id}: ${t.name}`).join('\n'))] }),
+      run: async () => ({ content: [text((await templates()).map((t) => `${t.id}: ${t.name}`).join('\n'))] }),
     },
     {
       name: 'new_project',
@@ -316,7 +318,8 @@ export function createServer({ engine, store, site, origin = '', renderer = null
           if (!/^\s*(#.*\n\s*)*easycad\s+0\.\d/.test(a.recipe)) throw new Error('A recipe starts with `easycad 0.1` (language_reference)');
           file = joinFile({ recipe: a.recipe, colors: null, printer: null, plan: null }, app);
         } else {
-          if (!TEMPLATES.some((t) => t.id === a.template)) throw new Error(`A template (${TEMPLATES.map((t) => t.id).join(', ')}) or a recipe`);
+          const list = await templates();
+          if (!list.some((t) => t.id === a.template)) throw new Error(`A template (${list.map((t) => t.id).join(', ')}) or a recipe`);
           file = await fetchText(new URL(`templates/${a.template}.easycad`, app).href);
         }
         const r = run(file);

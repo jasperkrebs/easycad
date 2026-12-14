@@ -1,0 +1,98 @@
+# Publishes template changes filed from the app (docs/templates.md): a project made the new
+# default of its template, a new template, or a template taken out of the gallery. The app files
+# each as an issue labelled `template-change` through the proxy (agent-proxy/, with the owner's
+# token, so the owner is its author). This applies it, checks every template still opens and
+# prints, commits it to main and runs CI there, which deploys. If CI fails after the commit, the
+# commit is undone and the site stays as it was. It answers on the issue; the app reads that.
+#
+# Every run handles all open changes, oldest first, so a run GitHub drops while another waits
+# (one waiting run per concurrency group) loses nothing.
+name: Template change
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+
+concurrency:
+  group: template-change
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  DEFAULT: ${{ github.event.repository.default_branch }}
+  OWNER: ${{ github.repository_owner }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.issue.labels.*.name, 'template-change') &&
+       github.event.issue.user.login == github.repository_owner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Build the template check
+        run: cargo test --locked -p easycad-core --no-run -q
+      - name: Publish each open change
+        run: |
+          set -uo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          answer() { gh issue comment "$1" --body "$2"; }
+          for n in $(gh issue list --label template-change --state open --author "$OWNER" --limit 50 --json number --jq 'sort_by(.number) | .[].number'); do
+            git fetch -q origin "$DEFAULT" && git checkout -q -B "$DEFAULT" "origin/$DEFAULT"
+            gh issue view "$n" --json body --jq .body > "$RUNNER_TEMP/change.txt"
+            if ! what=$(node scripts/template-change.mjs "$RUNNER_TEMP/change.txt"); then
+              answer "$n" "$what
+          <!-- easycad-template refused -->"
+              gh issue close "$n" --reason "not planned"
+              continue
+            fi
+            if ! out=$(cargo test --locked -q -p easycad-core templates_tests 2>&1); then
+              git checkout -q -- web/templates && git clean -qfd web/templates
+              answer "$n" "Not published: the template doesn't open and print cleanly ([log]($RUN_URL)).
+
+          \`\`\`
+          $(printf '%s\n' "$out" | grep -E 'panicked|error|warning|assert' | head -n 20)
+          \`\`\`
+          <!-- easycad-template refused -->"
+              gh issue close "$n" --reason "not planned"
+              continue
+            fi
+            git add web/templates
+            git commit -q -m "$what (from the app, #$n)"
+            if ! git push -q origin "HEAD:$DEFAULT"; then
+              answer "$n" "Not published yet: main moved while this was checked. Trying again ([log]($RUN_URL)).
+          <!-- easycad-template-retry -->"
+              gh workflow run template-change.yml
+              exit 0
+            fi
+            sha=$(git rev-parse HEAD)
+            if ! ci=$(.github/feature-builder/run-ci.sh "$DEFAULT" 2>&1); then
+              git fetch -q origin "$DEFAULT" && git checkout -q -B "$DEFAULT" "origin/$DEFAULT"
+              git revert --no-edit "$sha" && git push -q origin "$DEFAULT"
+              .github/feature-builder/run-ci.sh "$DEFAULT" > /dev/null 2>&1 || true
+              answer "$n" "Not published: CI failed with the change ($ci), so it was undone and the app is as before.
+          <!-- easycad-template refused -->"
+              gh issue close "$n" --reason "not planned"
+              continue
+            fi
+            answer "$n" "$what It's live: reload EasyCAD to see it.
+          <!-- easycad-template live: $sha -->"
+            gh issue close "$n" --reason completed
+          done
