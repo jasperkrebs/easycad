@@ -18,6 +18,10 @@ export const API_VERSION = 1;
  * @property {() => any} state
  * @property {{ id: string, name: string }[]} templates
  * @property {(id: string) => Promise<void>} openTemplate
+ * @property {(whole: boolean) => Promise<string>} makeTemplateDefault
+ * @property {(name: string) => Promise<string>} saveAsTemplate
+ * @property {(id: string) => Promise<string>} removeTemplate
+ * @property {() => any[]} templateChanges
  * @property {(text: string, name?: string) => Promise<void>} openProjectFile
  * @property {() => Promise<string>} projectFileText
  * @property {(text: string) => Promise<any>} applyRecipe
@@ -55,6 +59,11 @@ export const API_VERSION = 1;
  * @param {ApiApp} app
  */
 export function createApi(app) {
+  /** A command that filed something: an error becomes a thrown one. */
+  const done = (/** @type {string} */ error) => {
+    if (error) throw new Error(error);
+    return { filed: true };
+  };
   /** One command at a time (a render, a run): the next waits. */
   let queue = Promise.resolve();
   const one = (f) => {
@@ -95,6 +104,22 @@ export function createApi(app) {
       const s = app.state();
       return { ready: Boolean(s.last), project: s.last?.project || null, printer: s.printer, engine: s.engineInfo?.version, api: API_VERSION };
     },
+
+    /**
+     * Makes this project the new default of its template, for everyone (docs/templates.md): only
+     * its setting values, or with its recipe changes too (`recipe: true`). Published by the
+     * Template change workflow in a few minutes; `templateChanges()` says when it's live.
+     */
+    makeTemplateDefault: async ({ recipe = false } = {}) => done(await app.makeTemplateDefault(Boolean(recipe))),
+
+    /** Publishes this project as a new template called `name`, for everyone. */
+    saveAsTemplate: async (name) => done(await app.saveAsTemplate(String(name ?? ''))),
+
+    /** Takes a template out of the gallery (its file stays, for projects made from it). */
+    removeTemplate: async (id) => done(await app.removeTemplate(String(id ?? ''))),
+
+    /** The template changes filed from this device and where each has got to. */
+    templateChanges: () => app.templateChanges(),
 
     /** The templates a new project can start from. */
     templates() {

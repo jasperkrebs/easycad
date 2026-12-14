@@ -1,0 +1,40 @@
+easycad 0.1
+project "Ampersand logo"
+printer "Ginger G1"
+note "The ampersand logo drawn in one stroke, printed as one continuous line: back and forth along the stroke, a layer a pass, climbing before each end and turning back on itself. No travel, the extruder never stops."
+note "Each crossing is passed twice a pass, so the two passages share its layer: the first to arrive dips and lays part of it, the second runs across on top. The direction changes every pass, so the strands interlace layer by layer; the last pass puts the stroke drawn later on top. Every move extrudes what's empty under the nozzle, so nothing is laid twice. The stroke is a list of points traced from the logo (any one-stroke drawing works: paste its points in drawing order)."
+
+group "Logo"
+param stroke  = [[103.1, -141.6], [89.5, -128], [75.7, -114.2], [61.7, -100.2], [47.7, -86.3], [34.1, -72.8], [20.5, -59.4], [7.1, -45.7], [-6.5, -31.9], [-20.3, -18.2], [-33.9, -4.6], [-47.5, 9], [-61.1, 22.6], [-74.9, 36.5], [-88, 51.2], [-98.2, 67.2], [-103, 84.7], [-101.5, 102.8], [-93.8, 119.5], [-80.5, 132.5], [-63.5, 140.1], [-45.2, 141.4], [-27.9, 136.3], [-13.3, 125.6], [-3.2, 110.3], [0.9, 92.1], [-1.5, 73.4], [-9.8, 56.2], [-21.7, 41.2], [-35.4, 27.9], [-49.2, 14.8], [-62.5, 1.1], [-75.6, -13.1], [-87.9, -27.6], [-96.4, -43.9], [-98.5, -61.8], [-93.5, -79.4], [-82, -93.7], [-66, -102.2], [-48.1, -104.2], [-30.8, -100.1], [-14.8, -91.3], [0.1, -78.8], [14.1, -64.3], [27.4, -49.2], [40.6, -34.9], [54.2, -21.2], [68, -7.3], [81.8, 6.7], [95.5, 20.4], [102.7, 28]] "Stroke: its centre line's points, in drawing order"
+param size    = 150 mm in 40..600 step 1      "Height (outside to outside)"
+param smooth_on = true                         "Smooth through the points"
+
+group "Weave"
+param height  = 15 mm  in 1..200 step 0.5     "Wall height"
+param top     = "later" of ["later", "earlier"] "On top at the crossings (drawn)"
+param share   = 50 %   in 25..75 step 5       "At a crossing, the first passage lays"
+param turn    = 0 mm   in 0..100 step 1       "Climb before each end (0: two lines)"
+
+group "Print"
+param line    = 8 mm   in 1..15 step 0.1      "Line width"
+param layer   = 2.5 mm in 0.3..6 step 0.1     "Layer height"
+param flow    = 200    in 1..400              "Flow (mm³/s)"
+
+# ---- The stroke, scaled so the logo is `size` tall from the outside of its line to the other.
+ys      = bounds(item(stroke, 1))
+k       = (size - line) / (item(ys, 1) - item(ys, 0))
+traced  = pick(smooth_on, catmull_rom(stroke, samples: 12), polyline(stroke))
+centre  = center(scale(traced, k))
+
+# ---- One continuous line, back and forth a layer a pass, woven at the crossings: its passes,
+# and [passes, crossings, tightest bend (mm), length (mm), thinnest and thickest bead (layers)].
+passes = weave(centre, line, layer, height, share: share, turn: turn, top: top, output: "path")
+info   = weave(centre, line, layer, height, share: share, turn: turn, top: top, output: "info")
+
+checked = passes
+  |> require(greater(item(info, 2), line / 2), "The stroke bends tighter than half a line, so its inside fills in: a bigger logo or a thinner line", warn: true)
+
+path = toolpath(checked, width: line, layer: layer, flow: flow, layered: true)
+
+show centre, path
+print path

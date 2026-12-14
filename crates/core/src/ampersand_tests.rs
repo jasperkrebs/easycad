@@ -4,7 +4,7 @@
 use crate::eval::{Quality, Severity, evaluate};
 use easycad_lang::{Literal, set_values};
 
-const AMPERSAND: &str = include_str!("../../../web/templates/logo.easycad");
+const AMPERSAND: &str = include_str!("../../../fixtures/templates/logo.easycad");
 
 #[test]
 fn the_ampersand_is_one_continuous_line() {
