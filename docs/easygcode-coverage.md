@@ -234,6 +234,10 @@ something the steps can't do, and a Claude Code session builds the step.
 
 Machine commands that are new in EasyCAD's G-code:
 - `M106 S…` / `M107` from `fan`;
+- the automatic part fan where a vase wall starts climbing (from its first move with no
+  bottom), not after the first layer: the Print tab's "Part fan on where the wall starts"
+  (`fanAtWall`, on by default since 15 Dec 2026; off, and in the golden tests, EasyGCode's
+  way);
 - `G4 P…` from `dwell`;
 - `F` values scaled by `adjust` and `accelerate`;
 - extrusion above one bead from `adjust`.

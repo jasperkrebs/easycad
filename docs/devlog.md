@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-15: The part fan on where the wall starts (recipe-developer)
+
+- A new printer setting, "Part fan on where the wall starts" (`fanAtWall`, Rust
+  `Profile::fan_at_wall`), on by default: the automatic fan comes on just before a vase wall's
+  first climbing move, so a wall straight off the bed (the vessel's open bottom, a thread after
+  its brim) gets it from its first move instead of after its first turn. Flat bottoms got it
+  there already; ring-fill bottoms in layers keep it after their first layer. Off: EasyGCode's
+  way, which the golden tests keep. The approved prints' G-code is unchanged. Rust test over
+  the vessel's five bottoms.
+
 ## 2026-12-15: The log spiral follows the bulb; printer settings in the settings file (recipe-developer)
 
 - The Lamp keeps which way its bulb points in the recipe (`param bulb_away`), so the light's

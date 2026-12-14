@@ -16,6 +16,9 @@ const EASYGCODE = {
   center: [125, 125],
   rotation: 0,
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
+  // The part fan on where the wall starts climbing off the bottom, not after the first layer
+  // (EasyGCode's way, which takes the wall's first turn with it).
+  fanAtWall: true,
   pellet: {
     up: 210, mid: 210, down: 210, bed: 50, pa: 0.3, purge: 5000, fan: 0,
     // The start block's machine settings, EasyGCode's values.
@@ -205,6 +208,7 @@ const FIELDS = [
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
   { key: 'endLift', label: 'Lift at the end', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'includeStartEnd', label: 'Start and end G-code', kind: 'toggle', not: 'robot' },
+  { key: 'fanAtWall', label: 'Part fan on where the wall starts (off: after the first layer)', kind: 'toggle', not: 'robot' },
   { key: 'filament.diameter', label: 'Filament diameter', unit: 'mm', min: 0.6, max: 4.9, only: 'filament' },
   { key: 'filament.nozzle', label: 'Nozzle temperature', unit: '°C', min: 0, max: 350, only: 'filament' },
   { key: 'filament.bed', label: 'Bed temperature', unit: '°C', min: 0, max: 150, only: 'filament' },
