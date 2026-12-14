@@ -69,6 +69,9 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   68 s, so the bond also depends on more than time). **Switch early** moves each change down by
   that much path, for the pellet extruder's lag. The lift and less plastic (`release_lift`,
   `release_extrusion`, the lamp's release before 13 Dec) are now only the switch and tall tests'.
+  The lamp's bottom (or flat ring) runs at the flow its first bonded turn takes (the stem's turn
+  in `turn_bonded` seconds, never past `flow`), not at `flow` itself: at 200 the bottom of print
+  37 made the big motor skip (13 Dec). The tests' bottoms run at `flow`.
 - **Print:** layer height, line width, flow; the Ginger G1.
 - **Start:** the brim (`brim`, `brim_lines`, `brim_width`, `brim_layer`, `brim_flow`,
   `brim_extrusion`; each 0 is the wall's own, the layer the first layer's), the engine's `brim`

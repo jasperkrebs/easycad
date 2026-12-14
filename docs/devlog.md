@@ -24,6 +24,12 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   defaults from the app can't break them.
 - Still open: the in-app agent has no tool for these yet (the commands are on `window.easycad`).
 
+## 2026-12-13: the Coil lamp's bottom at the stem's flow (Brunos-branch)
+
+- The lamp's bottom (or flat ring) runs at the flow its first bonded turn takes (stem turn in
+  `turn_bonded` seconds, never past `flow`), not at `flow`, the wall's most: at flow 200 the bottom
+  of print 37 made the G1's big motor skip. The tests keep their flow.
+
 ## 2026-12-13: spiral bottoms keep their pitch into the middle (recipe-developer)
 
 The owner's vessel (fillet 16.3 mm) printed a bottom with a loose curl and a gap in the middle,
