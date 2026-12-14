@@ -8,6 +8,18 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-13: spiral bottoms keep their pitch into the middle (recipe-developer)
+
+The owner's vessel (fillet 16.3 mm) printed a bottom with a loose curl and a gap in the middle,
+and nudging the fillet made it come and go. `link_rings(…, "spiral")` from the centre out steps
+rings in a line at a time from the outline, so 0.5 to 1.5 lines are left in the middle, and it
+always opened with one whole turn onto the innermost ring: up to 1.5 lines of pitch there. The
+opening now runs only as much of a turn as the middle needs (its size over the ring step),
+starting that far back round from the seam, so the pitch is the same all the way in, whatever
+the size; the seam stays where it was. Every bottom spiral from the middle gets it: the vessel's
+fillet bottom, the coil's bottom, the nutcracker's discs, the salt shaker's. Test:
+`a_spiral_from_the_middle_keeps_its_pitch_whatever_the_size`.
+
 ## 2026-12-13: G-code at a scale, for test prints (claude/stoic-rubin-a9kl9m)
 
 - The Settings tab's Export has a **Scale** field (`1:10`, `10`, `0.1`, `2:1`): every print
