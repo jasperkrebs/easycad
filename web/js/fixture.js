@@ -97,7 +97,8 @@ export function socketOf(params) {
  * round the holder's body (within a bead of it). Its socket face (where the bulb comes out) is
  * at the section's lower end as the lamp hangs, the body rising from there. The lamp hangs with
  * its shades down past the bulb (`hang` 'down', the default) or up away from it: `flipped` says
- * whether the project is turned over for that (its +z then points down).
+ * whether the project is turned over for that (its +z then points down). A recipe with a
+ * `bulb_away` setting decides this itself (true: 'up').
  * @param {{ name: string, value: unknown }[]} params the recipe's settings
  * @param {Map<string, { points: number[][], width: number }>} parts each part's (radius, height)
  *   points and bead width, as the plan has them (parts.js `sections`)
@@ -110,6 +111,10 @@ export function socketOf(params) {
  *   recipe's z (+1 or -1); `turned`: the socket turned round on the shade (`socket_turned`)
  */
 export function fixtureOf(params, parts, hang = 'down', ports = [], bulb = null) {
+  // A recipe that says where the bulb points (`bulb_away`, the Lamp's Socket group) decides the
+  // hang itself: its light (a log spiral's focus) is worked out from it.
+  const away = params.find((p) => p.name === 'bulb_away');
+  if (away) hang = away.value === true ? 'up' : 'down';
   const socket = withBulb(socketOf(params), bulb);
   if (!socket) return null;
   const r0 = socket.body / 2;

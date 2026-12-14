@@ -8,6 +8,36 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-15: The log spiral follows the bulb; printer settings in the settings file (recipe-developer)
+
+- The Lamp keeps which way its bulb points in the recipe (`param bulb_away`), so the light's
+  centre, and with it a log spiral shade's focus, follows the bulb when the shade is turned round
+  it. ↓ on the socket's shade, ⇅ and Render's "Shades hang" set it; projects without it keep the
+  view's hang. Rust test: the focus moves, a spiral that can't reach it says so.
+- "Save settings" now also writes the printer settings (Print tab, export scale) and "Load
+  settings" puts them back (`settingsFile`/`settingsFilePrinter`, version 3). Older files load
+  as before.
+
+## 2026-12-14: Turning a lamp's shade round without its bulb (recipe-developer)
+
+- The owner's ask: ↓ on the shade turned the shade and the bulb together. On the shade on the
+  socket it now keeps the bulb as it was (the view's `hang` turns with it), so only the shade
+  turns, in the Plan, the 3D view and the render. The Plan also has a ⇅ button for the bulb
+  alone (the Lampshade has no ↓). `docs/lamp-builder.md`.
+- Still open: a log spiral's focus (the light's centre in the recipe) still assumes the bulb
+  inside the shade.
+
+## 2026-12-14: Template history and variants (recipe-developer)
+
+- **History:** Edit, then a template, lists every version of its file (GitHub's history, read
+  without a password). Open starts a project from an old version; Restore makes it the default
+  again as a new version, so nothing is lost.
+- **Variants:** "Save as variant of X" publishes a copy that remembers X (`parent` in
+  `index.json`); the gallery shows it after X. "Merge into X" makes its settings X's defaults
+  (values only, or with the recipe) and can take the variant out after.
+- Commands for all of it on `window.easycad`; `docs/templates.md`.
+- Still open: trying a variant on a preview site before it goes live.
+
 ## 2026-12-14: A Templates page, and templates changed from the app (recipe-developer)
 
 - **Templates page** instead of the drop-down: a grid of every template, each a picture of its

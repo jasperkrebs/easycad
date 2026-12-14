@@ -18,11 +18,28 @@ From the same page, for everyone who uses the app:
   publish only the setting values (onto the template's current recipe) or the values and the
   recipe changes. The printer settings go with it either way.
 - **Save as new template:** under a name of its own.
-- **Edit**, then tap a template: takes it out of the gallery. Its file stays (and is listed under
-  `removed` in `index.json`), so projects made from it still open and still get its updates.
+- **Save as variant of "X":** a copy under a name of its own that remembers X (`"parent"` in
+  `index.json`). The gallery shows it right after X ("variant of X"). It changes on its own:
+  X stays as it is.
+- **Merge into "X"** (when the project came from a variant): the same as making these settings
+  X's defaults (only the values, or with the recipe changes; the recipe keeps X's name), and
+  optionally takes the variant out after.
+- **Edit**, then tap a template: its panel, with
+  - **History:** every version of its file, newest first (the repository's history, read from
+    GitHub's public API, no password). **Open** starts a project from that version (as it was
+    then; the app then offers the newest version, as for any older project). **Restore** makes
+    that version the default again, as a new version, so nothing in the history is lost.
+  - **Take out of the gallery:** its file stays (listed under `removed` in `index.json`), so
+    projects made from it still open and still get its updates. Its variants then stand alone.
 
-The same are commands (`makeTemplateDefault`, `saveAsTemplate`, `removeTemplate`,
-`templateChanges` on `window.easycad`, `web/js/api.js`).
+The same are commands on `window.easycad` (`web/js/api.js`): `makeTemplateDefault`,
+`saveAsTemplate(name, { variant })`, `mergeVariant({ recipe, remove })`, `removeTemplate`,
+`templateHistory(id)`, `openTemplateVersion(id, sha)`, `restoreTemplateVersion(id, sha)`,
+`templateChanges`.
+
+Variants are the app's branches: real git branches wouldn't help, since only `main` is
+deployed. Trying a variant on a preview site before it goes live is not built (it would publish
+to the pull-request preview instead).
 
 ### How it gets published
 

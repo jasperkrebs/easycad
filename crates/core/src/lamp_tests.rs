@@ -1840,6 +1840,22 @@ fn a_log_spiral_shade_meets_every_ray_at_the_spiral_angle() {
         port(&run(&turned), "main.start_out")[7],
         60.0 - 55.0 - 56.0
     ));
+    // The bulb away from the shades (the shade turned round it): the holder's face at the
+    // start's other end, the light 56 mm past it, outside; the spiral still meets every ray at
+    // its angle.
+    let away = set_values(&src, &[("bulb_away".into(), Literal::Bool(true))]).unwrap();
+    assert!(close(port(&run(&away), "main.start_out")[7], -56.0));
+    // From there (116 mm behind the throat) a log spiral can hardly open out (it is widest
+    // where the ray meets it at its angle): the recipe says so.
+    assert!(
+        run(&away)
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("closes in from its throat"))
+    );
+    // Turned round as well: its face a holder's height in, the light back towards the shade.
+    let both = set_values(&away, &[("socket_turned".into(), Literal::Bool(true))]).unwrap();
+    assert!(close(port(&run(&both), "main.start_out")[7], 55.0 + 56.0));
 }
 
 /// Shades in between two log spirals are log spirals on the same light, part way between their

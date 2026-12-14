@@ -243,6 +243,15 @@ The lamp builder is a new template, **Lamp**.
     then sits on its disc.
     The kit takes 5 V bulbs only. When the socket's cable end faces away from the base, the
     wires have to pass the socket: turn it round (below).
+  - **Turning the shade round the bulb** (14 Dec 2026): the ↓/↑ on the bar of the shade on the
+    socket turns that shade over and keeps the bulb as it is (the view's `hang`, Render's
+    "Shades hang", turns with it), so the shade opens away from the bulb instead of over it,
+    in every view. The ⇅ button under the Plan's kit button turns the bulb alone (the shades
+    into it or away from it; the Lampshade's only way, having no ↓). An old project keeps how it
+    looked: only pressing ↓ changes the hang. Since 15 Dec the Lamp keeps which way the bulb
+    points in its recipe (`bulb_away`, set by ↓, ⇅ and Render's "Shades hang"), so the light's
+    centre (a log spiral's focus) follows the bulb out of the shade; a project from before keeps
+    the Render's hang and the light inside.
   - **Socket turned round** (Socket group, `socket_turned`, 6 Dec 2026): the holder sits where it
     sat on the shade's start, end for end: its cable end into the lamp (down to a base, a battery),
     the bulb out towards the start's end. The thread is the same either way round, so the shade

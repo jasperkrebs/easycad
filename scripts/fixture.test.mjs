@@ -542,3 +542,23 @@ test('a socket turned round sits where it sat, end for end, and its wires go str
   const bulbMid = (fx) => fixtureOutline(fx).bulb.reduce((s, [, z]) => s + z, 0) / fixtureOutline(fx).bulb.length;
   assert.ok((bulbMid(turned) - bulbMid(plain)) * plain.up > plain.height);
 });
+
+test('the shade on the socket turned round with the hang: the bulb stays as it was, the shade turns', () => {
+  // As the Plan's ↓ does on the shade on the socket: its direction and the view's hang together.
+  const before = fixtureOf(params({ socket: 'E27' }), shade(23, 20), 'down');
+  const after = fixtureOf(params({ socket: 'E27' }), shade(23, 20, -1), 'up');
+  // The view is turned the same way, the bulb comes out the same way…
+  assert.equal(after.flipped, before.flipped);
+  assert.equal(after.up, before.up);
+  // …at the start's other end: away from the shade, which now opens over the socket.
+  assert.equal(after.shadesBelow, false);
+  assert.equal(after.face, 0);
+});
+
+test("a recipe's own `bulb_away` decides where the bulb points, whatever the view's hang", () => {
+  const parts = shade(23, 20);
+  const away = fixtureOf(params({ socket: 'E27', bulb_away: true }), parts, 'down');
+  assert.equal(away.shadesBelow, false);
+  assert.deepEqual(away, fixtureOf(params({ socket: 'E27' }), parts, 'up'));
+  assert.equal(fixtureOf(params({ socket: 'E27', bulb_away: false }), parts, 'up').shadesBelow, true);
+});

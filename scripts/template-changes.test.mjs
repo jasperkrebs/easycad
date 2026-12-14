@@ -5,8 +5,8 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { applyChange, changeIssue, changeStatus, indexText, packFile, parseChange, templateId, unpackFile, withValuesOf } from '../web/js/template-changes.js';
-import { parseTemplateIndex } from '../web/js/templates.js';
+import { applyChange, changeIssue, changeStatus, galleryOrder, indexText, packFile, parseChange, templateId, unpackFile, versionUrls, versionsOf, withValuesOf } from '../web/js/template-changes.js';
+import { parseTemplateIndex, settingsFile, settingsFilePrinter } from '../web/js/templates.js';
 
 const vessel = readFileSync(new URL('../fixtures/templates/vessel.easycad', import.meta.url), 'utf8');
 
@@ -88,8 +88,53 @@ test('the workflow’s script applies a change to web/templates', async () => {
   assert.equal(index().templates.at(-1).name, 'My vessel');
   assert.equal((await run({ action: 'add', id: 'my-vessel', name: 'My vessel', file: mine })).code, 2);
   assert.equal((await run({ action: 'update', id: 'vessel', name: 'Vessel', file: 'not a recipe' })).code, 2);
+  assert.equal((await run({ action: 'add', id: 'tall-vessel', name: 'Tall vessel', file: mine, parent: 'vessel' })).code, 0);
+  assert.deepEqual(index().templates.at(-1), { id: 'tall-vessel', name: 'Tall vessel', parent: 'vessel' });
   assert.equal((await run({ action: 'delete', id: 'my-vessel', name: 'My vessel', file: '' })).code, 0);
   assert.ok(!index().templates.some((t) => t.id === 'my-vessel'));
   assert.deepEqual(index().removed, ['my-vessel']);
   assert.ok(existsSync(join(root, 'web/templates/my-vessel.easycad')));
+});
+
+test('variants: filed with their template, listed with it, shown after it', async () => {
+  const issue = await changeIssue({ action: 'add', id: 'tall-table', name: 'Tall table', file: vessel, parent: 'pedestal-table' });
+  assert.match(issue.body, /^<!-- easycad-template-change v1 action:add id:tall-table parent:pedestal-table -->/);
+  assert.equal((await parseChange(issue.body)).parent, 'pedestal-table');
+  await assert.rejects(changeIssue({ action: 'add', id: 'x', name: 'X', file: vessel, parent: 'x' }));
+  const index = { templates: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], removed: [] };
+  const added = applyChange(index, { action: 'add', id: 'a2', name: 'A two', file: 'x', parent: 'a' }, () => false);
+  assert.deepEqual(added.index.templates.at(-1), { id: 'a2', name: 'A two', parent: 'a' });
+  assert.deepEqual(parseTemplateIndex(indexText(added.index)), added.index.templates);
+  assert.match(applyChange(index, { action: 'add', id: 'z2', name: 'Z', file: 'x', parent: 'z' }, () => false).error, /no “z”/);
+  // Each template, then its variants; a variant whose template went stands alone.
+  const order = galleryOrder([{ id: 'a' }, { id: 'b' }, { id: 'a2', parent: 'a' }, { id: 'c2', parent: 'c' }]);
+  assert.deepEqual(order.map((o) => `${o.t.id}${o.variant ? '*' : ''}`), ['a', 'a2*', 'b', 'c2']);
+  // A list file with a bad parent loses only that.
+  assert.deepEqual(parseTemplateIndex('{"templates":[{"id":"a","name":"A","parent":"a"},{"id":"b","name":"B","parent":"../x"}]}'), [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ]);
+});
+
+test('a template’s history from GitHub’s list of commits', () => {
+  const sha = 'a'.repeat(40);
+  const versions = versionsOf([
+    { sha, commit: { message: 'New defaults for “Vessel” (vessel). (from the app, #12)\n\nmore', committer: { date: '2026-12-14T10:00:00Z' } } },
+    { sha: 'nope', commit: { message: 'x' } },
+  ]);
+  assert.deepEqual(versions, [{ sha, date: '2026-12-14T10:00:00Z', what: 'New defaults for “Vessel” (vessel). (from the app)' }]);
+  assert.deepEqual(versionsOf({ message: 'rate limited' }), []);
+  const urls = versionUrls('o/r', 'vessel', sha);
+  assert.equal(urls.file, `https://raw.githubusercontent.com/o/r/${sha}/web/templates/vessel.easycad`);
+  assert.equal(urls.list, 'https://api.github.com/repos/o/r/commits?path=web%2Ftemplates%2Fvessel.easycad&per_page=30');
+});
+
+test('a settings file carries the printer settings and gives them back', () => {
+  const f = settingsFile({ project: 'Vessel', printer: 'p1p', values: { h: 80 }, settings: { nozzleTemp: 215 }, scale: 0.5 });
+  assert.equal(f.version, 3);
+  assert.match(f.about, /project file/);
+  assert.deepEqual(settingsFilePrinter(JSON.parse(JSON.stringify(f))), { printer: 'p1p', settings: { nozzleTemp: 215 }, scale: 0.5 });
+  assert.equal(settingsFile({ project: 'V', printer: 'p1p', values: {}, settings: {} }).printerSettings.scale, undefined);
+  assert.equal(settingsFilePrinter({ version: 2, values: {} }), null);
+  assert.equal(settingsFilePrinter({ printerSettings: { printer: 3 } }), null);
 });

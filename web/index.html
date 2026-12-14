@@ -336,6 +336,8 @@
       <div class="gallery-publish" id="galleryPublish">
         <div class="buttons tight">
           <button class="btn" type="button" id="makeDefault" hidden></button>
+          <button class="btn" type="button" id="mergeVariant" hidden></button>
+          <button class="btn" type="button" id="saveVariant" hidden></button>
           <button class="btn" type="button" id="saveAsTemplate">Save as new template</button>
         </div>
         <div class="confirm" id="publishConfirm" role="alertdialog" aria-labelledby="publishText" hidden>
@@ -348,12 +350,24 @@
             <label><input type="radio" name="publishWhat" value="values" checked> Only the setting values</label>
             <label><input type="radio" name="publishWhat" value="recipe"> The values and the recipe changes</label>
           </div>
+          <label class="publish-check" id="publishRemoveRow" hidden><input type="checkbox" id="publishRemove"> <span id="publishRemoveText"></span></label>
           <div class="buttons">
             <button class="btn primary" type="button" id="publishYes">Publish</button>
             <button class="btn" type="button" id="publishNo">Cancel</button>
           </div>
         </div>
         <ul class="publish-list" id="publishList" aria-live="polite"></ul>
+      </div>
+      <div class="template-panel" id="templatePanel" hidden>
+        <div class="panel-head">
+          <h3 id="panelTitle"></h3>
+          <button class="btn" type="button" id="panelClose" aria-label="Close">✕</button>
+        </div>
+        <div class="buttons tight">
+          <button class="btn" type="button" id="panelRemove">Take out of the gallery</button>
+        </div>
+        <h4>History</h4>
+        <ol class="versions" id="panelVersions"></ol>
       </div>
       <div class="gallery-grid" id="galleryGrid"></div>
     </dialog>

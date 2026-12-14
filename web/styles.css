@@ -2554,6 +2554,30 @@ body[data-render] .view-legend {
   color: var(--on-accent);
 }
 
+/* The shades turned round the bulb: under the kit's button. */
+.plan-hang-btn {
+  position: absolute;
+  top: 242px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.plan-hang-btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* The cordless kit in the base: its button under the light's, its bar along the plan's foot. */
 .plan-kit-btn {
   position: absolute;
@@ -2740,8 +2764,8 @@ body[data-render] .view-legend {
 }
 
 .gallery-head .btn[aria-pressed="true"] {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .gallery-publish {
@@ -2832,21 +2856,99 @@ body[data-render] .view-legend {
 
 .gallery.managing .tile {
   border-style: dashed;
-  border-color: var(--danger);
+  border-color: var(--accent);
 }
 
-.tile .remove {
+.tile.variant {
+  background: var(--card2);
+}
+
+.tile .of {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: -4px;
+}
+
+.tile .manage {
   position: absolute;
   top: 4px;
   right: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--danger);
+  background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
   display: none;
 }
 
-.gallery.managing .tile .remove {
+.gallery.managing .tile .manage {
   display: block;
+}
+
+.template-panel {
+  margin: 12px 16px 0;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+}
+
+.template-panel .panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.template-panel h3 {
+  margin: 0;
+  flex: 1;
+  font-size: 1rem;
+}
+
+.template-panel h4 {
+  margin: 12px 0 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.versions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.versions .when {
+  color: var(--muted);
+  min-width: 7.5em;
+}
+
+.versions .what {
+  flex: 1 1 12em;
+}
+
+.versions .btn {
+  padding: 5px 10px;
+}
+
+.versions .error {
+  color: var(--danger);
+}
+
+.publish-check {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.9rem;
 }

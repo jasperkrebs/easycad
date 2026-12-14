@@ -18,8 +18,8 @@ export const ANSWER = '<!-- easycad-template';
 export const MAX_BODY = 60000;
 
 /** @typedef {'update' | 'add' | 'delete'} Action */
-/** @typedef {{ action: Action, id: string, name: string, file: string }} Change */
-/** @typedef {{ templates: { id: string, name: string }[], removed: string[] }} TemplateIndex */
+/** @typedef {{ action: Action, id: string, name: string, file: string, parent?: string }} Change a new template with a `parent` is a variant of it */
+/** @typedef {{ templates: { id: string, name: string, parent?: string }[], removed: string[] }} TemplateIndex */
 
 /**
  * A template's file name from its name: lower case, words joined by dashes.
@@ -130,7 +130,7 @@ export async function unpackFile(packed) {
 
 const WHAT = {
   update: (/** @type {Change} */ c) => `Make this the new default of the “${c.name}” template.`,
-  add: (/** @type {Change} */ c) => `Add a new template, “${c.name}”.`,
+  add: (/** @type {Change} */ c) => (c.parent ? `Add “${c.name}”, a variant of ${c.parent}.` : `Add a new template, “${c.name}”.`),
   delete: (/** @type {Change} */ c) => `Take the “${c.name}” template out of the gallery (its file stays, for projects made from it).`,
 };
 
@@ -146,9 +146,11 @@ export async function changeIssue(change) {
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(id)) throw new Error('a template needs a name with letters or digits');
   const cleanName = String(name).replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!cleanName) throw new Error('a template needs a name');
+  const parent = action === 'add' && change.parent ? change.parent : '';
+  if (parent && (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(parent) || parent === id)) throw new Error('a variant needs the template it was made from');
   const packed = action === 'delete' ? '' : await packFile(change.file);
   const body = [
-    `${MARKER} action:${action} id:${id} -->`,
+    `${MARKER} action:${action} id:${id}${parent ? ` parent:${parent}` : ''} -->`,
     WHAT[action]({ ...change, name: cleanName }),
     '',
     'Filed by EasyCAD for the owner. The Template change workflow checks it, publishes it and answers here (docs/templates.md).',
@@ -165,7 +167,7 @@ export async function changeIssue(change) {
  * @returns {Promise<Change | null>}
  */
 export async function parseChange(body) {
-  const head = /^<!-- easycad-template-change v1 action:(update|add|delete) id:([a-z0-9][a-z0-9-]{0,62}) -->/.exec(String(body));
+  const head = /^<!-- easycad-template-change v1 action:(update|add|delete) id:([a-z0-9][a-z0-9-]{0,62})(?: parent:([a-z0-9][a-z0-9-]{0,62}))? -->/.exec(String(body));
   if (!head) return null;
   const name = /<!-- name:([A-Za-z0-9+/=]+) -->/.exec(body)?.[1];
   const file = /<!-- file:([A-Za-z0-9+/=]+) -->/.exec(body)?.[1];
@@ -176,6 +178,7 @@ export async function parseChange(body) {
     id: head[2],
     name: new TextDecoder().decode(Uint8Array.from(atob(name), (c) => c.charCodeAt(0))),
     file: file ? await unpackFile(file) : '',
+    ...(head[3] && action === 'add' ? { parent: head[3] } : {}),
   };
 }
 
@@ -196,7 +199,8 @@ export function applyChange(index, change, fileExists) {
   }
   if (change.action === 'add') {
     if (at >= 0 || removed.includes(change.id) || fileExists(change.id)) return { error: `a template “${change.id}” exists already: choose another name` };
-    templates.push({ id: change.id, name: change.name });
+    if (change.parent && !templates.some((t) => t.id === change.parent)) return { error: `there is no “${change.parent}” template to make a variant of` };
+    templates.push({ id: change.id, name: change.name, ...(change.parent ? { parent: change.parent } : {}) });
     return { index: { templates, removed }, write: true };
   }
   if (at < 0) return { error: `there is no “${change.id}” template` };
@@ -211,7 +215,7 @@ export function applyChange(index, change, fileExists) {
  * @param {TemplateIndex} index
  */
 export function indexText(index) {
-  const rows = index.templates.map((t) => `    ${JSON.stringify({ id: t.id, name: t.name })}`);
+  const rows = index.templates.map((t) => `    ${JSON.stringify({ id: t.id, name: t.name, ...(t.parent ? { parent: t.parent } : {}) })}`);
   return `{\n  "templates": [\n${rows.join(',\n')}\n  ],\n  "removed": ${JSON.stringify(index.removed || [])}\n}\n`;
 }
 
@@ -231,4 +235,56 @@ export function changeStatus(issue, comments) {
   if (body.includes('<!-- easycad-template refused')) return { status: 'refused', message, version: '' };
   if (issue.state === 'closed') return { status: 'refused', message: message || 'Closed without being published.', version: '' };
   return { status: 'waiting', message, version: '' };
+}
+
+/**
+ * The gallery's order: each template, then its variants (a variant whose template was taken out
+ * stands on its own).
+ * @template {{ id: string, parent?: string }} T
+ * @param {T[]} templates
+ * @returns {{ t: T, variant: boolean }[]}
+ */
+export function galleryOrder(templates) {
+  const ids = new Set(templates.map((t) => t.id));
+  const isVariant = (t) => Boolean(t.parent && t.parent !== t.id && ids.has(t.parent));
+  const out = [];
+  for (const t of templates) {
+    if (isVariant(t)) continue;
+    out.push({ t, variant: false });
+    for (const v of templates) if (isVariant(v) && v.parent === t.id) out.push({ t: v, variant: true });
+  }
+  return out;
+}
+
+/**
+ * A template's versions, newest first, from GitHub's list of the commits that changed its file
+ * (`GET /repos/{repo}/commits?path=web/templates/<id>.easycad`).
+ * @param {Array<{ sha: string, commit: { message: string, author?: { date?: string }, committer?: { date?: string } } }>} commits
+ * @returns {{ sha: string, date: string, what: string }[]}
+ */
+export function versionsOf(commits) {
+  return (Array.isArray(commits) ? commits : [])
+    .filter((c) => c && /^[0-9a-f]{40}$/.test(c.sha) && c.commit)
+    .map((c) => ({
+      sha: c.sha,
+      date: String(c.commit.committer?.date || c.commit.author?.date || ''),
+      what: String(c.commit.message || '')
+        .split('\n')[0]
+        .replace(/\s*\(from the app, #\d+\)$/, ' (from the app)')
+        .slice(0, 120),
+    }));
+}
+
+/**
+ * Where GitHub keeps a template's file as it was at a version (or on the default branch).
+ * @param {string} repo owner/name
+ * @param {string} id
+ * @param {string} [sha]
+ */
+export function versionUrls(repo, id, sha = '') {
+  const path = `web/templates/${id}.easycad`;
+  return {
+    list: `https://api.github.com/repos/${repo}/commits?path=${encodeURIComponent(path)}&per_page=30`,
+    file: `https://raw.githubusercontent.com/${repo}/${sha || 'HEAD'}/${path}`,
+  };
 }

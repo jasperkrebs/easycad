@@ -824,6 +824,7 @@ async function saveFrom(page, selector) {
       if (settingsSaved.name !== 'My shaker v2-settings.json') failures.push(`save: the settings saved as ${settingsSaved.name}`);
       const settingsFile = JSON.parse(settingsSaved.data.toString('utf8'));
       if (!/project file/.test(settingsFile.about || '') || typeof settingsFile.values !== 'object') failures.push(`save: the settings file has no note: ${JSON.stringify(settingsFile).slice(0, 120)}`);
+      if (!settingsFile.printerSettings || settingsFile.printerSettings.printer !== settingsFile.printer || typeof settingsFile.printerSettings.settings !== 'object') failures.push(`save: the settings file has no printer settings: ${JSON.stringify(settingsFile.printerSettings).slice(0, 120)}`);
       await ctx.close();
     }
   } catch (err) {

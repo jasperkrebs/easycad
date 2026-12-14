@@ -7,21 +7,22 @@
  * their order: `web/templates/index.json`, so templates can be added, changed and taken out of
  * the gallery from the app (docs/templates.md) without touching the code. Filled in place by
  * `loadTemplates`; a template taken out keeps its file, so projects made from it still find it.
- * @type {{ id: string, name: string }[]}
+ * A variant names the template it was made from (`parent`): the gallery shows it with that one.
+ * @type {{ id: string, name: string, parent?: string }[]}
  */
 export const TEMPLATES = [];
 
 /**
  * The template list from an `index.json`'s text (bad entries left out).
  * @param {string} text
- * @returns {{ id: string, name: string }[]}
+ * @returns {{ id: string, name: string, parent?: string }[]}
  */
 export function parseTemplateIndex(text) {
   const list = JSON.parse(text)?.templates;
   if (!Array.isArray(list)) throw new Error('index.json has no template list');
   return list
     .filter((t) => t && /^[a-z0-9][a-z0-9-]{0,62}$/.test(String(t.id)) && typeof t.name === 'string' && t.name.trim())
-    .map((t) => ({ id: String(t.id), name: t.name.trim() }));
+    .map((t) => ({ id: String(t.id), name: t.name.trim(), ...(typeof t.parent === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(t.parent) && t.parent !== t.id ? { parent: String(t.parent) } : {}) }));
 }
 
 /**
@@ -264,4 +265,36 @@ export function projectLink(hash) {
   if (!open || !/^[A-Za-z0-9_-]+$/.test(open)) return null;
   const b = atob(open.replace(/-/g, '+').replace(/_/g, '/'));
   return { open: Uint8Array.from(b, (c) => c.charCodeAt(0)), name };
+}
+
+/**
+ * A settings file (Settings, Save settings): the project's setting values, its colours, and its
+ * printer settings (the Print tab's, and the export scale), as a project file's `#~ printer`
+ * line holds them, without the recipe.
+ * @param {{ project: string, printer: string, values: Record<string, unknown>, colors?: unknown, settings: Record<string, unknown>, scale?: number }} o
+ */
+export function settingsFile({ project, printer, values, colors, settings, scale = 1 }) {
+  return {
+    app: 'EasyCAD',
+    kind: 'settings',
+    version: 3,
+    about:
+      "The settings' values and the printer settings (Settings, Load settings puts them back into the open project). The recipe isn't in here: to change what the project does, or to have an AI change it, use the project file (Settings, Save), which holds the recipe and these settings together.",
+    project,
+    printer,
+    printerSettings: scale !== 1 ? { printer, settings, scale } : { printer, settings },
+    values,
+    ...(colors ? { colors } : {}),
+  };
+}
+
+/**
+ * The printer settings a settings file holds (as `withoutPrinter` gives a project file's), or
+ * null (a file from before 15 Dec 2026 has none).
+ * @param {any} data
+ * @returns {{ printer: string, settings: Record<string, unknown>, scale?: number } | null}
+ */
+export function settingsFilePrinter(data) {
+  const p = data?.printerSettings;
+  return p && typeof p === 'object' && typeof p.printer === 'string' && p.settings && typeof p.settings === 'object' ? p : null;
 }

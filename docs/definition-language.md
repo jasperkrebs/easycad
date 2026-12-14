@@ -494,8 +494,10 @@ conversation {                               # optional; the engine ignores it
   "setups": […]}`, the batch setups saved from this project, each with its render settings and
   the recipe (with its values) that makes its picture (`docs/rendering.md`, "The batch"). The
   engine ignores it; opening the file adds the setups to the Render's batch.
-- **"Save settings"** writes only the values (a small `.json`, like EasyGCode). "Load settings"
-  puts them back into the open project.
+- **"Save settings"** writes the values and the printer settings (the Print tab's and the export
+  scale, as the `#~ printer` line holds them; since 15 Dec 2026), without the recipe, in a small
+  `.json` like EasyGCode's. "Load settings" puts both back into the open project; an older file
+  without printer settings leaves the Print tab as it is.
 
 ---
 
