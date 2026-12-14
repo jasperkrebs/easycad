@@ -266,3 +266,35 @@ export function projectLink(hash) {
   const b = atob(open.replace(/-/g, '+').replace(/_/g, '/'));
   return { open: Uint8Array.from(b, (c) => c.charCodeAt(0)), name };
 }
+
+/**
+ * A settings file (Settings, Save settings): the project's setting values, its colours, and its
+ * printer settings (the Print tab's, and the export scale), as a project file's `#~ printer`
+ * line holds them, without the recipe.
+ * @param {{ project: string, printer: string, values: Record<string, unknown>, colors?: unknown, settings: Record<string, unknown>, scale?: number }} o
+ */
+export function settingsFile({ project, printer, values, colors, settings, scale = 1 }) {
+  return {
+    app: 'EasyCAD',
+    kind: 'settings',
+    version: 3,
+    about:
+      "The settings' values and the printer settings (Settings, Load settings puts them back into the open project). The recipe isn't in here: to change what the project does, or to have an AI change it, use the project file (Settings, Save), which holds the recipe and these settings together.",
+    project,
+    printer,
+    printerSettings: scale !== 1 ? { printer, settings, scale } : { printer, settings },
+    values,
+    ...(colors ? { colors } : {}),
+  };
+}
+
+/**
+ * The printer settings a settings file holds (as `withoutPrinter` gives a project file's), or
+ * null (a file from before 15 Dec 2026 has none).
+ * @param {any} data
+ * @returns {{ printer: string, settings: Record<string, unknown>, scale?: number } | null}
+ */
+export function settingsFilePrinter(data) {
+  const p = data?.printerSettings;
+  return p && typeof p === 'object' && typeof p.printer === 'string' && p.settings && typeof p.settings === 'object' ? p : null;
+}

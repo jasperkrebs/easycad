@@ -9,7 +9,7 @@ import { createEngine } from './engine.js';
 import { createViewport } from './viewport.js';
 import { $, copyText, download, el, fmt, load, loadJSON, parseNumber, save, saveJSON, slug } from './dom.js';
 import { foldout, layoutKey, renderSettings, settingRow } from './settings.js';
-import { TEMPLATES, batchPlanLine, loadTemplates, colorsLine, fileNote, fingerprint, printerLine, projectLink, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
+import { TEMPLATES, batchPlanLine, loadTemplates, settingsFile, settingsFilePrinter, colorsLine, fileNote, fingerprint, printerLine, projectLink, projectOf, withPartsOf, withoutBatch, withoutColors, withoutFileNote, withoutPrinter, withoutValues } from './templates.js';
 import { PRINTERS, applyMaterial, isRobot, changeSettings, describePrinter, loadProfile, newProfile, parseScale, printerFor, profileFrom, renderPrint, renderPrinterSettings, scaleRatio, scaledStats, settingsOf } from './print.js';
 import { aiPrompt, renderProblems, renderSteps, selectLine } from './recipe.js';
 import { createChat } from './chat.js';
@@ -1357,7 +1357,8 @@ function renderPlanView(result) {
       save(PLAN_FITTINGS_KEY, shown ? 'on' : 'off');
       renderPlanView(result);
     },
-    onHang: (hang) => onRenderSetting('hang', hang),
+    onHang: (hang) => setHang(hang),
+    onTurnShade: (name, direction, hang) => turnShade(name, direction, hang),
     kit: fixture
       ? {
           on: load(PLAN_KIT_KEY) === 'on',
@@ -1373,6 +1374,53 @@ function renderPlanView(result) {
         }
       : undefined,
   });
+}
+
+/**
+ * Where the bulb points: 'up' (away from the shades) or 'down' (into them), from the recipe's
+ * `bulb_away` setting (the Lamp's), or null when it has none (then the view's own, `hang`).
+ */
+function recipeHang(result) {
+  const p = result?.params?.find((x) => x.name === 'bulb_away');
+  return p ? (p.value === true ? 'up' : 'down') : null;
+}
+
+/**
+ * Points the bulb into the shades ('down', as they hang over it) or away from them ('up'): the
+ * recipe's `bulb_away` where it has one (its light, a log spiral's focus, follows), else the
+ * view's own hang.
+ * @param {'down' | 'up'} hang
+ */
+async function setHang(hang) {
+  if (recipeHang(state.last) !== null) {
+    await applyValues({ bulb_away: hang === 'up' });
+  } else {
+    const colors = customColors();
+    colors.hang = hang;
+    saveCustomColors(colors);
+    if (state.last) {
+      viewport.setFixture(fixtureFor(state.last));
+      renderPlanView(state.last);
+    }
+  }
+  markRenderStale();
+}
+
+/**
+ * The shade on the socket turned round (its direction), the bulb staying as it is: where the
+ * bulb points (`hang`) turns with it.
+ * @param {string} name
+ * @param {string} direction
+ * @param {'down' | 'up'} hang
+ */
+async function turnShade(name, direction, hang) {
+  if (recipeHang(state.last) !== null) {
+    await applyValues({ [`${name}.direction`]: direction, bulb_away: hang === 'up' });
+    markRenderStale();
+    return;
+  }
+  await setPartValues(name, { direction });
+  await setHang(hang);
 }
 
 /** Shows the plan (the Plan button pressed). */
@@ -2169,7 +2217,7 @@ function renderPanel() {
   const groups = [
     ['Light', 'render:light', [
       [renderParam('light', 'Light on', 'toggle'), r.light],
-      [renderParam('hang', 'Shades hang (the socket points down)', 'choice', { choices: ['down', 'up'] }), colors.hang],
+      [renderParam('hang', 'Shades hang (the socket points down)', 'choice', { choices: ['down', 'up'] }), recipeHang(state.last) ?? colors.hang],
       ...(bulbs.length > 1 ? [[renderParam('bulb', 'Bulb (frosted)', 'choice', { choices: bulbs.map((b) => b.label) }), bulbs.find((b) => b.id === fixture?.bulb)?.label]] : []),
       [renderParam('lumens', 'Bulb\'s light', 'number', { unit: 'lm', min: 50, max: 5000, step: 10 }), r.lumens],
       [renderParam('kelvin', 'Colour temperature', 'number', { unit: 'K', min: 1800, max: 6500, step: 50 }), r.kelvin],
@@ -2645,17 +2693,8 @@ function onRenderSetting(setting, value) {
   switch (name) {
     case 'light':
       return changeRender({ light: value });
-    case 'hang': {
-      const colors = customColors();
-      colors.hang = value === 'up' ? 'up' : 'down';
-      saveCustomColors(colors);
-      if (state.last) {
-        viewport.setFixture(fixtureFor(state.last));
-        renderPlanView(state.last);
-      }
-      markRenderStale();
-      return;
-    }
+    case 'hang':
+      return void setHang(value === 'up' ? 'up' : 'down');
     case 'bulb': {
       const fixture = fixtureFor(state.last);
       const id = fixture ? bulbChoices(fixture).find((b) => b.label === value)?.id : null;
@@ -3380,17 +3419,14 @@ function wire() {
   });
   $('saveSettings').addEventListener('click', async () => {
     await engine.idle();
-    const data = {
-      app: 'EasyCAD',
-      kind: 'settings',
-      version: 2,
-      about:
-        "Only the settings' values (Settings, Load settings puts them back into the open project). The recipe isn't in here: to change what the project does, or to have an AI change it, use the project file (Settings, Save), which holds the recipe and these values together.",
+    const data = settingsFile({
       project: projectName(),
       printer: state.printer,
       values: state.values,
-      ...(colorsToSave() ? { colors: colorsToSave() } : {}),
-    };
+      colors: colorsToSave(),
+      settings: settingsOf(state.printer, state.profile),
+      scale: state.scale,
+    });
     download(`${saveName()}-settings.json`, JSON.stringify(data, null, 2), 'application/json');
   });
   $('saveSketcher').addEventListener('click', async () => {
@@ -3408,8 +3444,15 @@ function wire() {
         return;
       }
       if (!data || typeof data.values !== 'object') throw new Error('this file has no EasyCAD settings in it.');
+      // The printer settings (the Print tab's and the export scale), when the file has them.
+      const ps = settingsFilePrinter(data);
+      if (ps && ps.printer in PRINTERS) {
+        state.profiles = { ...state.profiles, ...printerSettingsOf(ps) };
+        state.scale = scaleOf(ps.scale);
+      }
       // The printer first: naming it in the recipe runs it again, from the values in the text.
       if (typeof data.printer === 'string' && data.printer in PRINTERS) await choosePrinter(/** @type {any} */ (data.printer));
+      if (ps) setPrinter(state.printer);
       let used = 0;
       for (const [k, v] of Object.entries(data.values)) {
         if (k in state.values && typeof v === typeof state.values[k]) {

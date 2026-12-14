@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { applyChange, changeIssue, changeStatus, galleryOrder, indexText, packFile, parseChange, templateId, unpackFile, versionUrls, versionsOf, withValuesOf } from '../web/js/template-changes.js';
-import { parseTemplateIndex } from '../web/js/templates.js';
+import { parseTemplateIndex, settingsFile, settingsFilePrinter } from '../web/js/templates.js';
 
 const vessel = readFileSync(new URL('../fixtures/templates/vessel.easycad', import.meta.url), 'utf8');
 
@@ -127,4 +127,14 @@ test('a template’s history from GitHub’s list of commits', () => {
   const urls = versionUrls('o/r', 'vessel', sha);
   assert.equal(urls.file, `https://raw.githubusercontent.com/o/r/${sha}/web/templates/vessel.easycad`);
   assert.equal(urls.list, 'https://api.github.com/repos/o/r/commits?path=web%2Ftemplates%2Fvessel.easycad&per_page=30');
+});
+
+test('a settings file carries the printer settings and gives them back', () => {
+  const f = settingsFile({ project: 'Vessel', printer: 'p1p', values: { h: 80 }, settings: { nozzleTemp: 215 }, scale: 0.5 });
+  assert.equal(f.version, 3);
+  assert.match(f.about, /project file/);
+  assert.deepEqual(settingsFilePrinter(JSON.parse(JSON.stringify(f))), { printer: 'p1p', settings: { nozzleTemp: 215 }, scale: 0.5 });
+  assert.equal(settingsFile({ project: 'V', printer: 'p1p', values: {}, settings: {} }).printerSettings.scale, undefined);
+  assert.equal(settingsFilePrinter({ version: 2, values: {} }), null);
+  assert.equal(settingsFilePrinter({ printerSettings: { printer: 3 } }), null);
 });

@@ -483,7 +483,7 @@ takes the top 52 % (at least 260 px). Nothing sits on the 3D view.
 |---|---|---|
 | `.easycad` | open/save | The project (text, diffable, git-friendly). A trailing optional `layout` block stores graph-node positions. |
 | **G-code** | export/send | **The main output** (§11): custom toolpaths for the Bambu P1P and the Ginger Additive G1 (`docs/printers.md`). |
-| Settings presets (`.json`) | export/import | Values only, like EasyGCode's "Save settings". |
+| Settings presets (`.json`) | export/import | Values and printer settings, no recipe, like EasyGCode's "Save settings". |
 | **STL** | export | Since 1b: `export shape as "x.stl"` (binary STL of surfaces and solids). |
 | 3MF, OBJ, GLB | export | Later, only when needed. |
 | SVG, DXF | export/import | 2D curves for laser cutting, plotting, references. |

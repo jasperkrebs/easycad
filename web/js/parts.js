@@ -351,6 +351,7 @@ export function fitPlan() {
  *   fittingsShown?: boolean,
  *   onFittings?: (shown: boolean) => void,
  *   onHang?: (hang: 'down' | 'up') => void,
+ *   onTurnShade?: (name: string, direction: string, hang: 'down' | 'up') => void,
  *   light?: PlanLight,
  *   kit?: PlanKit,
  * }} PlanHandlers
@@ -1377,11 +1378,11 @@ function partBar(result, name, component, handlers) {
       if (arrows) b.append(icon(ICONS[/** @type {'up' | 'down'} */ (value)]));
       else b.textContent = value;
       b.addEventListener('click', () => {
-        handlers.onSet(name, { [key]: next });
-        // The shade on the socket turned round: the bulb stays as it is (the view's `hang` turns
-        // with it), so only the shade turns.
+        // The shade on the socket turned round: the bulb stays as it is (where it points turns
+        // with the shade), so only the shade turns.
         const fx = handlers.fixture;
-        if (key === 'direction' && fx && fx.part === name && handlers.onHang) handlers.onHang(fx.shadesBelow ? 'up' : 'down');
+        if (key === 'direction' && fx && fx.part === name && handlers.onTurnShade) handlers.onTurnShade(name, next, fx.shadesBelow ? 'up' : 'down');
+        else handlers.onSet(name, { [key]: next });
       });
       bar.append(b);
     } else {

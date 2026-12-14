@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-15: The log spiral follows the bulb; printer settings in the settings file (recipe-developer)
+
+- The Lamp keeps which way its bulb points in the recipe (`param bulb_away`), so the light's
+  centre, and with it a log spiral shade's focus, follows the bulb when the shade is turned round
+  it. ↓ on the socket's shade, ⇅ and Render's "Shades hang" set it; projects without it keep the
+  view's hang. Rust test: the focus moves, a spiral that can't reach it says so.
+- "Save settings" now also writes the printer settings (Print tab, export scale) and "Load
+  settings" puts them back (`settingsFile`/`settingsFilePrinter`, version 3). Older files load
+  as before.
+
 ## 2026-12-14: Turning a lamp's shade round without its bulb (recipe-developer)
 
 - The owner's ask: ↓ on the shade turned the shade and the bulb together. On the shade on the

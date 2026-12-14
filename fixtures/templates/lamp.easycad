@@ -13,6 +13,7 @@ param thread_pitch = 2.5 mm  in 0.5..5 step 0.1     "Custom thread pitch (the la
 param thread_len   = 50 mm   in 5..1000 step 1      "Custom thread length"  when socket = "custom"
 param light_at     = 0 mm    in 0..500 step 0.5     "Light's centre, past the socket face (0: the socket's own bulb)"
 param socket_turned = false                          "Socket turned round (its cable end into the lamp, the bulb towards the start's end)"
+param bulb_away   = false                          "Bulb away from the shades (they open over the socket)"
 
 group "Joints"
 param joint_fit  = 0 mm    in -2..2 step 0.05       "Thread fit between shades (+ looser, − tighter)"
@@ -316,8 +317,10 @@ component shade "Shade"
   # from vertical, widest where ψ = γ. It runs from the throat's corner (where the straight start
   # would meet it) out to the opening.
   # The light in this shade's z: on the socket, where the start opens out less `along` (which
-  # moves the holder back) plus how far in the light is; on another shade, from its port.
-  lg_L     = pick(m_root, pick(socket_turned, hold - along - holder_h - light_off, hold - along + light_off), s * (item(mount, 7) - z0))
+  # moves the holder back) plus how far in the light is; on another shade, from its port. The
+  # bulb away from the shades: the holder's face at the start's other end, the light past it
+  # outside (turned round as well: its face a holder's height in, the light back into the shade).
+  lg_L     = pick(m_root, pick(bulb_away, pick(socket_turned, holder_h + light_off, -light_off), pick(socket_turned, hold - along - holder_h - light_off, hold - along + light_off)), s * (item(mount, 7) - z0))
   # In the curve's frame (the corner at height 0) the light sits where it will once the fillet
   # has moved the curve to the throat: a corner leaning a is shifted throat + fillet·tan(a / 2)
   # (exact for a straight wall; a spiral bends a little in the fillet), worked out three times.

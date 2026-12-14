@@ -248,8 +248,10 @@ The lamp builder is a new template, **Lamp**.
     "Shades hang", turns with it), so the shade opens away from the bulb instead of over it,
     in every view. The ⇅ button under the Plan's kit button turns the bulb alone (the shades
     into it or away from it; the Lampshade's only way, having no ↓). An old project keeps how it
-    looked: only pressing ↓ changes the hang. The light's centre in the recipe (a log spiral's
-    focus) still assumes the bulb inside the shade.
+    looked: only pressing ↓ changes the hang. Since 15 Dec the Lamp keeps which way the bulb
+    points in its recipe (`bulb_away`, set by ↓, ⇅ and Render's "Shades hang"), so the light's
+    centre (a log spiral's focus) follows the bulb out of the shade; a project from before keeps
+    the Render's hang and the light inside.
   - **Socket turned round** (Socket group, `socket_turned`, 6 Dec 2026): the holder sits where it
     sat on the shade's start, end for end: its cable end into the lamp (down to a base, a battery),
     the bulb out towards the start's end. The thread is the same either way round, so the shade

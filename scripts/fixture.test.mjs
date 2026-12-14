@@ -554,3 +554,11 @@ test('the shade on the socket turned round with the hang: the bulb stays as it w
   assert.equal(after.shadesBelow, false);
   assert.equal(after.face, 0);
 });
+
+test("a recipe's own `bulb_away` decides where the bulb points, whatever the view's hang", () => {
+  const parts = shade(23, 20);
+  const away = fixtureOf(params({ socket: 'E27', bulb_away: true }), parts, 'down');
+  assert.equal(away.shadesBelow, false);
+  assert.deepEqual(away, fixtureOf(params({ socket: 'E27' }), parts, 'up'));
+  assert.equal(fixtureOf(params({ socket: 'E27', bulb_away: false }), parts, 'up').shadesBelow, true);
+});
