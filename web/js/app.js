@@ -41,6 +41,7 @@ import { isPetalProject, petalEditors, petalRedraw } from './petal.js';
 import { coilEditors, coilRedraw, isCoilProject } from './coil.js';
 import { glassEditors, glassRedraw, isGlassProject } from './glass.js';
 import { fruitBowlEditors, fruitBowlRedraw, isFruitBowlProject } from './fruit-bowl.js';
+import { wireViewSize } from './view-size.js';
 
 const STORAGE_KEY = 'easycad.project';
 /** Parallel or perspective 3D view. */
@@ -3141,6 +3142,7 @@ function wireTemplates(pick) {
 
 function wire() {
   for (const t of TABS) $(`tab-${t}`).addEventListener('click', () => selectTab(t));
+  wireViewSize($('viewGrip'), /** @type {HTMLElement} */ (document.querySelector('.view-stage')));
 
   document.querySelectorAll('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => {

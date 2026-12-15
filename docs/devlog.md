@@ -8,6 +8,17 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-15: more room for the settings on a phone (claude/stoic-rubin-a9kl9m)
+
+- The grey band at the bottom on an iPhone (the home-screen app) is gone: the page is pinned
+  to the screen's edges instead of `100dvh` (which came out about a status bar short there),
+  and the panels scroll down to the bottom edge, clear of the home indicator.
+- A grip under the 3D view sizes it: drag it (kept on the device), or double-tap for a small
+  view and back. A small view keeps one row of buttons (no play, legend or colour rows).
+- Tested in Chromium with iPhone emulation (smoke test: the panels reach the bottom, the grip
+  shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
+
+
 ## 2026-12-15: The log spiral follows the bulb; printer settings in the settings file (recipe-developer)
 
 - The Lamp keeps which way its bulb points in the recipe (`param bulb_away`), so the light's
