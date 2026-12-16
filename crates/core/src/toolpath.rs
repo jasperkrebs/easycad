@@ -262,7 +262,7 @@ fn too_many(needed: usize, max_points: usize, advice: &str) -> Result<(), String
 }
 
 impl Toolpath {
-    fn empty(parts: Vec<Settings>, capacity: usize) -> Toolpath {
+    pub(crate) fn empty(parts: Vec<Settings>, capacity: usize) -> Toolpath {
         Toolpath {
             points: Vec::with_capacity(capacity),
             travel: Vec::with_capacity(capacity),
