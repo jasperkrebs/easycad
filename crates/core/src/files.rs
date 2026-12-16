@@ -79,7 +79,7 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
             };
             let path = printed(&print.path, profile)?;
             let text = gcode::write(&path, profile, &title)?.text;
-            let info = crate::bambu::Info::from_stats(&path.stats(), profile.filament.diameter);
+            let info = crate::bambu::Info::from_toolpath(&path, profile.filament.diameter);
             Ok(File {
                 name: if several {
                     print.name.clone()

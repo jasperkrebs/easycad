@@ -159,6 +159,24 @@ async function saveFrom(page, selector) {
       await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-settings.png`), fullPage: name === 'phone' });
 
+      // A phone: the panels reach the bottom of the screen, and the grip under the view sizes
+      // it (small: one row of buttons; a double tap back to the usual size).
+      if (name === 'phone') {
+        const sizes = () => page.evaluate(() => ({ stage: document.querySelector('.view-stage').getBoundingClientRect().height, bottom: document.querySelector('.side').getBoundingClientRect().bottom, screen: innerHeight, compact: document.body.classList.contains('view-compact') }));
+        const before = await sizes();
+        if (Math.abs(before.bottom - before.screen) > 1) failures.push(`${name}: the panels end at ${before.bottom}, the screen at ${before.screen}`);
+        const g = await page.locator('#viewGrip').boundingBox();
+        await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(g.x + g.width / 2, g.y - 200, { steps: 6 });
+        await page.mouse.up();
+        const small = await sizes();
+        if (!(small.stage < before.stage - 100) || !small.compact) failures.push(`${name}: the grip didn't make the view small: ${JSON.stringify(small)}`);
+        await page.dblclick('#viewGrip');
+        const back = await sizes();
+        if (Math.abs(back.stage - before.stage) > 2 || back.compact) failures.push(`${name}: a double tap didn't bring the view back: ${JSON.stringify(back)}`);
+      }
+
       // The Champagne glass opens with its inside drawn in section (glass.js).
       await pickTemplate(page, 'champagne-glass');
       if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');

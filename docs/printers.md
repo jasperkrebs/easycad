@@ -181,23 +181,46 @@ printed 5 mm lines from a 0.8 mm nozzle); the checks are the flow and the bed.
 
 ### Sending a print to the P1P
 
-Since Bambu's authorization firmware (2025) Bambu Studio won't send a plain `.gcode` (its Print
-button stays grey), and outside software can only reach the printer itself in LAN-only mode
-with Developer Mode on. So EasyCAD packages the G-code the way Bambu Studio does: on the P1P the
-Print tab has **Bambu Connect (.gcode.3mf)** beside the G-code (one a part). Drag the file into
-**Bambu Connect**, pick the printer, Send; Bambu Studio opens it as a sliced plate too. A
-microSD card with the plain G-code still works, from the printer's screen.
+Since Bambu's authorization firmware (2025) outside software can only reach the printer itself in
+LAN-only mode with Developer Mode on, so a print goes through Bambu's own apps. Two ways:
 
-The file (`crates/core/src/bambu.rs`, `exportFile(…, "bambu")`) is a 3MF (a stored ZIP):
+1. **Bambu Connect (.gcode.3mf)**: on the P1P the Print tab has **Bambu Connect (.gcode.3mf)**
+   beside the G-code (one a part). Open the file in **Bambu Connect** (drag it in, or File →
+   Import), pick the printer, Send.
+2. **Bambu Studio**: open the `.gcode.3mf` (File → Open), or import the plain `.gcode`; then
+   Print plate.
+
+**The filament.** EasyCAD's G-code sets its own temperatures (the Print tab's filament
+settings), so the material Bambu's apps show is only a label, but they check it against the
+printer's spool before sending. The `.gcode.3mf` always says **Generic PLA, white** (`GFL99`).
+- **On the printer** (its screen, or Bambu Studio's Device tab): set the external spool to
+  **Generic PLA**, whatever is really on it. Then the mapping matches every time.
+- **A plain `.gcode` in Bambu Studio**: Studio's send dialog takes the material from the
+  project's filament list (Prepare, left side: Filament 1), not from the G-code. Set Filament 1
+  to Generic PLA as well, or open the `.gcode.3mf` instead, which carries it.
+
+A microSD card with the plain G-code still works, from the printer's screen.
+
+The file (`crates/core/src/bambu.rs`, `exportFile(…, "bambu")`) is a 3MF (a stored ZIP) laid
+out as Bambu Studio's "export plate sliced file" writes one (`bbs_3mf.cpp`, Studio
+02.09.02.62), since Bambu Connect reads the plate and its filament from these files alone:
 - `Metadata/plate_1.gcode`: EasyCAD's G-code, byte for byte, and `plate_1.gcode.md5` (its MD5,
   upper-case hex, which the firmware checks);
 - `Metadata/slice_info.config`: the printer (`C11`, the P1P), the 0.4 nozzle, the time and the
-  weight as the Print tab estimates them, one filament (PLA, white, metres and grams);
-- `Metadata/model_settings.config` (the plate's G-code), an empty model, and the package's
-  content types and relationship.
+  weight as the Print tab estimates them, one filament (Generic PLA, white, metres and grams),
+  its map (`filament_maps` 1);
+- `Metadata/model_settings.config`: the plate, its G-code, thumbnail and filament map;
+- `Metadata/project_settings.config`: the printer model, the nozzle, the one filament (type,
+  colour, id, `Generic PLA`) and `filament_map` `["1"]`, the same in every file;
+- `Metadata/plate_1.png` (and `plate_no_light_1.png`): a 256 px thumbnail, the toolpath from
+  the front at three-quarters;
+- `Metadata/filament_sequence.json`, `Metadata/plate_1.json`, an empty model (its producer
+  `BambuStudio-02.09.02.62`, as Connect expects Studio's files; `Designer` EasyCAD), and the
+  package's content types and relationship.
 
-No thumbnail, no project settings. Not yet tried on the printer: if Bambu Connect refuses it or
-warns, the error goes here, and a `.gcode.3mf` Bambu Studio sliced for the P1P shows what to add.
+Until 16 Dec 2026 the file had no project settings, thumbnail or filament map, and Bambu
+Connect refused it ("not supported"). Not yet tried on the printer since: if Connect still
+refuses it, its exact message and version go here.
 
 ## Test prints at a smaller scale
 

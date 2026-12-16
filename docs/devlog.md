@@ -8,6 +8,31 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-16: the P1P's file for Bambu Connect, as Bambu Studio writes one (claude/stoic-rubin-a9kl9m)
+
+- Bambu Connect refused EasyCAD's `.gcode.3mf` ("not supported"), and Bambu Studio warned the
+  filament mapping didn't match. The file now follows Studio's sliced-file writer
+  (`bbs_3mf.cpp`, 02.09.02.62): `project_settings.config`, the filament map in every file, a
+  thumbnail of the toolpath (a small PNG writer, no new dependency), `filament_sequence.json`,
+  `plate_1.json` and Studio's version stamps. The filament is always Generic PLA, white: set
+  the printer's external spool to Generic PLA and it matches ([printers.md](printers.md#sending-a-print-to-the-p1p)).
+- A plain `.gcode` in Studio takes its material from the project's filament list, not the
+  G-code (`SelectMachine.cpp`), so nothing in the G-code changes; printers.md says what to set.
+- Tests: the filament and its map agree in every file; the thumbnail is a valid PNG of the
+  print. Open: not yet sent from Connect to the printer.
+
+
+## 2026-12-15: more room for the settings on a phone (claude/stoic-rubin-a9kl9m)
+
+- The grey band at the bottom on an iPhone (the home-screen app) is gone: the page is pinned
+  to the screen's edges instead of `100dvh` (which came out about a status bar short there),
+  and the panels scroll down to the bottom edge, clear of the home indicator.
+- A grip under the 3D view sizes it: drag it (kept on the device), or double-tap for a small
+  view and back. A small view keeps one row of buttons (no play, legend or colour rows).
+- Tested in Chromium with iPhone emulation (smoke test: the panels reach the bottom, the grip
+  shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
+
+
 ## 2026-12-15: The log spiral follows the bulb; printer settings in the settings file (recipe-developer)
 
 - The Lamp keeps which way its bulb points in the recipe (`param bulb_away`), so the light's
