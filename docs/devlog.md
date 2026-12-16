@@ -19,7 +19,13 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - A plain `.gcode` in Studio takes its material from the project's filament list, not the
   G-code (`SelectMachine.cpp`), so nothing in the G-code changes; printers.md says what to set.
 - Tests: the filament and its map agree in every file; the thumbnail is a valid PNG of the
-  print. Open: not yet sent from Connect to the printer.
+  print.
+- The owner's first try: Studio opened it and mapped PLA to the external spool, but the P1P has
+  a 0.8 mm nozzle and the file said 0.4; Connect crashed ("reading 'map'"). So: a **Nozzle
+  size** on the P1P (Print tab, 0.2–0.8 mm, into the file; anything else refused), the plate's
+  outline and object (`plate_1.json`'s `bbox_objects`, the slice info's object and layer
+  filament list, as Studio writes them), and a 3 px thumbnail line (1 px broke up small).
+  Open: not yet sent from Connect to the printer.
 
 
 ## 2026-12-15: more room for the settings on a phone (claude/stoic-rubin-a9kl9m)
