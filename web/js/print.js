@@ -127,7 +127,7 @@ export const KR50 = {
 // machine itself sets for some settings. The G1's heater limits also go to the engine, which
 // refuses G-code (machine events included) that would ask for more.
 export const PRINTERS = {
-  p1p: { name: 'Bambu P1P', recipeName: 'Bambu P1P 0.4', nozzle: 0.4, defaults: { ...EASYGCODE, mode: 'filament', bed: [256, 256, 256], maxFlow: 20 } },
+  p1p: { name: 'Bambu P1P', recipeName: 'Bambu P1P 0.4', nozzle: 0.4, defaults: { ...EASYGCODE, mode: 'filament', bed: [256, 256, 256], maxFlow: 20, nozzleSize: 0.4 } },
   pellet: {
     name: 'Ginger G1',
     recipeName: 'Ginger G1',
@@ -205,6 +205,8 @@ const FIELDS = [
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
   { key: 'endLift', label: 'Lift at the end', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'includeStartEnd', label: 'Start and end G-code', kind: 'toggle', not: 'robot' },
+  // The nozzle fitted (Bambu's apps check it against the printer's before sending).
+  { key: 'nozzleSize', label: 'Nozzle size', unit: 'mm', min: 0.2, max: 0.8, only: 'filament' },
   { key: 'filament.diameter', label: 'Filament diameter', unit: 'mm', min: 0.6, max: 4.9, only: 'filament' },
   { key: 'filament.nozzle', label: 'Nozzle temperature', unit: '°C', min: 0, max: 350, only: 'filament' },
   { key: 'filament.bed', label: 'Bed temperature', unit: '°C', min: 0, max: 150, only: 'filament' },

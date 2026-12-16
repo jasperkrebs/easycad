@@ -79,14 +79,29 @@ pub fn make(e: &Evaluation, which: Which, profile: &Profile) -> Result<File, Str
             };
             let path = printed(&print.path, profile)?;
             let text = gcode::write(&path, profile, &title)?.text;
-            let info = crate::bambu::Info::from_toolpath(&path, profile.filament.diameter);
+            let info =
+                crate::bambu::Info::from_toolpath(&path, profile.filament.diameter, profile.center);
+            // Bambu's apps refuse a file for another nozzle than the printer's.
+            let nozzle = profile.nozzle_size;
+            if !crate::bambu::NOZZLES
+                .iter()
+                .any(|d| (d - nozzle).abs() < 1e-9)
+            {
+                return Err(format!(
+                    "the P1P's nozzle is 0.2, 0.4, 0.6 or 0.8 mm, not {nozzle} (the Print tab's Nozzle size)"
+                ));
+            }
+            let printer = crate::bambu::Printer {
+                nozzle,
+                ..crate::bambu::P1P
+            };
             Ok(File {
                 name: if several {
                     print.name.clone()
                 } else {
                     String::new()
                 },
-                bytes: crate::bambu::package(&text, &title, crate::bambu::P1P, &info),
+                bytes: crate::bambu::package(&text, &title, printer, &info),
             })
         }
         Which::Print(i) => {
@@ -443,6 +458,30 @@ mod tests {
             ..p1p()
         };
         assert!(make(&e, Which::Bambu(0), &tenth).is_ok());
+        // The nozzle fitted goes in the file Bambu's apps check; one the P1P doesn't take is
+        // refused.
+        let wide = Profile {
+            scale: 0.1,
+            nozzle_size: 0.8,
+            ..p1p()
+        };
+        let files = crate::zip::read_stored(&make(&e, Which::Bambu(0), &wide).unwrap().bytes);
+        let slice = files
+            .iter()
+            .find(|(n, _)| n == "Metadata/slice_info.config")
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .unwrap_or_default();
+        assert!(
+            slice.contains(r#"key="nozzle_diameters" value="0.8""#),
+            "{slice}"
+        );
+        let odd = Profile {
+            scale: 0.1,
+            nozzle_size: 0.5,
+            ..p1p()
+        };
+        let err = make(&e, Which::Bambu(0), &odd).unwrap_err();
+        assert!(err.contains("0.2, 0.4, 0.6 or 0.8"), "{err}");
     }
 
     #[test]

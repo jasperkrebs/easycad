@@ -147,6 +147,9 @@ pub struct Profile {
     /// The most volumetric flow (mm³/s) this printer melts reliably; a scaled print's flow is
     /// kept under it (0: no limit). Unscaled prints are left as they are.
     pub max_flow: f64,
+    /// The nozzle's size, mm, as Bambu's apps check it against the printer's (the P1P's
+    /// `.gcode.3mf`; the G-code itself doesn't use it).
+    pub nozzle_size: f64,
 }
 
 impl Default for Profile {
@@ -165,6 +168,7 @@ impl Default for Profile {
             robot: None,
             scale: 1.0,
             max_flow: 0.0,
+            nozzle_size: 0.4,
         }
     }
 }

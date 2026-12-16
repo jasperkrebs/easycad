@@ -199,6 +199,10 @@ printer's spool before sending. The `.gcode.3mf` always says **Generic PLA, whit
   project's filament list (Prepare, left side: Filament 1), not from the G-code. Set Filament 1
   to Generic PLA as well, or open the `.gcode.3mf` instead, which carries it.
 
+**The nozzle.** Bambu's apps refuse a file for another nozzle size than the printer's ("The
+nozzle type doesn't match"). Set the P1P's **Nozzle size** in the Print tab (0.2, 0.4, 0.6 or
+0.8 mm; saved with the project): the `.gcode.3mf` carries it. The plain G-code doesn't use it.
+
 A microSD card with the plain G-code still works, from the printer's screen.
 
 The file (`crates/core/src/bambu.rs`, `exportFile(…, "bambu")`) is a 3MF (a stored ZIP) laid
@@ -214,13 +218,19 @@ out as Bambu Studio's "export plate sliced file" writes one (`bbs_3mf.cpp`, Stud
   colour, id, `Generic PLA`) and `filament_map` `["1"]`, the same in every file;
 - `Metadata/plate_1.png` (and `plate_no_light_1.png`): a 256 px thumbnail, the toolpath from
   the front at three-quarters;
-- `Metadata/filament_sequence.json`, `Metadata/plate_1.json`, an empty model (its producer
+- `Metadata/plate_1.json`: the plate's outline on the bed and its one object (Studio's
+  `PlateBBoxData`; Connect crashed on "reading 'map'" without its lists), and in
+  `slice_info.config` the object and the layers' filament list;
+- `Metadata/filament_sequence.json`, an empty model (its producer
   `BambuStudio-02.09.02.62`, as Connect expects Studio's files; `Designer` EasyCAD), and the
   package's content types and relationship.
 
 Until 16 Dec 2026 the file had no project settings, thumbnail or filament map, and Bambu
-Connect refused it ("not supported"). Not yet tried on the printer since: if Connect still
-refuses it, its exact message and version go here.
+Connect refused it ("not supported"). With those, Bambu Studio opened it and mapped the filament
+to the external spool, but refused a 0.4 file for the owner's 0.8 mm nozzle, and Connect crashed
+reading it ("Cannot read properties of undefined (reading 'map')"): the nozzle size and the
+plate's object lists followed. Not yet sent to the printer: if Connect still fails, its exact
+message and version go here.
 
 ## Test prints at a smaller scale
 

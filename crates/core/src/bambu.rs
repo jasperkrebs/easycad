@@ -40,6 +40,9 @@ pub struct Printer {
     pub nozzle: f64,
 }
 
+/// The nozzle sizes Bambu's P1P takes, mm.
+pub const NOZZLES: [f64; 4] = [0.2, 0.4, 0.6, 0.8];
+
 /// The Bambu P1P with its standard 0.4 mm nozzle (EasyCAD's filament printer).
 pub const P1P: Printer = Printer {
     model_id: "C11",
@@ -60,6 +63,11 @@ pub struct Info {
     pub material: String,
     /// The plate's thumbnail (a PNG); empty: a blank one.
     pub thumbnail: Vec<u8>,
+    /// The print's outline on the bed, mm: min x, min y, max x, max y.
+    pub bbox: [f64; 4],
+    /// Layer height, mm, and the number of layers.
+    pub layer: f64,
+    pub layers: usize,
 }
 
 impl Info {
@@ -77,21 +85,33 @@ impl Info {
             },
             material: "PLA".into(),
             thumbnail: Vec::new(),
+            bbox: [
+                stats.bounds.min[0],
+                stats.bounds.min[1],
+                stats.bounds.max[0],
+                stats.bounds.max[1],
+            ],
+            layer: stats.layer_mm,
+            layers: stats.layers,
         }
     }
 
-    /// From a toolpath: its numbers, and its picture for the thumbnail.
-    pub fn from_toolpath(path: &Toolpath, diameter: f64) -> Info {
-        Info {
-            thumbnail: thumbnail(path),
-            ..Info::from_stats(&path.stats(), diameter)
+    /// From a toolpath: its numbers, its outline where it sits on the bed (`center`, the
+    /// recipe's origin there), and its picture for the thumbnail.
+    pub fn from_toolpath(path: &Toolpath, diameter: f64, center: [f64; 2]) -> Info {
+        let mut info = Info::from_stats(&path.stats(), diameter);
+        for (i, v) in info.bbox.iter_mut().enumerate() {
+            *v += center[i % 2];
         }
+        info.thumbnail = thumbnail(path);
+        info
     }
 }
 
 /// The `.gcode.3mf` for G-code `gcode` (one plate), `title` the project.
 pub fn package(gcode: &str, title: &str, printer: Printer, info: &Info) -> Vec<u8> {
     let md5 = hex_upper(&md5(gcode.as_bytes()));
+    let title_text = title.to_string();
     let title = xml(title);
     let content_types = r#"<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -158,16 +178,22 @@ pub fn package(gcode: &str, title: &str, printer: Printer, info: &Info) -> Vec<u
     <metadata key="label_object_enabled" value="false"/>
     <metadata key="support_material_on_wipe_tower" value="false"/>
     <metadata key="filament_maps" value="1"/>
+    <object identify_id="1" name="{title}" skipped="false" />
     <filament id="1" tray_info_idx="{GENERIC_PLA}" type="{material}" color="#FFFFFF" used_m="{metres}" used_g="{grams}" used_for_object="true" used_for_support="false"/>
+    <layer_filament_lists>
+      <layer_filament_list filament_list="0" layer_ranges="0 {last_layer}" />
+    </layer_filament_lists>
   </plate>
 </config>
 "##,
         model = xml(printer.model_id),
         nozzle = n(printer.nozzle, 1),
+        title = title,
         seconds = info.seconds.round().max(0.0) as u64,
         grams = n(info.grams, 2),
         metres = n(info.metres, 2),
         material = xml(&info.material),
+        last_layer = info.layers.saturating_sub(1),
     );
     // The project's settings, only what Connect and Studio read for the plate: the printer, its
     // nozzle, and one filament mapped to the one extruder.
@@ -194,8 +220,21 @@ pub fn package(gcode: &str, title: &str, printer: Printer, info: &Info) -> Vec<u
         nozzle = n(printer.nozzle, 1),
         material = json(&info.material),
     );
+    // The plate's summary as Studio writes it (`PlateBBoxData::to_json`): Connect maps over its
+    // lists (an object missing here broke it: "reading 'map'").
+    let num = |v: f64| {
+        if v.is_finite() {
+            format!("{v:.3}")
+        } else {
+            "0".into()
+        }
+    };
+    let [x0, y0, x1, y1] = info.bbox.map(num);
+    let area = num(((info.bbox[2] - info.bbox[0]) * (info.bbox[3] - info.bbox[1])).max(0.0));
     let plate_json = format!(
-        r##"{{"filament_colors":["#FFFFFF"],"filament_ids":[0],"first_extruder":0,"is_seq_print":false,"nozzle_diameter":{nozzle},"version":2}}"##,
+        r##"{{"bbox_all":[{x0},{y0},{x1},{y1}],"bbox_objects":[{{"area":{area},"bbox":[{x0},{y0},{x1},{y1}],"id":1,"layer_height":{layer},"name":"{name}"}}],"bed_type":"textured_plate","filament_colors":["#FFFFFF"],"filament_ids":[0],"first_extruder":0,"first_layer_time":0,"is_seq_print":false,"nozzle_diameter":{nozzle},"version":2}}"##,
+        layer = num(info.layer),
+        name = json(&title_text),
         nozzle = n(printer.nozzle, 1),
     );
     let sequence = r#"{"plate_1":{"sequence":[]}}"#;
@@ -279,10 +318,28 @@ pub fn thumbnail(path: &Toolpath) -> Vec<u8> {
         for k in 0..=steps {
             let t = k as f64 / steps as f64;
             let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-            if x >= 0.0 && y >= 0.0 && (x as usize) < THUMB && (y as usize) < THUMB {
-                let i = (y as usize * THUMB + x as usize) * 2;
-                pixels[i] = 70;
-                pixels[i + 1] = 255;
+            // A 3 px brush: Bambu's apps show the thumbnail small, and a 1 px line breaks up.
+            for (dx, dy) in [
+                (-1, -1),
+                (-1, 0),
+                (-1, 1),
+                (0, -1),
+                (0, 0),
+                (0, 1),
+                (1, -1),
+                (1, 0),
+                (1, 1),
+            ] {
+                let (px, py) = (x as i64 + dx, y as i64 + dy);
+                if x >= 0.0
+                    && y >= 0.0
+                    && (0..THUMB as i64).contains(&px)
+                    && (0..THUMB as i64).contains(&py)
+                {
+                    let i = (py as usize * THUMB + px as usize) * 2;
+                    pixels[i] = 70;
+                    pixels[i + 1] = 255;
+                }
             }
         }
     }
@@ -451,6 +508,9 @@ mod tests {
             metres: 20.5,
             material: "PLA".into(),
             thumbnail: Vec::new(),
+            bbox: [100.0, 110.0, 150.0, 140.0],
+            layer: 0.2,
+            layers: 50,
         }
     }
 
@@ -527,6 +587,19 @@ mod tests {
         }
         assert!(text("3D/3dmodel.model").contains("BambuStudio-"));
         assert!(text("Metadata/filament_sequence.json").contains("plate_1"));
+        // The lists Connect maps over: the plate's objects and outline, the layers' filament.
+        let plate = text("Metadata/plate_1.json");
+        for key in [
+            r#""bbox_all":[100.000,110.000,150.000,140.000]"#,
+            r#""bbox_objects":[{"area":1500.000"#,
+            r#""name":"Vase""#,
+            r#""filament_ids":[0]"#,
+            r#""nozzle_diameter":0.4"#,
+        ] {
+            assert!(plate.contains(key), "{key}\n{plate}");
+        }
+        assert!(slice.contains(r#"<object identify_id="1" name="Vase" skipped="false" />"#));
+        assert!(slice.contains(r#"filament_list="0" layer_ranges="0 49""#));
         let png = get("Metadata/plate_1.png");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         assert_eq!(png, get("Metadata/plate_no_light_1.png"));
