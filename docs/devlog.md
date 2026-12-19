@@ -7,6 +7,24 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-19: a minimum layer time (claude/stoic-rubin-a9kl9m)
+
+- The owner's vase prints worse at its throat: 33 s a turn there against 52–106 s elsewhere, at
+  the same 125 mm³/s. Every printer now has **Min layer time**, **Ease in below** and **Slowest for
+  the layer time** in the Print tab (off by default: no G-code changes, approved prints as they
+  were). Short layers slow down, eased in, never under the slowest share; at a set flow the flow
+  drops with the speed.
+- `crates/core/src/cooling.rs`: per printing move, how long ago the plastic under it was laid (a
+  grid over the bed; each cell keeps when its layer first covered it and the layer below), the
+  wanted time a smooth curve of it, the factors eased over five line widths. Applied after
+  scaling in `files::printed`, and in the app's evaluation (`Evaluation::cool`, the wasm
+  `evaluate`'s new `cooling` argument) so the estimate and speed colours show it. Also a recipe
+  step, `min_layer_time(path, seconds, ease, slowest)`. About 8 ms on the vase.
+- On the vase, 45 s eased below 60 s: turns from 103 mm up take 45–47 s, 51 → 57 minutes.
+- Tests: `cooling::tests` (spiral and ring cylinders slow to 45 s, the floor, eased, off, the
+  step and the printer setting agree, the evaluation's time) and
+  `a_minimum_layer_time_slows_the_gcode_and_says_so`. Not printed yet.
+
 ## 2026-12-19: slower on squeezed overhangs (claude/stoic-rubin-a9kl9m)
 
 - Every template with overhang compensation by layer height (Lamp, Lampshade, Fruit bowl, Vessel,

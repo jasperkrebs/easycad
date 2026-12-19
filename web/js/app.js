@@ -147,7 +147,7 @@ async function run(quality, how = {}) {
   try {
     // The simulation only on full-quality runs: a slider being dragged stays quick.
     const simulate = state.simulate && quality === 'final' ? state.profile.multiplier || 1 : null;
-    result = await engine.evaluate(state.source, changedValues(), quality, simulate, state.alongWall);
+    result = await engine.evaluate(state.source, changedValues(), quality, simulate, state.alongWall, coolingOf(state.profile));
   } catch (err) {
     setStatus('Engine error', 'bad');
     showSettingsError(String(err.message || err));
@@ -1213,11 +1213,27 @@ async function choosePrinter(id) {
   }
 }
 
+/**
+ * The printer's settings for the engine's minimum layer time, or null when it's off.
+ * @param {any} profile
+ */
+function coolingOf(profile) {
+  if (!profile || !(profile.minLayerTime > 0)) return null;
+  const { minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed } = profile;
+  return { minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed };
+}
+
+/** The cooling settings the last run used (a change runs the recipe again). */
+let lastCooling = 'null';
+
 /** The printer or its settings changed: the bed, the checks and the export buttons follow. */
 function onProfileChange() {
   moveTimes = null; // the travel speed counts in the playback's times
-  // The extrusion multiplier counts in the simulation.
-  if (state.simulate && state.last) run('final');
+  const cooling = JSON.stringify(coolingOf(state.profile));
+  const recool = cooling !== lastCooling;
+  lastCooling = cooling;
+  // The extrusion multiplier counts in the simulation, the minimum layer time in the speeds.
+  if (state.last && (state.simulate || recool)) run('final');
   viewport.setBed(state.profile.bed, state.profile.center, state.profile.rotation || 0);
   renderPrintTab();
   if (state.last) renderExports(state.last);

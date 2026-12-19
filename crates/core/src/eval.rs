@@ -264,6 +264,28 @@ pub struct Evaluation {
 }
 
 impl Evaluation {
+    /// Every printed part slowed for a minimum layer time ([`crate::cooling`]), drawn and
+    /// counted as it will print. Off (`min` 0): nothing changes.
+    pub fn cool(&mut self, c: &crate::cooling::Cooling) -> Result<(), String> {
+        if c.min <= 0.0 {
+            return Ok(());
+        }
+        for print in &mut self.prints {
+            let cooled = Rc::new(crate::cooling::min_layer_time(&print.path, c)?);
+            for q in &mut self.drawing.paths {
+                if Rc::ptr_eq(q, &print.path) {
+                    *q = cooled.clone();
+                }
+            }
+            print.stats = cooled.stats();
+            print.path = cooled;
+        }
+        if let (Some(first), Some(p)) = (self.prints.first(), &mut self.print) {
+            p.stats = first.stats.clone();
+            p.path = first.path.clone();
+        }
+        Ok(())
+    }
     pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics
             .iter()

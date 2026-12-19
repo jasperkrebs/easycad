@@ -232,6 +232,32 @@ reading it ("Cannot read properties of undefined (reading 'map')"): the nozzle s
 plate's object lists followed. Not yet sent to the printer: if Connect still fails, its exact
 message and version go here.
 
+## A minimum layer time
+
+Every printer has three settings in the Print tab, off by default: **Min layer time** (s; 0: off),
+**Ease in below** (s) and **Slowest for the layer time** (%). Where a layer would print faster
+than the minimum, its moves slow down so the layer below gets that long to cool; the flow drops
+with the speed at a set flow, so the bead stays the same. Not a cutoff: a layer that would take
+`ease` seconds or more keeps its speed, a much shorter one takes about the minimum, and those
+between slow gradually (a smooth curve, `crates/core/src/cooling.rs`, `wanted`). Ease in below at
+the minimum or under: a hard minimum. The speed never drops under the slowest share.
+
+It doesn't count layers. For every printing move it finds how long ago the plastic right under
+it was laid (a grid over the bed, each cell holding when its top layer first covered it and the
+layer under that), so a vase spiral, ring-by-ring layers, a weave and the Petal's wings are
+measured alike; the factors are then eased along the path over five line widths either side, so
+the speed never jumps. Travels count toward the time; dwells and acceleration don't (it errs on
+the slow side).
+
+The preview, the print estimate and the speed colours include it; the G-code says so in its
+header (`; slowed for a minimum layer time of …`). A scaled export is slowed after scaling (its
+layers are much quicker), which the Print tab's scaled estimate leaves out. A recipe can do the
+same with the `min_layer_time(path, seconds, ease, slowest)` step instead (not both).
+
+The owner's vase with a throat (Ginger G1, 6 mm line, 4 mm layers, 125 mm³/s): 58 s a turn near
+the bottom, 33 s at the throat (radius 32 mm), 106 s at the rim. With 45 s, eased in below 60 s,
+every turn from 103 mm up through the throat takes 45–47 s, the print 51 → 57 minutes.
+
 ## Test prints at a smaller scale
 
 A pellet project can be test-printed small on the P1P (or any project at any size) without

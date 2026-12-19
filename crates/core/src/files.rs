@@ -261,16 +261,20 @@ fn add_surfaces(value: &Value, mesh: &mut Mesh) {
 }
 
 /// The toolpath as it goes to the printer: scaled by the profile's `scale` (a test print in
-/// miniature), or as it is.
-fn printed<'a>(
+/// miniature), then slowed for the minimum layer time, or as it is.
+pub fn printed<'a>(
     path: &'a crate::toolpath::Toolpath,
     profile: &Profile,
 ) -> Result<std::borrow::Cow<'a, crate::toolpath::Toolpath>, String> {
-    if (profile.scale - 1.0).abs() <= 1e-12 {
-        return Ok(std::borrow::Cow::Borrowed(path));
+    let scaled = if (profile.scale - 1.0).abs() <= 1e-12 {
+        std::borrow::Cow::Borrowed(path)
+    } else {
+        std::borrow::Cow::Owned(path.scaled(profile.scale, profile.max_flow)?)
+    };
+    if profile.min_layer_time <= 0.0 {
+        return Ok(scaled);
     }
-    path.scaled(profile.scale, profile.max_flow)
-        .map(std::borrow::Cow::Owned)
+    crate::cooling::min_layer_time(&scaled, &profile.cooling()).map(std::borrow::Cow::Owned)
 }
 
 #[cfg(test)]
@@ -281,6 +285,26 @@ mod tests {
     use std::collections::HashMap;
 
     const VASE: &str = include_str!("../../../fixtures/recipes/twisted-vase.easycad");
+
+    #[test]
+    fn a_minimum_layer_time_slows_the_gcode_and_says_so() {
+        let e = evaluate(VASE, Quality::Final);
+        let plain = make(&e, Which::Print(0), &Profile::default()).unwrap();
+        let off = Profile {
+            layer_time_ease: 90.0,
+            ..Profile::default()
+        };
+        assert_eq!(make(&e, Which::Print(0), &off).unwrap().bytes, plain.bytes);
+        let on = Profile {
+            min_layer_time: 600.0,
+            ..Profile::default()
+        };
+        let slow = String::from_utf8(make(&e, Which::Print(0), &on).unwrap().bytes).unwrap();
+        assert!(slow.contains(
+            "; slowed for a minimum layer time of 600 s (eased in below 600 s, at most to 50 %)"
+        ));
+        assert_ne!(slow.as_bytes(), plain.bytes.as_slice());
+    }
 
     fn p1p() -> Profile {
         Profile {
