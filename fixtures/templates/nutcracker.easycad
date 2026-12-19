@@ -44,6 +44,7 @@ param strength   = 86 %    in 0..500             "Strength (over 100 %: closer t
 param steep      = 0.85    in 0..4 step 0.1      "Steep curve (0: even; more: less when shallow, more when steep)"  when compensation = "layer height"
 param pivot      = 73 deg  in 5..85 step 1       "Steep curve pivot (as now at this angle)"  when steep
 param flat_strength = 86 % in 0..500             "Flattening: strength (each point by its own lean; over 100 %: closer than the lean asks)"  when compensation = "layer height"
+param slow_down  = 0 %     in 0..100             "Slow down with it (× the layer squeeze)"  when compensation = "layer height"
 param hand_top   = "uneven" of ["uneven", "flat"] "Flattening: the handle's top (uneven: straight parts at the full layer, the overhangs fall behind; flat: the straight parts make it up)"  when compensation = "layer height"
 
 # ---- Sizes. The key's wall runs half a line outside its thread diameter (its inside face on the
@@ -106,7 +107,7 @@ cap_str_s = loft([item(cap_fils, 24), cap_top])
 # (Each piece's first layer is the last one's top: left out.)
 cap_l2   = contour(cap_str_s, pitch)
 cap_lays = flatten([contour(cap_fil_s, cap_lay), item(cap_l2, series(1, 1, count(cap_l2) - 1))])
-cap_wall = spiralize(cap_lays, width: line, flow: flow, flat_top: false, ramp: false)
+cap_wall = spiralize(cap_lays, width: line, flow: flow, flat_top: false, ramp: false) |> slow_overhangs(by: slow_down)
   |> bead(layer: pitch) |> adjust(extrude: wall_extrusion)
 # The bottom: rings one line apart from the fillet's foot inward, linked into a spiral from the
 # centre out: its last turn widens onto the fillet's foot and ends on the seam, where the wall starts.
@@ -152,7 +153,7 @@ key_l2   = contour(key_tub_s, pitch)
 flat_comp = less(abs(index_of(["layer height", "off"], compensation)), 0.5) * flat_strength
 key_l3   = contour(key_mh_s, pitch, pace: flat_comp, steep: steep, pivot: pivot, across: true, flat_top: less(abs(index_of(["uneven", "flat"], hand_top) - 1), 0.5))
 key_lays = flatten([contour(key_fil_s, key_lay), item(key_l2, series(1, 1, count(key_l2) - 1)), item(key_l3, series(1, 1, count(key_l3) - 1))])
-key_wall = spiralize(key_lays, width: line, flow: flow, flat_top: false, ramp: false)
+key_wall = spiralize(key_lays, width: line, flow: flow, flat_top: false, ramp: false) |> slow_overhangs(by: slow_down)
   |> bead(layer: pitch) |> adjust(extrude: wall_extrusion)
 key_rings = rings(unit |> scale(key_flat), line)
 key_disc = toolpath(link_rings(reverse(key_rings), "spiral", line), width: line, layer: pitch, flow: flow) |> adjust(extrude: disc_extrusion)

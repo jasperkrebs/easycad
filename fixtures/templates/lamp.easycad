@@ -39,6 +39,7 @@ param surface_strength = 0 % in 0..100              "Strength along the surface"
 param steep      = 0.85    in 0..4 step 0.1         "Steep curve (0: even; more: less when shallow, more when steep)"  when not compensation = "off"
 param pivot      = 73 deg  in 5..85 step 1          "Steep curve pivot (as now at this angle)"  when steep
 param max_width  = 2.5     in 1..5 step 0.1         "Max line width (× the line)"  when compensation = "width"
+param slow_down  = 0 %     in 0..100                "Slow down with it (× the layer squeeze)"  when compensation = "layer height"
 param robot      = false                            "Robot arm: the nozzle along the wall"
 param tilt_max   = 45 deg  in 0..60 step 1          "Most nozzle tilt"  when robot
 param tilt_smooth = 20 mm  in 0..100 step 1         "Tilt smoothed over"  when robot
@@ -522,7 +523,8 @@ component shade "Shade"
   # Along the surface, optionally slower where it runs flat (beads hanging in the air need time
   # to cool): blending in from 60° to 90°.
   flat_at = smoothstep(clamp((abs(lean_at) - 60) / 30, 0, 1))
-  flow_at = pick(surface * greater(flat_flow, 0), flow_sh + flat_at * (flat_flow - flow_sh), flow_sh)
+  # Slower where squeezed, by `slow_down` of the squeeze (at a set flow the bead stays the same).
+  flow_at = pick(surface * greater(flat_flow, 0), flow_sh + flat_at * (flat_flow - flow_sh), flow_sh) * (1 - slow_down * (1 - squeeze))
 
   plain_shade = vase_revolve(profile, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer_at, pick(less(abs(comp - 1), 0.5), layer_at, 0)), tolerance: tolerance, flat_top: pick(wing_on, false, flat_top), steady_start: steady, surface: surface)
 

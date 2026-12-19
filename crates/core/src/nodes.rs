@@ -2074,6 +2074,22 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::adjust),
     },
     Node {
+        name: "slow_overhangs",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            opt(
+                "by",
+                NUM,
+                0.0,
+                "0..1: how much of the squeeze the speed follows (1: a layer squeezed to 5 % runs at 5 % of the speed; 0.5: at 52.5 %)",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Slower on squeezed overhangs: each printing move's speed × (1 − by · (1 − rise / layer)), the rise being the real gap under the nozzle (as the deposit view simulates it) and the layer the move's bead height. Follows any layer-height compensation (`contour(pace: …)`, a squeeze in `vase_revolve`, `thread_shade`); full layers keep their speed. At a set flow the flow drops with it, so the bead stays the same. Travels and a vase's closing turn are left alone.",
+        run: Run::Op(printing::slow_overhangs),
+    },
+    Node {
         name: "lift",
         group: "Toolpaths",
         inputs: &[

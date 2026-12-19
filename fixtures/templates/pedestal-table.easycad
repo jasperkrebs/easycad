@@ -41,6 +41,7 @@ param tube_end    = 25 % in 0..100      "Full tube along the arm until (then clo
 param pace        = 86 % in 0..100      "Closer layers on overhangs"  when tube
 param steep       = 0.85 in 0..4 step 0.1 "Steep curve (0: even; more: less when shallow, more when steep)"  when tube
 param pivot       = 73 deg in 5..85 step 1 "Steep curve pivot (as set at this lean)"  when tube
+param slow_down   = 0 % in 0..100        "Slow down with it (× the layer squeeze)"  when tube
 
 group "Top mount"
 param mount_h      = 65 mm  in 10..600  "Height at the leg"
@@ -512,7 +513,7 @@ gap_lr   = line + pick(four_x, open_2, open_4) + foot_chamfer
 tube_ok  = require(1, pick(screws, less(gap_fb, fb_in - sr) * less(gap_lr, lr_in - sr), 1), "The foot's tube opens the leg's face over a screw hole: make the tube narrower, move the screws further out (less far in) or switch the faces with four", warn: true)
 
 # ---- The two prints, each on the bed's centre, flat on the bed.
-foot  = spiralize(f_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> skip(foot_holes) |> place(z: 0)
+foot  = spiralize(f_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> slow_overhangs(by: slow_down) |> skip(foot_holes) |> place(z: 0)
 mount = spiralize(m_layers, width: line, flow: flow, seam_ramp: seam_ramp) |> skip(mount_holes) |> place(z: height - top_thick, flip: true)
 
 # ---- The wood, shown in place: the leg from the floor up to the tabletop, the tabletop with a

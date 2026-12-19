@@ -125,6 +125,14 @@ pub(super) fn adjust(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     Ok(Value::Toolpath(Rc::new(out)))
 }
 
+pub(super) fn slow_overhangs(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    // The simulation samples every move along a fine grid: about ten times a plain pass.
+    ctx.spend(path.points.len().saturating_mul(10))?;
+    let out = toolpath_ops::slow_overhangs(path, a.num(1)?)?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
 pub(super) fn lift(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
     ctx.spend(path.points.len())?;

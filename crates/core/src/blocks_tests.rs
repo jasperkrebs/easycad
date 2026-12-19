@@ -2319,3 +2319,41 @@ ringed = brim(wall, lines: 3, width: 5, layer: 2, extrusion: 110 %)"#,
     assert!(ringed.points.len() - wall_from >= wall_moves);
     assert!(error("p = brim(spiralize(circle(30) |> move(z: series(0, 3, 3)), width: 6), lines: 3, extrusion: 600 %)").contains("extrusion"));
 }
+
+#[test]
+fn slow_overhangs_follows_the_squeeze() {
+    let v = run(r#"a = circle(r: 40)
+straight = loft([a, a |> move(z: 40)]) |> contour(2, pace: 1) |> spiralize(width: 4, flow: 20) |> bead(layer: 2)
+cone = loft([a, circle(r: 80) |> move(z: 40)]) |> contour(2, pace: 1) |> spiralize(width: 4, flow: 20) |> bead(layer: 2)
+s1 = straight |> slow_overhangs(by: 1)
+c0 = cone |> slow_overhangs(by: 0)
+c1 = cone |> slow_overhangs(by: 1)
+c5 = cone |> slow_overhangs(by: 0.5)"#);
+    let full = |p: &Toolpath| -> Vec<usize> {
+        (1..p.points.len())
+            .filter(|&i| {
+                !p.travel[i] && p.flow[i] >= 0.95 && p.points[i][2] > 3.0 && p.points[i][2] < 37.0
+            })
+            .collect()
+    };
+    // A straight wall keeps its speed everywhere, as does any wall with `by` 0.
+    let (straight, s1) = (path(&v, "straight"), path(&v, "s1"));
+    assert_eq!(straight.speed, s1.speed);
+    let (cone, c0) = (path(&v, "cone"), path(&v, "c0"));
+    assert_eq!(cone.speed, c0.speed);
+    // A 45° cone paced by cos 45° (0.71 of the layer) slows to about that, and halfway with 0.5.
+    let (c1, c5) = (path(&v, "c1"), path(&v, "c5"));
+    for i in full(cone) {
+        let f1 = c1.speed[i] / cone.speed[i];
+        let f5 = c5.speed[i] / cone.speed[i];
+        assert!((f1 - 0.707).abs() < 0.06, "move {i}: {f1}");
+        assert!(
+            (f5 - (1.0 - 0.5 * (1.0 - f1))).abs() < 1e-9,
+            "move {i}: {f5}"
+        );
+    }
+    // Travels and points are untouched.
+    assert_eq!(c1.points, cone.points);
+    assert_eq!(c1.travel, cone.travel);
+    assert!(error("p = slow_overhangs(straight_p, by: 1.5)\nstraight_p = loft([circle(r: 9), circle(r: 9) |> move(z: 9)]) |> contour(2) |> spiralize(width: 4)").contains("0 to 1"));
+}
