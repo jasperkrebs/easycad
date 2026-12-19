@@ -50,6 +50,7 @@ pub fn evaluate(
     quality: &str,
     simulate: Option<f64>,
     wall: Option<bool>,
+    cooling: JsValue,
 ) -> Result<Object, JsError> {
     let quality = if quality == "final" {
         Quality::Final
@@ -57,7 +58,13 @@ pub fn evaluate(
         Quality::Preview
     };
     let source = with_values(source, values)?;
-    let e = easycad_core::evaluate(&source, quality);
+    let mut e = easycad_core::evaluate(&source, quality);
+    // The printer's minimum layer time: the printed parts as they'll print (their speeds, times).
+    if !(cooling.is_undefined() || cooling.is_null()) {
+        let profile: Profile = serde_wasm_bindgen::from_value(cooling)
+            .map_err(|e| JsError::new(&format!("printer settings: {e}")))?;
+        e.cool(&profile.cooling()).map_err(|m| JsError::new(&m))?;
+    }
     let out = to_js(&source, &e, wall.unwrap_or(false))?;
     if let Some(multiplier) = simulate {
         simulation(&out, &e, multiplier)?;

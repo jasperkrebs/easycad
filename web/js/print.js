@@ -15,6 +15,10 @@ const EASYGCODE = {
   travelSpeed: 100,
   center: [125, 125],
   rotation: 0,
+  // A minimum layer time (s; 0: off), eased in from `layerTimeEase` s, never under `minLayerSlowest` %.
+  minLayerTime: 0,
+  layerTimeEase: 0,
+  minLayerSlowest: 50,
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
   pellet: {
     up: 210, mid: 210, down: 210, bed: 50, pa: 0.3, purge: 5000, fan: 0,
@@ -202,6 +206,10 @@ const FIELDS = [
   { key: 'rotation', label: 'Turn the print on the bed', unit: '°', min: -360, max: 360, not: 'robot' },
   { key: 'travelSpeed', label: 'Travel speed', unit: 'mm/s', min: 1, max: 2000, not: 'robot' },
   { key: 'maxFlow', label: 'Max flow (0: no check)', unit: 'mm³/s', min: 0, max: 2000 },
+  // Each layer gets this long to cool: shorter ones print slower (crates/core/src/cooling.rs).
+  { key: 'minLayerTime', label: 'Min layer time (0: off)', unit: 's', min: 0, max: 3600 },
+  { key: 'layerTimeEase', label: 'Ease in below (layer time)', unit: 's', min: 0, max: 3600 },
+  { key: 'minLayerSlowest', label: 'Slowest for the layer time', unit: '%', min: 1, max: 100 },
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
   { key: 'endLift', label: 'Lift at the end', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'includeStartEnd', label: 'Start and end G-code', kind: 'toggle', not: 'robot' },
