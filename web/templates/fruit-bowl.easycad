@@ -17,6 +17,7 @@ param surface_strength = 0 % in 0..100        "Strength along the surface"  when
 param steep        = 0.85   in 0..4 step 0.1  "Steep curve (0: even; more: less when shallow, more when steep)"  when not compensation = "off"
 param pivot        = 73 deg in 5..85 step 1   "Steep curve pivot (as now at this angle)"  when steep and not compensation = "off"
 param max_width    = 2.5    in 1..5 step 0.1  "Max line width (× the line)"  when compensation = "width"
+param slow_down    = 0 %    in 0..100         "Slow down with it (× the layer squeeze)"  when compensation = "layer height"
 
 group "Where it runs flat"
 param flat_from = 60 deg   in 0..89 step 1    "From (lean from upright; full at 90°)"
@@ -82,7 +83,8 @@ squeeze  = pick(by_layer, max(0.05, 1 - curve * (1 - c)), 1)
 rise     = layer * squeeze
 # Where it runs flat: blending in from `flat_from` to 90°.
 flat_at  = smoothstep(clamp((abs(lean_at) - flat_from) / max(1, 90 - flat_from), 0, 1))
-flow_at  = pick(greater(flat_flow, 0), flow + flat_at * (flat_flow - flow), flow)
+# Slower where squeezed, by `slow_down` of the squeeze (at a set flow the bead stays the same).
+flow_at  = pick(greater(flat_flow, 0), flow + flat_at * (flat_flow - flow), flow) * (1 - slow_down * (1 - squeeze))
 bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
 
 # ---- The first layer: a flat ring on the bed under the foot, first_h thick at its own extrusion;

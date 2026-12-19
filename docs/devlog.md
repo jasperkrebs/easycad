@@ -7,6 +7,23 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-19: slower on squeezed overhangs (claude/stoic-rubin-a9kl9m)
+
+- Every template with overhang compensation by layer height (Lamp, Lampshade, Fruit bowl, Vessel,
+  Salt shaker, Pedestal table, Nutcracker, Petal) has a new **Slow down with it** slider
+  (Overhangs, 0–100 %, off by default, so no G-code changes): the speed follows the layer's
+  squeeze, × that slider. A turn squeezed to 5 % of the layer runs at 5 % of the speed at 100 %,
+  at 52.5 % at 50 %. At a set flow the flow drops with it; the bead stays the same.
+- The lamps and the fruit bowl know their squeeze turn by turn, so they multiply their flow by
+  `1 - slow_down * (1 - squeeze)`. The others pace with `contour` or `thread_shade`, so a new
+  general step, `slow_overhangs(path, by)`, measures each move's real rise with the deposit
+  simulation (`Beads.gaps`, the unclamped gap under the nozzle) against its planned layer. A 45°
+  cone paced by cos 45° slows to 0.67–0.68 (0.71 asked); a straight wall reads 0.99 and keeps its
+  speed (under 3 % is ignored). It adds 30–90 ms to an evaluation when it's on.
+- Tests: `slow_overhangs_follows_the_squeeze` (straight, cone, 50 %, refusals) and
+  `every_overhang_slider_slows_its_overhangs` (every slider at 100 %: no move faster, some slower).
+  The Petal's default wall hardly leans, so it has little to slow.
+
 
 ## 2026-12-16: the P1P's file for Bambu Connect, as Bambu Studio writes one (claude/stoic-rubin-a9kl9m)
 

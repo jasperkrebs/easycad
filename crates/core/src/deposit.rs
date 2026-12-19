@@ -46,6 +46,9 @@ const MAX_SAMPLES: f64 = 3_000_000.0;
 pub struct Beads {
     pub widths: Vec<f32>,
     pub heights: Vec<f32>,
+    /// The gap under the nozzle along each move (mm, the mean of its samples), unclamped: the
+    /// height the layer really rises there (a squeezed overhang's is under the planned layer).
+    pub gaps: Vec<f32>,
     /// `WIDE`, `UNSUPPORTED` and `COLLISION`, or'ed together.
     pub flags: Vec<u8>,
 }
@@ -85,6 +88,7 @@ pub fn simulate(
         .map(|p| Beads {
             widths: vec![0.0; p.points.len()],
             heights: vec![0.0; p.points.len()],
+            gaps: vec![0.0; p.points.len()],
             flags: vec![0; p.points.len()],
         })
         .collect();
@@ -289,7 +293,7 @@ impl Field {
                 continue;
             }
             let n = ((dist_xy(a, b) / self.cell).ceil() as usize).clamp(1, 100_000);
-            let (mut sum_w, mut sum_h, mut flags) = (0.0, 0.0, 0u8);
+            let (mut sum_w, mut sum_h, mut sum_gap, mut flags) = (0.0, 0.0, 0.0, 0u8);
             let probe = (0.25 * w0).max(self.cell * 0.5);
             // The bead just laid stays out of the floor for two bead widths of travel.
             let recent = ((2.0 * w0 / (0.25 * self.cell)).ceil() as u32 + 4).min(RECENT_LIMIT);
@@ -306,6 +310,7 @@ impl Field {
                 let m = at(tm);
                 let gap = m[2] - self.floor(m[0], m[1], probe, recent, m[2] - 0.5 * h0);
                 let (w, h, f) = bead_in_gap(volume, gap, w0, h0);
+                sum_gap += gap;
                 flags |= f;
                 sum_w += w;
                 sum_h += h;
@@ -322,6 +327,7 @@ impl Field {
             }
             out.widths[i] = w as f32;
             out.heights[i] = h as f32;
+            out.gaps[i] = (sum_gap / n as f64) as f32;
             out.flags[i] = flags;
             summary.moves += 1;
             summary.wide += usize::from(flags & WIDE != 0);
@@ -334,6 +340,7 @@ impl Field {
             // The first point carries the first move's bead, as the drawing does.
             out.widths[0] = out.widths[1];
             out.heights[0] = out.heights[1];
+            out.gaps[0] = out.gaps[1];
         }
     }
 }

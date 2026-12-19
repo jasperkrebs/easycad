@@ -55,6 +55,7 @@ param compensation = "layer height" of ["layer height", "off"] "Compensation (th
 param strength     = 86 %    in 0..100              "Strength"  when compensation = "layer height"
 param steep        = 0.85    in 0..4 step 0.1       "Steep curve (0: even; more: less when shallow, more when steep)"  when compensation = "layer height"
 param pivot        = 73 deg  in 5..85 step 1        "Steep curve pivot (as now at this angle)"  when steep
+param slow_down    = 0 %     in 0..100              "Slow down with it (× the layer squeeze)"  when compensation = "layer height"
 
 # The socket: its barrel's diameter, its thread's pitch (the layer height: each layer lays one
 # turn of thread) and its body's height (it should stay hidden in the shade). E14's are the
@@ -108,7 +109,7 @@ checked = shade_line
 # On a robot arm the nozzle follows the wall (at most tilt_max from upright, less near the bed so
 # the tool's fans clear it), each bead laid on the one underneath: overhang compensation then steps
 # each layer along the wall, and tilt gives each move its full bead back.
-path_out = toolpath([checked], width: line, layer: pitch, flow: flow, layers: item(info, 1))
+path_out = toolpath([checked], width: line, layer: pitch, flow: flow, layers: item(info, 1)) |> slow_overhangs(by: slow_down)
   |> tilt(max: pick(robot, tilt_max, 0), smooth: tilt_smooth, bed: tilt_bed)
 wall = revolve(shade_wall)
 
