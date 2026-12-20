@@ -1214,13 +1214,17 @@ async function choosePrinter(id) {
 }
 
 /**
- * The printer's settings for the engine's minimum layer time, or null when it's off.
+ * The printer's settings the engine lays the print out with (its copies, its minimum layer
+ * time), or null when neither is on: the run shows the parts as they'll print.
  * @param {any} profile
  */
 function coolingOf(profile) {
-  if (!profile || !(profile.minLayerTime > 0)) return null;
-  const { minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed } = profile;
-  return { minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed };
+  if (!profile || isRobot(state.printer)) return null;
+  const c = profile.copies || {};
+  const copies = c.columns * c.rows > 1 || (c.primeFirst && c.primeLength > 0);
+  if (!(profile.minLayerTime > 0) && !copies) return null;
+  const { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet } = profile;
+  return { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet, copies: c };
 }
 
 /** The cooling settings the last run used (a change runs the recipe again). */
@@ -1232,7 +1236,7 @@ function onProfileChange() {
   const cooling = JSON.stringify(coolingOf(state.profile));
   const recool = cooling !== lastCooling;
   lastCooling = cooling;
-  // The extrusion multiplier counts in the simulation, the minimum layer time in the speeds.
+  // The extrusion multiplier counts in the simulation, the copies and minimum layer time in the parts.
   if (state.last && (state.simulate || recool)) run('final');
   viewport.setBed(state.profile.bed, state.profile.center, state.profile.rotation || 0);
   renderPrintTab();

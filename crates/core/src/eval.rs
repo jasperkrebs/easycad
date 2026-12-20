@@ -270,15 +270,31 @@ impl Evaluation {
         if c.min <= 0.0 {
             return Ok(());
         }
+        self.reprint(|p| crate::cooling::min_layer_time(p, c))
+    }
+
+    /// Every printed part as the printer will print it, unscaled: laid out as its copies, then
+    /// slowed for the minimum layer time. Drawn, bounded and counted that way.
+    pub fn for_printer(&mut self, profile: &crate::gcode::Profile) -> Result<(), String> {
+        if profile.copies.active() {
+            let (copies, fan) = (profile.copies, profile.fan());
+            self.reprint(|p| crate::copies::arrange(p, &copies, fan))?;
+        }
+        self.cool(&profile.cooling())
+    }
+
+    /// Every printed part replaced by `f` of it, in the drawing too.
+    fn reprint(&mut self, f: impl Fn(&Toolpath) -> Result<Toolpath, String>) -> Result<(), String> {
         for print in &mut self.prints {
-            let cooled = Rc::new(crate::cooling::min_layer_time(&print.path, c)?);
+            let new = Rc::new(f(&print.path)?);
             for q in &mut self.drawing.paths {
                 if Rc::ptr_eq(q, &print.path) {
-                    *q = cooled.clone();
+                    *q = new.clone();
                 }
             }
-            print.stats = cooled.stats();
-            print.path = cooled;
+            self.drawing.bounds.union(&Bounds::of(&new.points));
+            print.stats = new.stats();
+            print.path = new;
         }
         if let (Some(first), Some(p)) = (self.prints.first(), &mut self.print) {
             p.stats = first.stats.clone();

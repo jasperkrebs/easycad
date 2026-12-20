@@ -7,6 +7,21 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-20: copies on the bed, with prime lines (claude/stoic-rubin-a9kl9m)
+
+- A production run from the Print tab: **Copies** in columns and rows, centre-to-centre spacing
+  (negative for the other way), a Y stagger per column (so the X gantry never passes over a
+  finished copy), row by row or column by column, travels a set height above the tallest copy
+  (straight up, across, straight down). One G-code; each copy prints as the single print, its part
+  fan off for its first layer. Optional **prime line** before each copy (length, start offset from
+  the copy, flow; the first copy only if asked), a print aid.
+- `crates/core/src/copies.rs` (`arrange`, on `join`), applied in `files::printed` after scaling and
+  before the minimum layer time; `Evaluation::for_printer` shows it in the 3D view, the bed check
+  and the estimate (the wasm `evaluate`'s printer argument). Off by default: no G-code changes.
+- On the owner's vase, 2 × 2, 300 mm apart, 100 mm stagger, 50 mm prime lines: travels at 272 mm
+  (252 + 20), four times the extrusion, 60 ms to make. Tests: `copies::tests` (layout and order,
+  copies identical, high travels, fan per copy, prime lines). No gantry or toolhead checks yet.
+
 ## 2026-12-19: a minimum layer time (claude/stoic-rubin-a9kl9m)
 
 - The owner's vase prints worse at its throat: 33 s a turn there against 52–106 s elsewhere, at
