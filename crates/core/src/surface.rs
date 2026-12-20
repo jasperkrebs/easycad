@@ -597,7 +597,11 @@ impl Surface {
         let m = self.samples();
         let seam = |z: f64| self.point_at(v_at(z.clamp(z0, z1)), 0);
         let cos_at = |z: f64, layer: f64| -> f64 {
-            let eps = (0.02 * layer).max(1e-3);
+            let eps = (0.02 * layer).max(1e-3).min(0.25 * (z1 - z0));
+            // Read inside the surface: past its top (or bottom) the seam stops moving, which
+            // would read as upright and give the last step a whole layer however far the wall
+            // leans there (a flared rim's last turn jumping out in one go).
+            let z = z.clamp(z0 + eps, z1 - eps);
             let (a, b) = (seam(z - eps), seam(z + eps));
             let run = (b[0] - a[0]).hypot(b[1] - a[1]);
             (2.0 * eps).atan2(run).sin().max(0.05) // cos of the angle from vertical
@@ -1186,6 +1190,31 @@ mod tests {
             "{}",
             layers[1].points[px][2]
         );
+    }
+
+    /// The last layer under the top is paced like the rest: past the top the seam stops moving,
+    /// and reading the lean there gave the last step a whole layer on a wall leaning far out (a
+    /// flared rim's last turn jumping out in one go, at some heights and not others).
+    #[test]
+    fn the_last_layer_is_paced_like_the_others() {
+        for tenth in 600..=800 {
+            let lean = f64::from(tenth) / 10.0;
+            let layers = cone(lean)
+                .contour(&Field::constant(1.0), Pace::even(1.0), 1_000_000)
+                .unwrap();
+            let gaps: Vec<f64> = layers
+                .windows(2)
+                .map(|w| w[1].points[0][2] - w[0].points[0][2])
+                .collect();
+            let want = lean.to_radians().cos();
+            for (k, g) in gaps.iter().enumerate() {
+                assert!(
+                    (g / want - 1.0).abs() < 0.25,
+                    "lean {lean}: layer {k} of {} is {g} mm, the others about {want}",
+                    gaps.len()
+                );
+            }
+        }
     }
 
     #[test]

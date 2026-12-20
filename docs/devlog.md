@@ -89,6 +89,16 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
 
 
+## 2026-12-20: A flared rim's last turn paced like the rest (recipe-developer)
+
+- `contour` with `pace` read the wall's lean a little above and below each step; past the top
+  the seam stops moving, so near the rim the lean read as upright and the last step got a whole
+  layer. On a rim flaring far out (the owner's tall vase: a waist arc to 90 mm, ~80° at the
+  rim) the last turn then jumped 13 mm out and 4 mm up in one go, faster, at some top radii and
+  not others (whether the second-last layer landed close under the rim). The lean is now read
+  inside the surface at both ends (`surface.rs`, `stepped_contour`). The approved prints'
+  G-code is unchanged. Rust test: cones from 60° to 80°, every layer paced alike.
+
 ## 2026-12-20: The vessel's profile drawn as a curve (recipe-developer)
 
 - The Vessel's Profile has a fourth choice, "curve": its `curve` setting (rows of height 0..1,
