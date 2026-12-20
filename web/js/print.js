@@ -15,6 +15,12 @@ const EASYGCODE = {
   travelSpeed: 100,
   center: [125, 125],
   rotation: 0,
+  // A minimum layer time (s; 0: off), eased in from `layerTimeEase` s, never under `minLayerSlowest` %.
+  minLayerTime: 0,
+  layerTimeEase: 0,
+  minLayerSlowest: 50,
+  // Copies on the bed, one after another (crates/core/src/copies.rs); 1 × 1: the print.
+  copies: { columns: 1, rows: 1, x: 200, y: 200, stagger: 0, byColumns: false, clearance: 20, primeLength: 0, primeX: 0, primeY: -100, primeFlow: 0, primeFirst: false },
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
   // The part fan on where the wall starts climbing off the bottom, not after the first layer
   // (EasyGCode's way, which takes the wall's first turn with it).
@@ -130,7 +136,7 @@ export const KR50 = {
 // machine itself sets for some settings. The G1's heater limits also go to the engine, which
 // refuses G-code (machine events included) that would ask for more.
 export const PRINTERS = {
-  p1p: { name: 'Bambu P1P', recipeName: 'Bambu P1P 0.4', nozzle: 0.4, defaults: { ...EASYGCODE, mode: 'filament', bed: [256, 256, 256], maxFlow: 20 } },
+  p1p: { name: 'Bambu P1P', recipeName: 'Bambu P1P 0.4', nozzle: 0.4, defaults: { ...EASYGCODE, mode: 'filament', bed: [256, 256, 256], maxFlow: 20, nozzleSize: 0.4 } },
   pellet: {
     name: 'Ginger G1',
     recipeName: 'Ginger G1',
@@ -205,10 +211,29 @@ const FIELDS = [
   { key: 'rotation', label: 'Turn the print on the bed', unit: '°', min: -360, max: 360, not: 'robot' },
   { key: 'travelSpeed', label: 'Travel speed', unit: 'mm/s', min: 1, max: 2000, not: 'robot' },
   { key: 'maxFlow', label: 'Max flow (0: no check)', unit: 'mm³/s', min: 0, max: 2000 },
+  // Each layer gets this long to cool: shorter ones print slower (crates/core/src/cooling.rs).
+  { key: 'minLayerTime', label: 'Min layer time (0: off)', unit: 's', min: 0, max: 3600 },
+  { key: 'layerTimeEase', label: 'Ease in below (layer time)', unit: 's', min: 0, max: 3600 },
+  { key: 'minLayerSlowest', label: 'Slowest for the layer time', unit: '%', min: 1, max: 100 },
+  // Copies of the print on the bed, printed one after another (a production run).
+  { key: 'copies.columns', label: 'Copies: columns (X)', unit: '', min: 1, max: 50, not: 'robot' },
+  { key: 'copies.rows', label: 'Copies: rows (Y)', unit: '', min: 1, max: 50, not: 'robot' },
+  { key: 'copies.x', label: 'Copies: X spacing (centre to centre)', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.y', label: 'Copies: Y spacing (centre to centre)', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.stagger', label: 'Copies: Y stagger per column', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.byColumns', label: 'Copies: column by column (off: row by row)', kind: 'toggle', not: 'robot' },
+  { key: 'copies.clearance', label: 'Copies: travel above the tallest', unit: 'mm', min: 0, max: 1000, not: 'robot' },
+  { key: 'copies.primeLength', label: 'Prime line before each copy (0: none)', unit: 'mm', min: 0, max: 2000, not: 'robot' },
+  { key: 'copies.primeX', label: 'Prime line start from the copy, X', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.primeY', label: 'Prime line start from the copy, Y', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.primeFlow', label: 'Prime flow (0: as the print)', unit: 'mm³/s', min: 0, max: 2000, not: 'robot' },
+  { key: 'copies.primeFirst', label: 'Prime line before the first copy too', kind: 'toggle', not: 'robot' },
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
   { key: 'endLift', label: 'Lift at the end', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'includeStartEnd', label: 'Start and end G-code', kind: 'toggle', not: 'robot' },
   { key: 'fanAtWall', label: 'Part fan on where the wall starts (off: after the first layer)', kind: 'toggle', not: 'robot' },
+  // The nozzle fitted (Bambu's apps check it against the printer's before sending).
+  { key: 'nozzleSize', label: 'Nozzle size', unit: 'mm', min: 0.2, max: 0.8, only: 'filament' },
   { key: 'filament.diameter', label: 'Filament diameter', unit: 'mm', min: 0.6, max: 4.9, only: 'filament' },
   { key: 'filament.nozzle', label: 'Nozzle temperature', unit: '°C', min: 0, max: 350, only: 'filament' },
   { key: 'filament.bed', label: 'Bed temperature', unit: '°C', min: 0, max: 150, only: 'filament' },

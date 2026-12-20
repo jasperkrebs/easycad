@@ -264,6 +264,44 @@ pub struct Evaluation {
 }
 
 impl Evaluation {
+    /// Every printed part slowed for a minimum layer time ([`crate::cooling`]), drawn and
+    /// counted as it will print. Off (`min` 0): nothing changes.
+    pub fn cool(&mut self, c: &crate::cooling::Cooling) -> Result<(), String> {
+        if c.min <= 0.0 {
+            return Ok(());
+        }
+        self.reprint(|p| crate::cooling::min_layer_time(p, c))
+    }
+
+    /// Every printed part as the printer will print it, unscaled: laid out as its copies, then
+    /// slowed for the minimum layer time. Drawn, bounded and counted that way.
+    pub fn for_printer(&mut self, profile: &crate::gcode::Profile) -> Result<(), String> {
+        if profile.copies.active() {
+            let (copies, fan) = (profile.copies, profile.fan());
+            self.reprint(|p| crate::copies::arrange(p, &copies, fan))?;
+        }
+        self.cool(&profile.cooling())
+    }
+
+    /// Every printed part replaced by `f` of it, in the drawing too.
+    fn reprint(&mut self, f: impl Fn(&Toolpath) -> Result<Toolpath, String>) -> Result<(), String> {
+        for print in &mut self.prints {
+            let new = Rc::new(f(&print.path)?);
+            for q in &mut self.drawing.paths {
+                if Rc::ptr_eq(q, &print.path) {
+                    *q = new.clone();
+                }
+            }
+            self.drawing.bounds.union(&Bounds::of(&new.points));
+            print.stats = new.stats();
+            print.path = new;
+        }
+        if let (Some(first), Some(p)) = (self.prints.first(), &mut self.print) {
+            p.stats = first.stats.clone();
+            p.path = first.path.clone();
+        }
+        Ok(())
+    }
     pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics
             .iter()

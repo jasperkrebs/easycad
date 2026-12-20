@@ -152,6 +152,40 @@ pub struct Profile {
     /// after the whole first layer, which takes the wall's first turn with it. A print in
     /// layers still gets it after the first layer. Off: EasyGCode's way, after the first layer.
     pub fan_at_wall: bool,
+    /// The nozzle's size, mm, as Bambu's apps check it against the printer's (the P1P's
+    /// `.gcode.3mf`; the G-code itself doesn't use it).
+    pub nozzle_size: f64,
+    /// Seconds each layer gets at least to cool before the next goes on top (0: off): the moves
+    /// slow down where turns get short, eased in from `layer_time_ease` seconds
+    /// ([`crate::cooling`]).
+    pub min_layer_time: f64,
+    /// From this many seconds up a layer keeps its speed (at most the minimum: a hard minimum).
+    pub layer_time_ease: f64,
+    /// Never slower than this, % of the speed, for the minimum layer time.
+    pub min_layer_slowest: f64,
+    /// Copies on the bed, printed one after another ([`crate::copies`]); 1 × 1: the print.
+    pub copies: crate::copies::Copies,
+}
+
+impl Profile {
+    /// The minimum layer time's settings, for [`crate::cooling::min_layer_time`].
+    /// The part fan's level (%) for this printer's mode.
+    pub fn fan(&self) -> f64 {
+        if self.mode == Mode::Filament {
+            self.filament.fan
+        } else {
+            self.pellet.fan
+        }
+    }
+
+    pub fn cooling(&self) -> crate::cooling::Cooling {
+        crate::cooling::Cooling {
+            min: self.min_layer_time,
+            ease: self.layer_time_ease.max(self.min_layer_time),
+            slowest: self.min_layer_slowest / 100.0,
+            travel_speed: self.travel_speed,
+        }
+    }
 }
 
 impl Default for Profile {
@@ -171,6 +205,11 @@ impl Default for Profile {
             scale: 1.0,
             max_flow: 0.0,
             fan_at_wall: false,
+            nozzle_size: 0.4,
+            min_layer_time: 0.0,
+            layer_time_ease: 0.0,
+            min_layer_slowest: 50.0,
+            copies: crate::copies::Copies::default(),
         }
     }
 }
@@ -390,7 +429,7 @@ fn klipper_end(z_lift: f64) -> Vec<String> {
 }
 
 /// A setting as JavaScript prints a number in a string (`'S' + 210` is "S210", 0.3 is "0.3").
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     if v.fract() == 0.0 && v.abs() < 1e15 {
         format!("{}", v as i64)
     } else {
@@ -487,6 +526,18 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
             } else {
                 String::new()
             }
+        ));
+    }
+    if let Some(copies) = profile.copies.describe() {
+        lines.push(format!("; {copies}"));
+    }
+    if profile.min_layer_time > 0.0 {
+        let c = profile.cooling();
+        lines.push(format!(
+            "; slowed for a minimum layer time of {} s (eased in below {} s, at most to {} %)",
+            num(c.min),
+            num(c.ease),
+            num(c.slowest * 100.0)
         ));
     }
     lines.push(format!(

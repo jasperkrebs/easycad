@@ -125,6 +125,28 @@ pub(super) fn adjust(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     Ok(Value::Toolpath(Rc::new(out)))
 }
 
+pub(super) fn slow_overhangs(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    // The simulation samples every move along a fine grid: about ten times a plain pass.
+    ctx.spend(path.points.len().saturating_mul(10))?;
+    let out = toolpath_ops::slow_overhangs(path, a.num(1)?)?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
+pub(super) fn min_layer_time(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    // A grid pass over every move, about as much as a few plain passes.
+    ctx.spend(path.points.len().saturating_mul(4))?;
+    let c = crate::cooling::Cooling {
+        min: a.num(1)?,
+        ease: a.num(2)?.max(a.num(1)?),
+        slowest: a.num(3)?,
+        travel_speed: 100.0,
+    };
+    let out = crate::cooling::min_layer_time(path, &c)?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
 pub(super) fn lift(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
     ctx.spend(path.points.len())?;

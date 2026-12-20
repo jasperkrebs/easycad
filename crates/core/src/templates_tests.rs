@@ -220,3 +220,61 @@ fn the_fan_comes_on_where_the_wall_starts() {
         }
     }
 }
+
+/// Every template with overhang compensation by layer height has a `slow_down` slider (off by
+/// default): at 100 % it still opens and prints, no move gets faster and some get slower.
+#[test]
+fn every_overhang_slider_slows_its_overhangs() {
+    let speed = |p: &crate::toolpath::Toolpath, i: usize| {
+        let s = p.settings(i);
+        let k = p.speed.get(i).copied().unwrap_or(1.0);
+        s.flow.map_or(s.speed, |q| q / p.area(i)) * k
+    };
+    let mut found = Vec::new();
+    for (name, src) in &templates() {
+        let Some(line) = src.lines().find(|l| l.starts_with("param slow_down")) else {
+            continue;
+        };
+        found.push(name.clone());
+        assert!(
+            line.contains("= 0 %"),
+            "{name}: the slider is off by default"
+        );
+        let on = src.replace(line, &line.replacen("= 0 %", "= 100 %", 1));
+        let (a, b) = (evaluate(src, Quality::Final), evaluate(&on, Quality::Final));
+        let errors: Vec<String> = b.errors().map(|d| d.message.clone()).collect();
+        assert!(errors.is_empty(), "{name}: {errors:?}");
+        let mut slower = 0;
+        for (pa, pb) in a.drawing.paths.iter().zip(&b.drawing.paths) {
+            assert_eq!(pa.points, pb.points, "{name}: the same moves");
+            for i in 1..pa.points.len() {
+                if pa.travel[i] {
+                    continue;
+                }
+                let (sa, sb) = (speed(pa, i), speed(pb, i));
+                assert!(sb <= sa * (1.0 + 1e-9), "{name}, move {i}: {sa} → {sb}");
+                slower += usize::from(sb < sa * 0.97);
+            }
+        }
+        // The petal's default wall hardly leans: it may have nothing to slow.
+        assert!(
+            slower > 0 || name == "petal.easycad",
+            "{name}: nothing slower"
+        );
+    }
+    for t in [
+        "lamp",
+        "lampshade",
+        "fruit-bowl",
+        "vessel",
+        "salt-shaker",
+        "pedestal-table",
+        "nutcracker",
+        "petal",
+    ] {
+        assert!(
+            found.contains(&format!("{t}.easycad")),
+            "{t} has no slow_down slider"
+        );
+    }
+}

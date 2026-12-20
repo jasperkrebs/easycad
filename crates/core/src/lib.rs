@@ -13,6 +13,8 @@ pub mod assembly;
 pub mod bambu;
 pub mod bead;
 pub mod beads;
+pub mod cooling;
+pub mod copies;
 pub mod curve;
 pub mod curve_ops;
 pub mod deposit;

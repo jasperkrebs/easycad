@@ -57,6 +57,7 @@ param steady = false                                "Steady flow in the first tu
 param pace  = 86 %   in 0..100                      "Closer layers on overhangs"
 param steep = 0.85   in 0..4 step 0.1         "Steep curve (0: even; more: less when shallow, more when steep)"  when pace
 param pivot = 73 deg in 5..85 step 1          "Steep curve pivot (as set at this lean)"  when steep
+param slow_down = 0 % in 0..100                 "Slow down with it (× the layer squeeze)"  when pace
 
 # ---- The cross-section, its seam at the back (+Y), 240 points so it can blend into the top.
 k_shape  = index_of(["circle", "ellipse", "squircle", "rounded rectangle", "polygon", "star"], shape)
@@ -157,7 +158,7 @@ band_z   = (band_k + mod(band_j, 2)) * wall_h / bands
 band_l   = band_from + (band_to - band_from) * band_k / max(1, bands - 1)
 lay      = pick(test_bands, graph(band_z, band_l, z), layer)
 layers   = contour(wall, lay, pace: pace, steep: steep, pivot: pivot) |> move(z: raise)
-spiral   = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: lay)
+spiral   = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: lay) |> slow_overhangs(by: slow_down)
 
 # ---- Bottoms. The fillet's flat part: a spiral from the centre out to where the fillet starts.
 flat     = outline |> scale(x: flat_s, y: flat_s)

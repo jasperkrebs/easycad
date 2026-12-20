@@ -68,6 +68,53 @@ pub fn adjust(path: &Toolpath, speed: &Field, extrude: &Field) -> Result<Toolpat
     Ok(out)
 }
 
+/// Slower where a squeezed overhang brings the layers closer: each printing move's speed × (1 −
+/// `by` · (1 − rise / layer)), where rise is the gap under the nozzle (the deposit simulation's)
+/// and layer the move's planned layer (its bead's height, at least its part's layer). A turn squeezed to 5 % of the layer runs at 5 % of
+/// the speed with `by` 1, at 52.5 % with `by` 0.5; full layers keep their speed. Travels, moves on
+/// the bed and moves easing the flow in or out (a spiral's start and closing turns) are left alone. `by` is 0 to 1.
+pub fn slow_overhangs(path: &Toolpath, by: f64) -> Result<Toolpath, String> {
+    if !(0.0..=1.0).contains(&by) {
+        return Err(format!("`by` is 0 to 1 (0 % to 100 %), got {by}"));
+    }
+    let mut out = path.clone();
+    if by == 0.0 {
+        return Ok(out);
+    }
+    let (beads, _) = crate::deposit::simulate(&[path], &[None], 1.0)?;
+    let Some(b) = beads.first() else {
+        return Ok(out);
+    };
+    for i in 0..out.points.len() {
+        // Not where the flow eases in or out with the gap (a spiral's start and closing turns: no
+        // overhang), nor under half a bead.
+        if is_travel(path, i) {
+            continue;
+        }
+        let flow = |k: usize| path.flow.get(k).copied().unwrap_or(1.0);
+        let eases = |k: usize| !is_travel(path, k) && (flow(k) - flow(k - 1)).abs() > 1e-9;
+        if eases(i) || (i + 1 < path.points.len() && eases(i + 1)) || flow(i) < 0.5 {
+            continue;
+        }
+        // The planned layer: the bead's own height, or the part's layer where the beads were
+        // thinned with the layers (a squeeze extruded for its own rise).
+        let layer = path.bead_of(i).1.max(path.settings(i).layer);
+        let gap = f64::from(b.gaps.get(i).copied().unwrap_or(f32::NAN));
+        // On the bed (the first turn rising off it) there's no overhang either.
+        let on_bed = middle(path, i)[2] - gap < 1e-6;
+        if on_bed || !(layer > 0.0 && gap.is_finite()) {
+            continue;
+        }
+        // The simulation reads a full layer a percent or two short: a straight wall keeps its speed.
+        let ratio = gap / layer;
+        let ratio = if ratio > 0.97 { 1.0 } else { ratio.max(0.05) };
+        if let Some(v) = out.speed.get_mut(i) {
+            *v *= 1.0 - by * (1.0 - ratio);
+        }
+    }
+    Ok(out)
+}
+
 /// Every point raised by the field's value there, in mm, with each move's extrusion left as it
 /// was: the bead is laid as before, only from higher up, so it is squeezed less onto the layer
 /// below and bonds more weakly. A coil lamp prints its released layers this way (weak adhesion

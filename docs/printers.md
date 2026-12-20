@@ -181,23 +181,108 @@ printed 5 mm lines from a 0.8 mm nozzle); the checks are the flow and the bed.
 
 ### Sending a print to the P1P
 
-Since Bambu's authorization firmware (2025) Bambu Studio won't send a plain `.gcode` (its Print
-button stays grey), and outside software can only reach the printer itself in LAN-only mode
-with Developer Mode on. So EasyCAD packages the G-code the way Bambu Studio does: on the P1P the
-Print tab has **Bambu Connect (.gcode.3mf)** beside the G-code (one a part). Drag the file into
-**Bambu Connect**, pick the printer, Send; Bambu Studio opens it as a sliced plate too. A
-microSD card with the plain G-code still works, from the printer's screen.
+Since Bambu's authorization firmware (2025) outside software can only reach the printer itself in
+LAN-only mode with Developer Mode on, so a print goes through Bambu's own apps. Two ways:
 
-The file (`crates/core/src/bambu.rs`, `exportFile(…, "bambu")`) is a 3MF (a stored ZIP):
+1. **Bambu Connect (.gcode.3mf)**: on the P1P the Print tab has **Bambu Connect (.gcode.3mf)**
+   beside the G-code (one a part). Open the file in **Bambu Connect** (drag it in, or File →
+   Import), pick the printer, Send.
+2. **Bambu Studio**: open the `.gcode.3mf` (File → Open), or import the plain `.gcode`; then
+   Print plate.
+
+**The filament.** EasyCAD's G-code sets its own temperatures (the Print tab's filament
+settings), so the material Bambu's apps show is only a label, but they check it against the
+printer's spool before sending. The `.gcode.3mf` always says **Generic PLA, white** (`GFL99`).
+- **On the printer** (its screen, or Bambu Studio's Device tab): set the external spool to
+  **Generic PLA**, whatever is really on it. Then the mapping matches every time.
+- **A plain `.gcode` in Bambu Studio**: Studio's send dialog takes the material from the
+  project's filament list (Prepare, left side: Filament 1), not from the G-code. Set Filament 1
+  to Generic PLA as well, or open the `.gcode.3mf` instead, which carries it.
+
+**The nozzle.** Bambu's apps refuse a file for another nozzle size than the printer's ("The
+nozzle type doesn't match"). Set the P1P's **Nozzle size** in the Print tab (0.2, 0.4, 0.6 or
+0.8 mm; saved with the project): the `.gcode.3mf` carries it. The plain G-code doesn't use it.
+
+A microSD card with the plain G-code still works, from the printer's screen.
+
+The file (`crates/core/src/bambu.rs`, `exportFile(…, "bambu")`) is a 3MF (a stored ZIP) laid
+out as Bambu Studio's "export plate sliced file" writes one (`bbs_3mf.cpp`, Studio
+02.09.02.62), since Bambu Connect reads the plate and its filament from these files alone:
 - `Metadata/plate_1.gcode`: EasyCAD's G-code, byte for byte, and `plate_1.gcode.md5` (its MD5,
   upper-case hex, which the firmware checks);
 - `Metadata/slice_info.config`: the printer (`C11`, the P1P), the 0.4 nozzle, the time and the
-  weight as the Print tab estimates them, one filament (PLA, white, metres and grams);
-- `Metadata/model_settings.config` (the plate's G-code), an empty model, and the package's
-  content types and relationship.
+  weight as the Print tab estimates them, one filament (Generic PLA, white, metres and grams),
+  its map (`filament_maps` 1);
+- `Metadata/model_settings.config`: the plate, its G-code, thumbnail and filament map;
+- `Metadata/project_settings.config`: the printer model, the nozzle, the one filament (type,
+  colour, id, `Generic PLA`) and `filament_map` `["1"]`, the same in every file;
+- `Metadata/plate_1.png` (and `plate_no_light_1.png`): a 256 px thumbnail, the toolpath from
+  the front at three-quarters;
+- `Metadata/plate_1.json`: the plate's outline on the bed and its one object (Studio's
+  `PlateBBoxData`; Connect crashed on "reading 'map'" without its lists), and in
+  `slice_info.config` the object and the layers' filament list;
+- `Metadata/filament_sequence.json`, an empty model (its producer
+  `BambuStudio-02.09.02.62`, as Connect expects Studio's files; `Designer` EasyCAD), and the
+  package's content types and relationship.
 
-No thumbnail, no project settings. Not yet tried on the printer: if Bambu Connect refuses it or
-warns, the error goes here, and a `.gcode.3mf` Bambu Studio sliced for the P1P shows what to add.
+Until 16 Dec 2026 the file had no project settings, thumbnail or filament map, and Bambu
+Connect refused it ("not supported"). With those, Bambu Studio opened it and mapped the filament
+to the external spool, but refused a 0.4 file for the owner's 0.8 mm nozzle, and Connect crashed
+reading it ("Cannot read properties of undefined (reading 'map')"): the nozzle size and the
+plate's object lists followed. Not yet sent to the printer: if Connect still fails, its exact
+message and version go here.
+
+## A minimum layer time
+
+Every printer has three settings in the Print tab, off by default: **Min layer time** (s; 0: off),
+**Ease in below** (s) and **Slowest for the layer time** (%). Where a layer would print faster
+than the minimum, its moves slow down so the layer below gets that long to cool; the flow drops
+with the speed at a set flow, so the bead stays the same. Not a cutoff: a layer that would take
+`ease` seconds or more keeps its speed, a much shorter one takes about the minimum, and those
+between slow gradually (a smooth curve, `crates/core/src/cooling.rs`, `wanted`). Ease in below at
+the minimum or under: a hard minimum. The speed never drops under the slowest share.
+
+It doesn't count layers. For every printing move it finds how long ago the plastic right under
+it was laid (a grid over the bed, each cell holding when its top layer first covered it and the
+layer under that), so a vase spiral, ring-by-ring layers, a weave and the Petal's wings are
+measured alike; the factors are then eased along the path over five line widths either side, so
+the speed never jumps. Travels count toward the time; dwells and acceleration don't (it errs on
+the slow side).
+
+The preview, the print estimate and the speed colours include it; the G-code says so in its
+header (`; slowed for a minimum layer time of …`). A scaled export is slowed after scaling (its
+layers are much quicker), which the Print tab's scaled estimate leaves out. A recipe can do the
+same with the `min_layer_time(path, seconds, ease, slowest)` step instead (not both).
+
+The owner's vase with a throat (Ginger G1, 6 mm line, 4 mm layers, 125 mm³/s): 58 s a turn near
+the bottom, 33 s at the throat (radius 32 mm), 106 s at the rim. With 45 s, eased in below 60 s,
+every turn from 103 mm up through the throat takes 45–47 s, the print 51 → 57 minutes.
+
+## Copies on the bed (a production run)
+
+Every printer but the robot has a **Copies** group in the Print tab (1 × 1: off). The print is
+laid out in **columns (X)** and **rows (Y)** from the recipe's origin, centre to centre the **X**
+and **Y spacing** apart (negative: towards −X, −Y, so any corner can be the first), each column
+the **Y stagger** further along Y, printed **row by row** or **column by column**, one copy after
+another in one G-code (start block once, end block once). With enough stagger every copy has a
+band of Y to itself, so the X gantry never passes over a finished copy; two copies on a diagonal
+are 2 × 1 with the stagger the Y distance.
+
+Between copies the nozzle goes straight up to **travel above the tallest** (mm over the copies'
+top), across, and straight down to the next copy's start. Each copy prints exactly as the single
+print does; the part fan is off for each copy's first layer and on after (a recipe with its own
+fan events keeps them, copy by copy).
+
+A **prime line before each copy** (mm long; 0: none): a straight line on the bed along +X,
+starting at the copy's origin plus (**X**, **Y**), at the copy's first bead and **prime flow**
+(0: the print's), a print aid (not counted as the object's layers). The start block already
+purges, so the first copy gets one only with **Prime line before the first copy too**.
+
+The 3D view, the bed check and the estimate show the whole run (`Evaluation::for_printer`); the
+play slider replays it in order. The G-code's header describes it
+(`; 2 × 2 copies, 300 × 300 mm apart (centre to centre), Y stagger 100 mm a column, …`). Scale and
+the minimum layer time still apply (each copy's layers are timed on their own). No checks
+against the gantry or toolhead yet: the layout is the user's (`crates/core/src/copies.rs`).
 
 ## Test prints at a smaller scale
 

@@ -33,6 +33,7 @@ param flow       = 20     in 1..400           "Flow (mm³/s)"
 param pace       = 86 %   in 0..100           "Closer layers on overhangs"
 param steep      = 0.85   in 0..4 step 0.1         "Steep curve (0: even; more: less when shallow, more when steep)"  when pace
 param pivot      = 73 deg in 5..85 step 1          "Steep curve pivot (as set at this lean)"  when steep
+param slow_down  = 0 %    in 0..100               "Slow down with it (× the layer squeeze)"  when pace
 param disc_extrusion = 100 % in 50..200       "Bottom and lid disc extrusion"
 param wall_extrusion = 100 % in 50..200       "Fillet and wall extrusion"
 
@@ -67,7 +68,7 @@ bodies    = unit |> scale(graph(body_at, body_r, body_t, smooth: true)) |> move(
 neck      = unit |> scale(neck_r) |> move(z: wall_h + neck_h)
 container = loft(flatten([fillets, bodies, [neck]]))
 # The wall in vase mode, layers closer on overhangs (each still a full layer's bead), open at the top.
-c_wall    = spiralize(contour(container, layer, pace: pace, steep: steep, pivot: pivot), width: line, flow: flow, flat_top: false, ramp: false)
+c_wall    = spiralize(contour(container, layer, pace: pace, steep: steep, pivot: pivot), width: line, flow: flow, flat_top: false, ramp: false) |> slow_overhangs(by: slow_down)
   |> bead(layer: layer) |> adjust(extrude: wall_extrusion)
 # The bottom: rings one line apart from the fillet's foot inward, linked into a spiral from the
 # centre out (EasyGCode's ring fill): its last turn widens onto the fillet's foot and ends on the
@@ -86,7 +87,7 @@ lid_shape = loft(flatten([lid_fils, [skirt_top]]))
 l_blend   = smoothstep((z - disc_l) / lid_fil)
 l_layer   = disc_l + (layer - disc_l) * l_blend
 l_line    = disc_w + (line - disc_w) * l_blend
-l_wall    = spiralize(contour(lid_shape, l_layer, pace: pace, steep: steep, pivot: pivot), width: line, flow: flow, flat_top: false, ramp: false)
+l_wall    = spiralize(contour(lid_shape, l_layer, pace: pace, steep: steep, pivot: pivot), width: line, flow: flow, flat_top: false, ramp: false) |> slow_overhangs(by: slow_down)
   |> bead(width: l_line, layer: l_layer) |> adjust(extrude: wall_extrusion)
 # Turns one line apart, spreading to `open` around the ring and interlocking there (holes); the
 # spiral is stretched a hair, after the wiggles are solved, to end exactly on the fillet's foot, at

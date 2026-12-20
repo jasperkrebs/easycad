@@ -408,10 +408,14 @@ holds the tabs Settings / Chat / Recipe / Print / About.
 
 **The page never scrolls** (an app shell that fills the screen): the panels scroll on their
 own under their pinned tab row, so the viewport stays in sight however long the settings are.
-On a phone (up to 700 px wide) the 3D view itself takes 38 % of the screen's height (at least
-180 px) and its controls tighten up under it (one row that slides sideways, the print progress,
-the legend and stats, the colour sliders side by side), so the view and its controls fill about
-the top half and the panels scroll in the rest; the header is smaller. Elsewhere the viewport
+On a phone (up to 700 px wide) the 3D view itself takes 38 % of the screen's height and its
+controls tighten up under it (one row that slides sideways, the print progress, the legend and
+stats, the colour sliders side by side), so the view and its controls fill about the top half
+and the panels scroll in the rest, down to the screen's bottom edge; the header is smaller. A
+grip under the view sizes it (dragged, from 110 px to 70 % of the screen, kept on the device;
+a double tap switches between a fifth of the screen and the size it had, `view-size.js`); under
+200 px the view keeps only its row of buttons. The page is pinned to the screen's edges
+(`position: fixed`): on an iPhone's home-screen app `100dvh` came out a status bar short. Elsewhere the viewport
 takes the top 52 % (at least 260 px). Nothing sits on the 3D view.
 
 ### 9.2 Panels

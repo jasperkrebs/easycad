@@ -41,6 +41,7 @@ import { isPetalProject, petalEditors, petalRedraw } from './petal.js';
 import { coilEditors, coilRedraw, isCoilProject } from './coil.js';
 import { glassEditors, glassRedraw, isGlassProject } from './glass.js';
 import { fruitBowlEditors, fruitBowlRedraw, isFruitBowlProject } from './fruit-bowl.js';
+import { wireViewSize } from './view-size.js';
 
 const STORAGE_KEY = 'easycad.project';
 /** Parallel or perspective 3D view. */
@@ -146,7 +147,7 @@ async function run(quality, how = {}) {
   try {
     // The simulation only on full-quality runs: a slider being dragged stays quick.
     const simulate = state.simulate && quality === 'final' ? state.profile.multiplier || 1 : null;
-    result = await engine.evaluate(state.source, changedValues(), quality, simulate, state.alongWall);
+    result = await engine.evaluate(state.source, changedValues(), quality, simulate, state.alongWall, coolingOf(state.profile));
   } catch (err) {
     setStatus('Engine error', 'bad');
     showSettingsError(String(err.message || err));
@@ -1212,11 +1213,31 @@ async function choosePrinter(id) {
   }
 }
 
+/**
+ * The printer's settings the engine lays the print out with (its copies, its minimum layer
+ * time), or null when neither is on: the run shows the parts as they'll print.
+ * @param {any} profile
+ */
+function coolingOf(profile) {
+  if (!profile || isRobot(state.printer)) return null;
+  const c = profile.copies || {};
+  const copies = c.columns * c.rows > 1 || (c.primeFirst && c.primeLength > 0);
+  if (!(profile.minLayerTime > 0) && !copies) return null;
+  const { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet } = profile;
+  return { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet, copies: c };
+}
+
+/** The cooling settings the last run used (a change runs the recipe again). */
+let lastCooling = 'null';
+
 /** The printer or its settings changed: the bed, the checks and the export buttons follow. */
 function onProfileChange() {
   moveTimes = null; // the travel speed counts in the playback's times
-  // The extrusion multiplier counts in the simulation.
-  if (state.simulate && state.last) run('final');
+  const cooling = JSON.stringify(coolingOf(state.profile));
+  const recool = cooling !== lastCooling;
+  lastCooling = cooling;
+  // The extrusion multiplier counts in the simulation, the copies and minimum layer time in the parts.
+  if (state.last && (state.simulate || recool)) run('final');
   viewport.setBed(state.profile.bed, state.profile.center, state.profile.rotation || 0);
   renderPrintTab();
   if (state.last) renderExports(state.last);
@@ -3141,6 +3162,7 @@ function wireTemplates(pick) {
 
 function wire() {
   for (const t of TABS) $(`tab-${t}`).addEventListener('click', () => selectTab(t));
+  wireViewSize($('viewGrip'), /** @type {HTMLElement} */ (document.querySelector('.view-stage')));
 
   document.querySelectorAll('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => {

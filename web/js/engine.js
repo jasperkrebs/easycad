@@ -100,7 +100,7 @@ export function createEngine() {
     }
     queued = null;
     running = true;
-    send({ type: 'evaluate', source: job.source, values: job.values, quality: job.quality, simulate: job.simulate, wall: job.wall })
+    send({ type: 'evaluate', source: job.source, values: job.values, quality: job.quality, simulate: job.simulate, wall: job.wall, cooling: job.cooling })
       .then(job.resolve, job.reject)
       .finally(() => {
         running = false;
@@ -122,12 +122,14 @@ export function createEngine() {
      *   extrusion multiplier (null: don't)
      * @param {boolean} [wall] also work out the way up the wall at each toolpath point
      *   (`paths.ups`), for a view that stands the nozzle along it
+     * @param {object | null} [cooling] the printer's settings when it has a minimum layer time
+     *   (the printed parts slowed for it, their times and speeds as they'll print)
      * @returns {Promise<RunResult | null>} null when a newer run replaced this one
      */
-    evaluate(source, values, quality, simulate = null, wall = false) {
+    evaluate(source, values, quality, simulate = null, wall = false, cooling = null) {
       return new Promise((resolve, reject) => {
         if (queued) queued.resolve(null);
-        queued = { source, values, quality, simulate, wall, resolve, reject };
+        queued = { source, values, quality, simulate, wall, cooling, resolve, reject };
         pump();
       });
     },

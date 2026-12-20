@@ -2074,6 +2074,50 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::adjust),
     },
     Node {
+        name: "slow_overhangs",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            opt(
+                "by",
+                NUM,
+                0.0,
+                "0..1: how much of the squeeze the speed follows (1: a layer squeezed to 5 % runs at 5 % of the speed; 0.5: at 52.5 %)",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Slower on squeezed overhangs: each printing move's speed × (1 − by · (1 − rise / layer)), the rise being the real gap under the nozzle (as the deposit view simulates it) and the layer the move's bead height. Follows any layer-height compensation (`contour(pace: …)`, a squeeze in `vase_revolve`, `thread_shade`); full layers keep their speed. At a set flow the flow drops with it, so the bead stays the same. Travels and a vase's closing turn are left alone.",
+        run: Run::Op(printing::slow_overhangs),
+    },
+    Node {
+        name: "min_layer_time",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            opt(
+                "seconds",
+                NUM,
+                0.0,
+                "each layer gets at least this long to cool (0: off)",
+            ),
+            opt(
+                "ease",
+                NUM,
+                0.0,
+                "seconds: layers shorter than this are slowed a little already, so it eases in (at most `seconds`: a hard minimum)",
+            ),
+            opt(
+                "slowest",
+                NUM,
+                0.5,
+                "never slower than this share of the speed (0 to 1)",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Slower where layers are quick, so each gets `seconds` to cool before the next goes on top: a vase's throat, a narrow top. For every printing move it finds how long ago the plastic right under it was laid (no layer counting: spirals, layered parts and weaves alike), and slows it to take the wanted time, eased in from `ease` seconds and smoothed along the path. At a set flow the flow drops with it, so the bead stays the same. The printers' Min layer time does this for every print (don't do both).",
+        run: Run::Op(printing::min_layer_time),
+    },
+    Node {
         name: "lift",
         group: "Toolpaths",
         inputs: &[

@@ -7,6 +7,87 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-20: copies on the bed, with prime lines (claude/stoic-rubin-a9kl9m)
+
+- A production run from the Print tab: **Copies** in columns and rows, centre-to-centre spacing
+  (negative for the other way), a Y stagger per column (so the X gantry never passes over a
+  finished copy), row by row or column by column, travels a set height above the tallest copy
+  (straight up, across, straight down). One G-code; each copy prints as the single print, its part
+  fan off for its first layer. Optional **prime line** before each copy (length, start offset from
+  the copy, flow; the first copy only if asked), a print aid.
+- `crates/core/src/copies.rs` (`arrange`, on `join`), applied in `files::printed` after scaling and
+  before the minimum layer time; `Evaluation::for_printer` shows it in the 3D view, the bed check
+  and the estimate (the wasm `evaluate`'s printer argument). Off by default: no G-code changes.
+- On the owner's vase, 2 × 2, 300 mm apart, 100 mm stagger, 50 mm prime lines: travels at 272 mm
+  (252 + 20), four times the extrusion, 60 ms to make. Tests: `copies::tests` (layout and order,
+  copies identical, high travels, fan per copy, prime lines). No gantry or toolhead checks yet.
+
+## 2026-12-19: a minimum layer time (claude/stoic-rubin-a9kl9m)
+
+- The owner's vase prints worse at its throat: 33 s a turn there against 52–106 s elsewhere, at
+  the same 125 mm³/s. Every printer now has **Min layer time**, **Ease in below** and **Slowest for
+  the layer time** in the Print tab (off by default: no G-code changes, approved prints as they
+  were). Short layers slow down, eased in, never under the slowest share; at a set flow the flow
+  drops with the speed.
+- `crates/core/src/cooling.rs`: per printing move, how long ago the plastic under it was laid (a
+  grid over the bed; each cell keeps when its layer first covered it and the layer below), the
+  wanted time a smooth curve of it, the factors eased over five line widths. Applied after
+  scaling in `files::printed`, and in the app's evaluation (`Evaluation::cool`, the wasm
+  `evaluate`'s new `cooling` argument) so the estimate and speed colours show it. Also a recipe
+  step, `min_layer_time(path, seconds, ease, slowest)`. About 8 ms on the vase.
+- On the vase, 45 s eased below 60 s: turns from 103 mm up take 45–47 s, 51 → 57 minutes.
+- Tests: `cooling::tests` (spiral and ring cylinders slow to 45 s, the floor, eased, off, the
+  step and the printer setting agree, the evaluation's time) and
+  `a_minimum_layer_time_slows_the_gcode_and_says_so`. Not printed yet.
+
+## 2026-12-19: slower on squeezed overhangs (claude/stoic-rubin-a9kl9m)
+
+- Every template with overhang compensation by layer height (Lamp, Lampshade, Fruit bowl, Vessel,
+  Salt shaker, Pedestal table, Nutcracker, Petal) has a new **Slow down with it** slider
+  (Overhangs, 0–100 %, off by default, so no G-code changes): the speed follows the layer's
+  squeeze, × that slider. A turn squeezed to 5 % of the layer runs at 5 % of the speed at 100 %,
+  at 52.5 % at 50 %. At a set flow the flow drops with it; the bead stays the same.
+- The lamps and the fruit bowl know their squeeze turn by turn, so they multiply their flow by
+  `1 - slow_down * (1 - squeeze)`. The others pace with `contour` or `thread_shade`, so a new
+  general step, `slow_overhangs(path, by)`, measures each move's real rise with the deposit
+  simulation (`Beads.gaps`, the unclamped gap under the nozzle) against its planned layer. A 45°
+  cone paced by cos 45° slows to 0.67–0.68 (0.71 asked); a straight wall reads 0.99 and keeps its
+  speed (under 3 % is ignored). It adds 30–90 ms to an evaluation when it's on.
+- Tests: `slow_overhangs_follows_the_squeeze` (straight, cone, 50 %, refusals) and
+  `every_overhang_slider_slows_its_overhangs` (every slider at 100 %: no move faster, some slower).
+  The Petal's default wall hardly leans, so it has little to slow.
+
+
+## 2026-12-16: the P1P's file for Bambu Connect, as Bambu Studio writes one (claude/stoic-rubin-a9kl9m)
+
+- Bambu Connect refused EasyCAD's `.gcode.3mf` ("not supported"), and Bambu Studio warned the
+  filament mapping didn't match. The file now follows Studio's sliced-file writer
+  (`bbs_3mf.cpp`, 02.09.02.62): `project_settings.config`, the filament map in every file, a
+  thumbnail of the toolpath (a small PNG writer, no new dependency), `filament_sequence.json`,
+  `plate_1.json` and Studio's version stamps. The filament is always Generic PLA, white: set
+  the printer's external spool to Generic PLA and it matches ([printers.md](printers.md#sending-a-print-to-the-p1p)).
+- A plain `.gcode` in Studio takes its material from the project's filament list, not the
+  G-code (`SelectMachine.cpp`), so nothing in the G-code changes; printers.md says what to set.
+- Tests: the filament and its map agree in every file; the thumbnail is a valid PNG of the
+  print.
+- The owner's first try: Studio opened it and mapped PLA to the external spool, but the P1P has
+  a 0.8 mm nozzle and the file said 0.4; Connect crashed ("reading 'map'"). So: a **Nozzle
+  size** on the P1P (Print tab, 0.2–0.8 mm, into the file; anything else refused), the plate's
+  outline and object (`plate_1.json`'s `bbox_objects`, the slice info's object and layer
+  filament list, as Studio writes them), and a 3 px thumbnail line (1 px broke up small).
+  Open: not yet sent from Connect to the printer.
+
+
+## 2026-12-15: more room for the settings on a phone (claude/stoic-rubin-a9kl9m)
+
+- The grey band at the bottom on an iPhone (the home-screen app) is gone: the page is pinned
+  to the screen's edges instead of `100dvh` (which came out about a status bar short there),
+  and the panels scroll down to the bottom edge, clear of the home indicator.
+- A grip under the 3D view sizes it: drag it (kept on the device), or double-tap for a small
+  view and back. A small view keeps one row of buttons (no play, legend or colour rows).
+- Tested in Chromium with iPhone emulation (smoke test: the panels reach the bottom, the grip
+  shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
+
 
 ## 2026-12-15: The part fan on where the wall starts (recipe-developer)
 

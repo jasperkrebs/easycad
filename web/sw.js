@@ -48,6 +48,7 @@ const ASSETS = [
   './js/gallery.js',
   './js/templates.js',
   './js/template-changes.js',
+  './js/view-size.js',
   './js/viewport.js',
   './js/wall.js',
   './templates/index.json',

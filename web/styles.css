@@ -52,11 +52,13 @@ body {
   padding: 0;
 }
 
+/* Pinned to the screen's edges: on an iPhone's home-screen app, 100vh and 100dvh can come out
+   a status bar short, which left a grey band at the bottom. */
 body {
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -2146,11 +2148,28 @@ body[data-plan] .view-legend {
     gap: 8px;
     padding: 0 8px 8px;
   }
+  /* The panels run to the bottom edge, scrolling clear of the home indicator. */
+  body {
+    padding-bottom: 0;
+  }
+  .layout {
+    padding-bottom: 0;
+  }
+  .side {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  /* The view's height: dragged with the grip under it (view-size.js), else about a third. */
   .view-stage {
     flex: none;
     height: 38vh;
-    height: 38dvh;
-    min-height: 180px;
+    height: var(--view-h, 38dvh);
+    min-height: 110px;
+  }
+  /* A small view keeps one row of buttons. */
+  .view-compact .view-tools > .view-scrub,
+  .view-compact .view-tools > .view-foot,
+  .view-compact .view-tools > .view-colors {
+    display: none;
   }
   .view-tools {
     gap: 2px;
@@ -2951,4 +2970,35 @@ body[data-render] .view-legend {
   gap: 6px;
   margin-top: 8px;
   font-size: 0.9rem;
+}
+
+/* The grip under the view (a phone's): drag it to size the view. */
+.view-grip {
+  display: none;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  height: 18px;
+  background: var(--card);
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+.view-grip::before {
+  content: "";
+  width: 44px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.view-grip.dragging::before,
+.view-grip:focus-visible::before {
+  background: var(--accent);
+}
+
+@media (max-width: 700px) {
+  .view-grip {
+    display: flex;
+  }
 }
