@@ -193,6 +193,15 @@ async function saveFrom(page, selector) {
       if (!(await page.locator('#settings .petal-editor canvas').count())) failures.push(`${name}: the Fruit bowl has no editor for its profile`);
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-fruit-bowl.png`), fullPage: name === 'phone' });
 
+      // The Vessel's profile drawn as a curve (vessel.js, the same editor).
+      await pickTemplate(page, 'vessel');
+      if (await page.isVisible('#replaceConfirm')) await page.click('#replaceYes');
+      await page.waitForFunction(() => document.getElementById('projectName').textContent === 'Vessel', null, { timeout: 15000 });
+      await page.waitForFunction(() => /Engine ready/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+      await openGroups(page);
+      await page.selectOption('#set-profile_kind', 'curve');
+      await page.waitForFunction(() => document.querySelectorAll('#settings .petal-editor canvas').length > 0, null, { timeout: 15000 }).catch(() => failures.push(`${name}: the Vessel's curve has no editor`));
+
       // A project file opens (a test recipe that isn't a template), and its shape saves as a
       // closed STL mesh.
       const vaseFile = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'recipes', 'twisted-vase.easycad'));

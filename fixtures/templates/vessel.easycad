@@ -6,7 +6,7 @@ note "The bottom rounds into the wall through a fillet (one line from the centre
 
 group "Shape"
 param shape      = "circle" of ["circle", "ellipse", "squircle", "rounded rectangle", "polygon", "star"] "Cross-section"
-param size       = 30 mm   in 5..150                "Size (radius)"
+param size       = 30 mm   in 5..150                "Size (radius)"  when not profile_kind = "curve"
 param aspect     = 0.7     in 0.2..1 step 0.05      "Ellipse, rectangle: width ÷ length"  when shape = ["ellipse", "rounded rectangle"]
 param corner     = 8 mm    in 0..50                 "Rectangle corner radius"  when shape = "rounded rectangle"
 param sides      = 6       in 3..16 step 1          "Polygon sides, star points"  when shape = ["polygon", "star"]
@@ -15,7 +15,8 @@ param squareness = 4       in 1..10 step 0.5        "Squircle exponent"  when sh
 param height     = 60 mm   in 5..400                "Height"
 
 group "Profile (radius × the cross-section)"
-param profile_kind = "spline" of ["spline", "arc", "waist"]  "Profile"
+param profile_kind = "spline" of ["spline", "arc", "waist", "curve"]  "Profile"
+param curve        = [[0, 30], [0.45, 38], [1, 26]]  "Curve: [height 0..1, radius, how the curve passes: 0 smooth, 1 corner, 2 tangents (slope in, out, arm in, out)]"  when profile_kind = "curve"
 param bottom_scale = 1     in 0.3..3 step 0.05      "At the bottom"  when profile_kind = "spline"
 param mid_scale    = 1     in 0.3..3 step 0.05      "In the middle"  when profile_kind = "spline"
 param mid_at       = 50 %  in 5..95                 "Middle point's height"  when profile_kind = "spline"
@@ -76,9 +77,10 @@ wall_h   = max(1, round(height / layer)) * layer
 # arc to the top radius at the rim, leaving at the start angle (from upright, + leaning out). The
 # arc touching that direction and passing through the rim's point is the only one: its curvature
 # is k = 2 (d · n) / |d|², d the chord, n the start direction turned outward-down.
-kind_i   = index_of(["spline", "arc", "waist"], profile_kind)
+kind_i   = index_of(["spline", "arc", "waist", "curve"], profile_kind)
 is_arc   = greater(kind_i, 0.5)
-is_waist = greater(kind_i, 1.5)
+is_waist = greater(kind_i, 1.5) * less(kind_i, 2.5)
+is_curve = greater(kind_i, 2.5)
 profile  = catmull_rom([[bottom_scale, 0, 0], [mid_scale, 0, mid_at], [top_scale, 0, 1]])
 z0       = min(straight, wall_h * 0.95)
 d_r      = arc_top - size
@@ -87,7 +89,7 @@ k_arc    = 2 * (d_r * cos(arc_start) - d_z * sin(arc_start)) / (d_r ^ 2 + d_z ^ 
 k_safe   = pick(less(abs(k_arc), 0.000001), 0.000001, k_arc)
 len_arc  = 2 * asin(clamp(k_safe * sqrt(d_r ^ 2 + d_z ^ 2) / 2, -1, 1)) * pi / 180 / k_safe
 rim_lean = arc_start + k_safe * len_arc * 180 / pi
-arc_ok   = 1 |> require(pick(is_arc * (1 - is_waist), less(rim_lean, 89), 1), "The arc leans past level before the rim: lower the top radius or the start angle, or make the vessel taller")
+arc_ok   = 1 |> require(pick(is_arc * (1 - is_waist) * (1 - is_curve), less(rim_lean, 89), 1), "The arc leans past level before the rim: lower the top radius or the start angle, or make the vessel taller")
 u_arc    = series(0, 1, 61) / 60 * len_arc
 pr_r     = size + (cos(arc_start) - cos(arc_start + k_safe * u_arc * 180 / pi)) / k_safe
 pr_z     = z0 + (sin(arc_start + k_safe * u_arc * 180 / pi) - sin(arc_start)) / k_safe
@@ -117,9 +119,14 @@ w_r_hi   = waist_r + r_hi - r_hi / abs(r_hi) * sqrt(max(0, r_hi ^ 2 - w_dz ^ 2))
 w_p_lo   = waist_r + d_lo * (w_dz / l_lo) ^ 2
 w_p_hi   = waist_r + d_hi * (w_dz / l_hi) ^ 2
 w_r      = arcs * (below * w_r_lo + (1 - below) * w_r_hi) + (1 - arcs) * (below * w_p_lo + (1 - below) * w_p_hi)
-prof_h   = pick(is_waist, wz / wall_h * w_ok, pick(is_arc, flatten([[0], pr_z / wall_h * arc_ok]), sample(z, vertices(profile))))
-prof_s   = pick(is_waist, w_r / size, pick(is_arc, flatten([[1], pr_r / size]), sample(x, vertices(profile))))
-b_scale  = pick(is_arc, 1, bottom_scale)
+# The curve: drawn in the settings window, a curve through its rows (each smooth, a corner or
+# along its own tangents: table_graph), read every 1/120 of the height. No rows: a cylinder.
+c_rows   = pick(greater(count(flatten(curve)), 0.5), curve, [[0, size], [1, size]])
+c_h      = series(0, 1, 121) / 120
+c_s      = max(line / 2, table_graph(c_rows, c_h)) / size
+prof_h   = pick(is_curve, c_h, pick(is_waist, wz / wall_h * w_ok, pick(is_arc, flatten([[0], pr_z / wall_h * arc_ok]), sample(z, vertices(profile)))))
+prof_s   = pick(is_curve, c_s, pick(is_waist, w_r / size, pick(is_arc, flatten([[1], pr_r / size]), sample(x, vertices(profile)))))
+b_scale  = pick(is_curve, item(c_s, 0), pick(is_arc, 1, bottom_scale))
 
 # ---- The fillet: the bottom, scaled down, rounds into the wall along a quarter circle (tilted to
 # meet a wall that leans), starting flat on the first layer.

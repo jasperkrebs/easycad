@@ -278,3 +278,56 @@ fn every_overhang_slider_slows_its_overhangs() {
         );
     }
 }
+
+/// The vessel's drawn curve: its rows (height 0..1, radius) are the wall's radius, revolved
+/// (round the cross-section), with the bottom and the fillet following its first row.
+#[test]
+fn the_vessels_curve_is_its_wall() {
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/templates/vessel.easycad"),
+    )
+    .unwrap();
+    for bottom in ["fillet", "spiral", "open"] {
+        let text = src
+            .replace(
+                "param profile_kind = \"spline\"",
+                "param profile_kind = \"curve\"",
+            )
+            .replace(
+                "param curve        = [[0, 30], [0.45, 38], [1, 26]]",
+                "param curve        = [[0, 40], [0.5, 60, 1], [1, 25]]",
+            )
+            .replace(
+                "param bottom        = \"fillet\"",
+                &format!("param bottom        = \"{bottom}\""),
+            );
+        let e = evaluate(&text, Quality::Final);
+        let errors: Vec<String> = e.errors().map(|d| d.message.clone()).collect();
+        assert!(errors.is_empty(), "{bottom}: {errors:?}");
+        let path = &e.drawing.paths[0];
+        let h = path.points.iter().map(|p| p[2]).fold(0.0, f64::max);
+        // The radius at a height: the farthest point of the turns near it.
+        let r_at = |f: f64| {
+            path.points
+                .iter()
+                .filter(|p| (p[2] - f * h).abs() < 1.0)
+                .map(|p| p[0].hypot(p[1]))
+                .fold(0.0, f64::max)
+        };
+        assert!(
+            (r_at(0.5) - 60.0).abs() < 1.5,
+            "{bottom}: middle {}",
+            r_at(0.5)
+        );
+        assert!(
+            (r_at(0.97) - 25.0 - 0.03 * 35.0 * 2.0).abs() < 3.0,
+            "{bottom}: top {}",
+            r_at(0.97)
+        );
+        assert!(
+            r_at(0.25) > 45.0 && r_at(0.25) < 55.0,
+            "{bottom}: a straight line up to the corner: {}",
+            r_at(0.25)
+        );
+    }
+}

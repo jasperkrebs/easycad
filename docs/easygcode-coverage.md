@@ -116,6 +116,14 @@ the lifted rim's height, every cross-section and bottom.
 | Top finish: flat or open | `vase_spiral` / `spiralize` / `vase_revolve` with `flat_top: false` |
 | Randomize with a seed | `random` (in EasyGCode it only sets the UI's values) |
 
+Beyond EasyGCode, the profile can also be **drawn** (Profile: "curve", since 20 Dec 2026): the
+`curve` list setting (rows of height 0..1, radius in mm, how the curve passes: smooth, corner or
+own tangents, as the Fruit bowl's) is drawn with handles in the settings window, the shared
+profile editor (`web/js/vessel.js`, `profile-editor.js`): drag a handle, double-click to add or
+remove one. The recipe reads it with `table_graph` and scales the cross-section by it, so it is
+revolved for a circle and follows any other cross-section; the bottom and the fillet start from
+its first row. The size setting is hidden then (the curve's radii are the vessel's).
+
 ## Container (template since 19 Oct, as a salt & pepper shaker)
 
 Two prints from one window (`print base`, `print lid`): each part gets its own estimate, checks
