@@ -1,6 +1,7 @@
 //! Copies of a print on the bed, printed one after another in one G-code: a small production
-//! run. They're laid out in columns (X) and rows (Y) from the recipe's origin, centre to centre
-//! `x` and `y` apart (negative: the other way), each column `stagger` further in Y, so with
+//! run. They're laid out in columns (X) and rows (Y), centred on the recipe's origin (the middle
+//! of the copies' positions sits where the single print would), centre to centre `x` and `y`
+//! apart (negative: the first copy at the other end), each column `stagger` further in Y, so with
 //! enough stagger every copy has a band of Y to itself and the X gantry never passes over a
 //! finished one. Between copies the nozzle goes straight up to `clearance` above the tallest
 //! copy, across, and straight down to the next one's start. Each copy prints exactly as the
@@ -91,7 +92,8 @@ impl Copies {
             || (self.prime_first && self.prime_length > 0.0)
     }
 
-    /// The copies' offsets (x, y) from the recipe's origin, in the order they print.
+    /// The copies' offsets (x, y) from the recipe's origin, in the order they print: the grid
+    /// centred on it (the middle of the smallest box round the copies' positions).
     pub fn offsets(&self) -> Result<Vec<[f64; 2]>, String> {
         let (c, r) = self.grid()?;
         for (v, what) in [
@@ -122,6 +124,16 @@ impl Copies {
                     out.push(at(col, row));
                 }
             }
+        }
+        let mid = |k: usize| {
+            let lo = out.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
+            let hi = out.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
+            (lo + hi) / 2.0
+        };
+        let (mx, my) = (mid(0), mid(1));
+        for p in &mut out {
+            p[0] -= mx;
+            p[1] -= my;
         }
         Ok(out)
     }
@@ -290,12 +302,12 @@ mod tests {
         assert_eq!(
             rows,
             vec![
-                [0.0, 0.0],
-                [100.0, 10.0],
-                [200.0, 20.0],
-                [0.0, 50.0],
-                [100.0, 60.0],
-                [200.0, 70.0]
+                [-100.0, -35.0],
+                [0.0, -25.0],
+                [100.0, -15.0],
+                [-100.0, 15.0],
+                [0.0, 25.0],
+                [100.0, 35.0]
             ]
         );
         let columns = Copies {
@@ -304,12 +316,15 @@ mod tests {
         }
         .offsets()
         .unwrap();
-        assert_eq!(columns[..3], [[0.0, 0.0], [0.0, 50.0], [100.0, 10.0]]);
+        assert_eq!(
+            columns[..3],
+            [[-100.0, -35.0], [-100.0, 15.0], [0.0, -25.0]]
+        );
         let back = Copies {
             x: -100.0,
             ..grid(2.0, 1.0)
         };
-        assert_eq!(back.offsets().unwrap(), vec![[0.0, 0.0], [-100.0, 10.0]]);
+        assert_eq!(back.offsets().unwrap(), vec![[50.0, -5.0], [-50.0, 5.0]]);
         assert!(grid(1.5, 1.0).offsets().is_err());
         assert!(grid(0.0, 1.0).offsets().is_err());
         assert!(grid(30.0, 30.0).offsets().is_err());
@@ -331,11 +346,11 @@ mod tests {
         };
         assert!((printed(&four) - 4.0 * printed(&one)).abs() < 1e-6);
         assert_eq!(four.layers, 4 * one.layers);
-        // The fourth copy sits at (100, 60), exactly the first moved there.
+        // Centred: the fourth copy sits at (50, 30), exactly the one moved there.
         let n = one.points.len();
         let last = &four.points[four.points.len() - n + 1..];
         for (a, b) in last.iter().zip(&one.points[1..]) {
-            assert!((a[0] - b[0] - 100.0).abs() < 1e-9 && (a[1] - b[1] - 60.0).abs() < 1e-9);
+            assert!((a[0] - b[0] - 50.0).abs() < 1e-9 && (a[1] - b[1] - 30.0).abs() < 1e-9);
         }
         // Between copies the travels go up to 20 mm above the top (30 + the layer's lift).
         let top = one.points.iter().map(|p| p[2]).fold(0.0, f64::max);
@@ -389,10 +404,10 @@ mod tests {
         assert!(!aids.is_empty());
         let (a, b) = (two.points[aids[0] - 1], two.points[*aids.last().unwrap()]);
         assert!(
-            (a[0] - 95.0).abs() < 1e-9 && (a[1] - (10.0 - 20.0)).abs() < 1e-9,
+            (a[0] - 45.0).abs() < 1e-9 && (a[1] - (5.0 - 20.0)).abs() < 1e-9,
             "{a:?}"
         );
-        assert!((b[0] - 125.0).abs() < 1e-9, "{b:?}");
+        assert!((b[0] - 75.0).abs() < 1e-9, "{b:?}");
         assert_eq!(two.settings(aids[0]).flow, Some(10.0));
         // Not a layer of the object.
         assert_eq!(two.layers, 2 * one.layers);
