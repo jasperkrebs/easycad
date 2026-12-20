@@ -331,3 +331,75 @@ fn the_vessels_curve_is_its_wall() {
         );
     }
 }
+
+/// A tall vase whose rim flares out to about 80° (the owner's, which printed its last turn
+/// jumping out): at every height, top radius and pace that makes it, the turns step out
+/// evenly to the rim, the last no further or higher than about the ones before it.
+#[test]
+fn a_flared_rim_steps_evenly_to_the_top_at_every_setting() {
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/recipes/flared-rim-vase.easycad"),
+    )
+    .unwrap();
+    let set = |src: &str, name: &str, v: f64| -> String {
+        let line = src
+            .lines()
+            .find(|l| l.starts_with(&format!("param {name} ")))
+            .unwrap();
+        let eq = line.find("= ").unwrap() + 2;
+        let end = eq + line[eq..].find(' ').unwrap();
+        src.replace(line, &format!("{}{v}{}", &line[..eq], &line[end..]))
+    };
+    let mut cases = Vec::new();
+    for h in (226..=260).step_by(2) {
+        cases.push(set(&src, "height", f64::from(h)));
+    }
+    for t in (76..=100).step_by(2) {
+        cases.push(set(&src, "arc_top", f64::from(t)));
+    }
+    for p in [30.0, 60.0, 100.0] {
+        cases.push(set(&src, "pace", p));
+    }
+    for (n, text) in cases.iter().enumerate() {
+        let e = evaluate(text, Quality::Final);
+        let errors: Vec<String> = e.errors().map(|d| d.message.clone()).collect();
+        assert!(errors.is_empty(), "case {n}: {errors:?}");
+        let pts = &e.drawing.paths[0].points;
+        // Turn by turn (the angle round the axis wrapping): the radius and height at each end.
+        let (mut acc, mut prev) = (0.0f64, None::<f64>);
+        let mut turns = Vec::new();
+        for p in pts {
+            let a = p[1].atan2(p[0]);
+            if let Some(b) = prev {
+                let mut d = a - b;
+                if d > std::f64::consts::PI {
+                    d -= std::f64::consts::TAU;
+                } else if d < -std::f64::consts::PI {
+                    d += std::f64::consts::TAU;
+                }
+                acc += d;
+            }
+            prev = Some(a);
+            if acc.abs() >= std::f64::consts::TAU {
+                turns.push((p[0].hypot(p[1]), p[2]));
+                acc = 0.0;
+            }
+        }
+        let steps: Vec<(f64, f64)> = turns
+            .windows(2)
+            .map(|w| ((w[1].0 - w[0].0).abs(), w[1].1 - w[0].1))
+            .collect();
+        let tail = &steps[steps.len() - 10..];
+        for i in 3..tail.len() {
+            let dr = tail[i - 3..i].iter().map(|s| s.0).fold(0.0, f64::max);
+            let dz = tail[i - 3..i].iter().map(|s| s.1).fold(0.0, f64::max);
+            let (r, z) = tail[i];
+            assert!(
+                r <= 1.35 * dr + 0.5 && z <= 1.35 * dz + 0.05,
+                "case {n}, turn {} from the top: out {r:.1} mm, up {z:.2} mm (before: {dr:.1}, {dz:.2})",
+                tail.len() - i
+            );
+        }
+    }
+}
