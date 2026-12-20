@@ -258,6 +258,32 @@ The owner's vase with a throat (Ginger G1, 6 mm line, 4 mm layers, 125 mm³/s): 
 the bottom, 33 s at the throat (radius 32 mm), 106 s at the rim. With 45 s, eased in below 60 s,
 every turn from 103 mm up through the throat takes 45–47 s, the print 51 → 57 minutes.
 
+## Copies on the bed (a production run)
+
+Every printer but the robot has a **Copies** group in the Print tab (1 × 1: off). The print is
+laid out in **columns (X)** and **rows (Y)** from the recipe's origin, centre to centre the **X**
+and **Y spacing** apart (negative: towards −X, −Y, so any corner can be the first), each column
+the **Y stagger** further along Y, printed **row by row** or **column by column**, one copy after
+another in one G-code (start block once, end block once). With enough stagger every copy has a
+band of Y to itself, so the X gantry never passes over a finished copy; two copies on a diagonal
+are 2 × 1 with the stagger the Y distance.
+
+Between copies the nozzle goes straight up to **travel above the tallest** (mm over the copies'
+top), across, and straight down to the next copy's start. Each copy prints exactly as the single
+print does; the part fan is off for each copy's first layer and on after (a recipe with its own
+fan events keeps them, copy by copy).
+
+A **prime line before each copy** (mm long; 0: none): a straight line on the bed along +X,
+starting at the copy's origin plus (**X**, **Y**), at the copy's first bead and **prime flow**
+(0: the print's), a print aid (not counted as the object's layers). The start block already
+purges, so the first copy gets one only with **Prime line before the first copy too**.
+
+The 3D view, the bed check and the estimate show the whole run (`Evaluation::for_printer`); the
+play slider replays it in order. The G-code's header describes it
+(`; 2 × 2 copies, 300 × 300 mm apart (centre to centre), Y stagger 100 mm a column, …`). Scale and
+the minimum layer time still apply (each copy's layers are timed on their own). No checks
+against the gantry or toolhead yet: the layout is the user's (`crates/core/src/copies.rs`).
+
 ## Test prints at a smaller scale
 
 A pellet project can be test-printed small on the P1P (or any project at any size) without

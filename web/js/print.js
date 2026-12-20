@@ -19,6 +19,8 @@ const EASYGCODE = {
   minLayerTime: 0,
   layerTimeEase: 0,
   minLayerSlowest: 50,
+  // Copies on the bed, one after another (crates/core/src/copies.rs); 1 × 1: the print.
+  copies: { columns: 1, rows: 1, x: 200, y: 200, stagger: 0, byColumns: false, clearance: 20, primeLength: 0, primeX: 0, primeY: -100, primeFlow: 0, primeFirst: false },
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
   pellet: {
     up: 210, mid: 210, down: 210, bed: 50, pa: 0.3, purge: 5000, fan: 0,
@@ -210,6 +212,19 @@ const FIELDS = [
   { key: 'minLayerTime', label: 'Min layer time (0: off)', unit: 's', min: 0, max: 3600 },
   { key: 'layerTimeEase', label: 'Ease in below (layer time)', unit: 's', min: 0, max: 3600 },
   { key: 'minLayerSlowest', label: 'Slowest for the layer time', unit: '%', min: 1, max: 100 },
+  // Copies of the print on the bed, printed one after another (a production run).
+  { key: 'copies.columns', label: 'Copies: columns (X)', unit: '', min: 1, max: 50, not: 'robot' },
+  { key: 'copies.rows', label: 'Copies: rows (Y)', unit: '', min: 1, max: 50, not: 'robot' },
+  { key: 'copies.x', label: 'Copies: X spacing (centre to centre)', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.y', label: 'Copies: Y spacing (centre to centre)', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.stagger', label: 'Copies: Y stagger per column', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.byColumns', label: 'Copies: column by column (off: row by row)', kind: 'toggle', not: 'robot' },
+  { key: 'copies.clearance', label: 'Copies: travel above the tallest', unit: 'mm', min: 0, max: 1000, not: 'robot' },
+  { key: 'copies.primeLength', label: 'Prime line before each copy (0: none)', unit: 'mm', min: 0, max: 2000, not: 'robot' },
+  { key: 'copies.primeX', label: 'Prime line start from the copy, X', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.primeY', label: 'Prime line start from the copy, Y', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.primeFlow', label: 'Prime flow (0: as the print)', unit: 'mm³/s', min: 0, max: 2000, not: 'robot' },
+  { key: 'copies.primeFirst', label: 'Prime line before the first copy too', kind: 'toggle', not: 'robot' },
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
   { key: 'endLift', label: 'Lift at the end', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'includeStartEnd', label: 'Start and end G-code', kind: 'toggle', not: 'robot' },

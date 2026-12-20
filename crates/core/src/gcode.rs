@@ -158,10 +158,21 @@ pub struct Profile {
     pub layer_time_ease: f64,
     /// Never slower than this, % of the speed, for the minimum layer time.
     pub min_layer_slowest: f64,
+    /// Copies on the bed, printed one after another ([`crate::copies`]); 1 × 1: the print.
+    pub copies: crate::copies::Copies,
 }
 
 impl Profile {
     /// The minimum layer time's settings, for [`crate::cooling::min_layer_time`].
+    /// The part fan's level (%) for this printer's mode.
+    pub fn fan(&self) -> f64 {
+        if self.mode == Mode::Filament {
+            self.filament.fan
+        } else {
+            self.pellet.fan
+        }
+    }
+
     pub fn cooling(&self) -> crate::cooling::Cooling {
         crate::cooling::Cooling {
             min: self.min_layer_time,
@@ -192,6 +203,7 @@ impl Default for Profile {
             min_layer_time: 0.0,
             layer_time_ease: 0.0,
             min_layer_slowest: 50.0,
+            copies: crate::copies::Copies::default(),
         }
     }
 }
@@ -399,7 +411,7 @@ fn klipper_end(z_lift: f64) -> Vec<String> {
 }
 
 /// A setting as JavaScript prints a number in a string (`'S' + 210` is "S210", 0.3 is "0.3").
-fn num(v: f64) -> String {
+pub(crate) fn num(v: f64) -> String {
     if v.fract() == 0.0 && v.abs() < 1e15 {
         format!("{}", v as i64)
     } else {
@@ -497,6 +509,9 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
                 String::new()
             }
         ));
+    }
+    if let Some(copies) = profile.copies.describe() {
+        lines.push(format!("; {copies}"));
     }
     if profile.min_layer_time > 0.0 {
         let c = profile.cooling();

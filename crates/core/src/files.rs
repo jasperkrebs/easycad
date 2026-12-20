@@ -261,7 +261,8 @@ fn add_surfaces(value: &Value, mesh: &mut Mesh) {
 }
 
 /// The toolpath as it goes to the printer: scaled by the profile's `scale` (a test print in
-/// miniature), then slowed for the minimum layer time, or as it is.
+/// miniature), laid out as copies on the bed, then slowed for the minimum layer time, or as it
+/// is.
 pub fn printed<'a>(
     path: &'a crate::toolpath::Toolpath,
     profile: &Profile,
@@ -271,10 +272,19 @@ pub fn printed<'a>(
     } else {
         std::borrow::Cow::Owned(path.scaled(profile.scale, profile.max_flow)?)
     };
+    let copied = if profile.copies.active() {
+        std::borrow::Cow::Owned(crate::copies::arrange(
+            &scaled,
+            &profile.copies,
+            profile.fan(),
+        )?)
+    } else {
+        scaled
+    };
     if profile.min_layer_time <= 0.0 {
-        return Ok(scaled);
+        return Ok(copied);
     }
-    crate::cooling::min_layer_time(&scaled, &profile.cooling()).map(std::borrow::Cow::Owned)
+    crate::cooling::min_layer_time(&copied, &profile.cooling()).map(std::borrow::Cow::Owned)
 }
 
 #[cfg(test)]

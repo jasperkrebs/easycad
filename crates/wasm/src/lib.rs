@@ -50,7 +50,7 @@ pub fn evaluate(
     quality: &str,
     simulate: Option<f64>,
     wall: Option<bool>,
-    cooling: JsValue,
+    printer: JsValue,
 ) -> Result<Object, JsError> {
     let quality = if quality == "final" {
         Quality::Final
@@ -59,11 +59,19 @@ pub fn evaluate(
     };
     let source = with_values(source, values)?;
     let mut e = easycad_core::evaluate(&source, quality);
-    // The printer's minimum layer time: the printed parts as they'll print (their speeds, times).
-    if !(cooling.is_undefined() || cooling.is_null()) {
-        let profile: Profile = serde_wasm_bindgen::from_value(cooling)
+    // The printer's copies and minimum layer time: the printed parts as they'll print (laid out
+    // on the bed, their speeds and times). A layout that can't be made is a problem, not a throw.
+    if !(printer.is_undefined() || printer.is_null()) {
+        let profile: Profile = serde_wasm_bindgen::from_value(printer)
             .map_err(|e| JsError::new(&format!("printer settings: {e}")))?;
-        e.cool(&profile.cooling()).map_err(|m| JsError::new(&m))?;
+        if let Err(m) = e.for_printer(&profile) {
+            e.diagnostics.push(easycad_core::eval::Diagnostic {
+                line: 0,
+                col: 0,
+                severity: easycad_core::eval::Severity::Error,
+                message: format!("Copies: {m}"),
+            });
+        }
     }
     let out = to_js(&source, &e, wall.unwrap_or(false))?;
     if let Some(multiplier) = simulate {
