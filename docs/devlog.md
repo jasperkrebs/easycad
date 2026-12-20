@@ -10,7 +10,7 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 ## 2026-12-20: copies on the bed, with prime lines (claude/stoic-rubin-a9kl9m)
 
 - A production run from the Print tab: **Copies** in columns and rows, centre-to-centre spacing
-  (negative for the other way), a Y stagger per column (so the X gantry never passes over a
+  (negative: the first copy at the other end), the whole grid centred on the recipe's origin, a Y stagger per column (so the X gantry never passes over a
   finished copy), row by row or column by column, travels a set height above the tallest copy
   (straight up, across, straight down). One G-code; each copy prints as the single print, its part
   fan off for its first layer. Optional **prime line** before each copy (length, start offset from

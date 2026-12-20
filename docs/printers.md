@@ -261,8 +261,10 @@ every turn from 103 mm up through the throat takes 45–47 s, the print 51 → 5
 ## Copies on the bed (a production run)
 
 Every printer but the robot has a **Copies** group in the Print tab (1 × 1: off). The print is
-laid out in **columns (X)** and **rows (Y)** from the recipe's origin, centre to centre the **X**
-and **Y spacing** apart (negative: towards −X, −Y, so any corner can be the first), each column
+laid out in **columns (X)** and **rows (Y)**, centred on the recipe's origin (the middle of the
+copies sits where the single print would, so a run stays in the middle of the bed), centre to
+centre the **X** and **Y spacing** apart (negative: the first copy at the +X or +Y end, so any
+corner can be the first), each column
 the **Y stagger** further along Y, printed **row by row** or **column by column**, one copy after
 another in one G-code (start block once, end block once). With enough stagger every copy has a
 band of Y to itself, so the X gantry never passes over a finished copy; two copies on a diagonal
