@@ -22,6 +22,9 @@ const EASYGCODE = {
   // Copies on the bed, one after another (crates/core/src/copies.rs); 1 × 1: the print.
   copies: { columns: 1, rows: 1, x: 200, y: 200, stagger: 0, byColumns: false, clearance: 20, primeLength: 0, primeX: 0, primeY: -100, primeFlow: 0, primeFirst: false },
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
+  // The part fan on where the wall starts climbing off the bottom, not after the first layer
+  // (EasyGCode's way, which takes the wall's first turn with it).
+  fanAtWall: true,
   pellet: {
     up: 210, mid: 210, down: 210, bed: 50, pa: 0.3, purge: 5000, fan: 0,
     // The start block's machine settings, EasyGCode's values.
@@ -228,6 +231,7 @@ const FIELDS = [
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
   { key: 'endLift', label: 'Lift at the end', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'includeStartEnd', label: 'Start and end G-code', kind: 'toggle', not: 'robot' },
+  { key: 'fanAtWall', label: 'Part fan on where the wall starts (off: after the first layer)', kind: 'toggle', not: 'robot' },
   // The nozzle fitted (Bambu's apps check it against the printer's before sending).
   { key: 'nozzleSize', label: 'Nozzle size', unit: 'mm', min: 0.2, max: 0.8, only: 'filament' },
   { key: 'filament.diameter', label: 'Filament diameter', unit: 'mm', min: 0.6, max: 4.9, only: 'filament' },

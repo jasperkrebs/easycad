@@ -45,6 +45,7 @@ const ASSETS = [
   './js/glass.js',
   './js/profile-editor.js',
   './js/fruit-bowl.js',
+  './js/vessel.js',
   './js/gallery.js',
   './js/templates.js',
   './js/template-changes.js',

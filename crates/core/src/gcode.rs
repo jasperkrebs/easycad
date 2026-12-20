@@ -147,6 +147,11 @@ pub struct Profile {
     /// The most volumetric flow (mm³/s) this printer melts reliably; a scaled print's flow is
     /// kept under it (0: no limit). Unscaled prints are left as they are.
     pub max_flow: f64,
+    /// The automatic part fan comes on where a vase-mode wall starts climbing: after its flat
+    /// bottom (or brim), or from the first move when the wall stands straight on the bed, not
+    /// after the whole first layer, which takes the wall's first turn with it. A print in
+    /// layers still gets it after the first layer. Off: EasyGCode's way, after the first layer.
+    pub fan_at_wall: bool,
     /// The nozzle's size, mm, as Bambu's apps check it against the printer's (the P1P's
     /// `.gcode.3mf`; the G-code itself doesn't use it).
     pub nozzle_size: f64,
@@ -199,6 +204,7 @@ impl Default for Profile {
             robot: None,
             scale: 1.0,
             max_flow: 0.0,
+            fan_at_wall: false,
             nozzle_size: 0.4,
             min_layer_time: 0.0,
             layer_time_ease: 0.0,
@@ -206,6 +212,18 @@ impl Default for Profile {
             copies: crate::copies::Copies::default(),
         }
     }
+}
+
+/// Where the wall starts: the index of the first extruding move that climbs (a vase-mode wall's
+/// spiral), after a flat bottom, a brim or nothing (a wall straight off the bed: its first move).
+/// The fan comes on just before it. None when the print goes up by travel moves (layers): its
+/// first layer is printed as it is.
+fn wall_start(path: &Toolpath) -> Option<usize> {
+    let extrudes = |i: usize| i > 0 && !path.travel.get(i).copied().unwrap_or(false);
+    let first = (1..path.points.len()).find(|&i| extrudes(i))?;
+    let z0 = path.points[first - 1][2].min(path.points[first][2]);
+    let climb = (first..path.points.len()).find(|&i| path.points[i][2] > z0 + 1e-6)?;
+    extrudes(climb).then_some(climb)
 }
 
 /// A scale factor as a ratio: 0.1 is "1:10", 2 is "2:1".
@@ -575,6 +593,13 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
         .get(1)
         .copied()
         .unwrap_or(path.points.len());
+    // Where the automatic fan comes on: after the first layer, or where the wall starts.
+    let fan_wall = if profile.fan_at_wall {
+        wall_start(path).map(|w| w.min(first_layer_end))
+    } else {
+        None
+    };
+    let fan_on_end = fan_wall.unwrap_or(first_layer_end);
     // A toolpath that sets its own fan levels doesn't get the automatic one.
     let own_fan = path
         .events
@@ -635,10 +660,12 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
                 max_z = max_z.max(cur[2]);
             }
         }
-        if i + 1 == first_layer_end && profile.include_start_end && fan_pwm > 0 && !own_fan {
-            lines.push(format!(
-                "M106 S{fan_pwm} ; part cooling fan on after first layer"
-            ));
+        if i + 1 == fan_on_end && profile.include_start_end && fan_pwm > 0 && !own_fan {
+            lines.push(if fan_wall.is_some() {
+                format!("M106 S{fan_pwm} ; part cooling fan on where the wall starts")
+            } else {
+                format!("M106 S{fan_pwm} ; part cooling fan on after first layer")
+            });
         }
         while let Some(e) = events.next_if(|e| e.after <= i) {
             match e.kind {

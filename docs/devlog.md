@@ -89,6 +89,25 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
 
 
+## 2026-12-20: The vessel's profile drawn as a curve (recipe-developer)
+
+- The Vessel's Profile has a fourth choice, "curve": its `curve` setting (rows of height 0..1,
+  radius, how the curve passes) drawn with handles in the settings window, the Fruit bowl's
+  editor (`web/js/vessel.js`): drag, double-click to add or remove, corners and tangents, red
+  where the wall leans past 55°. The recipe reads it with `table_graph`, the bottom and fillet
+  follow its first row. The default stays "spline". Rust test (the wall's radius follows the
+  rows, three bottoms) and a smoke-test check that the editor shows.
+
+## 2026-12-15: The part fan on where the wall starts (recipe-developer)
+
+- A new printer setting, "Part fan on where the wall starts" (`fanAtWall`, Rust
+  `Profile::fan_at_wall`), on by default: the automatic fan comes on just before a vase wall's
+  first climbing move, so a wall straight off the bed (the vessel's open bottom, a thread after
+  its brim) gets it from its first move instead of after its first turn. Flat bottoms got it
+  there already; ring-fill bottoms in layers keep it after their first layer. Off: EasyGCode's
+  way, which the golden tests keep. The approved prints' G-code is unchanged. Rust test over
+  the vessel's five bottoms.
+
 ## 2026-12-15: The log spiral follows the bulb; printer settings in the settings file (recipe-developer)
 
 - The Lamp keeps which way its bulb points in the recipe (`param bulb_away`), so the light's

@@ -41,6 +41,7 @@ import { isPetalProject, petalEditors, petalRedraw } from './petal.js';
 import { coilEditors, coilRedraw, isCoilProject } from './coil.js';
 import { glassEditors, glassRedraw, isGlassProject } from './glass.js';
 import { fruitBowlEditors, fruitBowlRedraw, isFruitBowlProject } from './fruit-bowl.js';
+import { isVesselProject, vesselEditors, vesselRedraw } from './vessel.js';
 import { wireViewSize } from './view-size.js';
 
 const STORAGE_KEY = 'easycad.project';
@@ -164,7 +165,7 @@ async function run(quality, how = {}) {
   const errors = result.diagnostics.filter((d) => d.severity === 'error').length;
   // The ports there are (with room) change what a part can be mounted on.
   const ports = (result.ports || []).map((p) => `${p.name}:${p.value[3] > 0}`).join();
-  const layout = layoutKey(result.params) + ports + (isPetalProject(result) ? '|petal' : '') + (isCoilProject(result) ? '|coil' : '') + (isGlassProject(result) ? '|glass' : '') + (isFruitBowlProject(result) ? '|fruit-bowl' : '');
+  const layout = layoutKey(result.params) + ports + (isPetalProject(result) ? '|petal' : '') + (isCoilProject(result) ? '|coil' : '') + (isGlassProject(result) ? '|glass' : '') + (isFruitBowlProject(result) ? '|fruit-bowl' : '') + (isVesselProject(result) ? '|vessel' : '');
   if (how.fresh || layout !== state.layout) {
     state.layout = layout;
     renderSettings($('settings'), result.params, state.values, onSettingChange, {
@@ -184,13 +185,16 @@ async function run(quality, how = {}) {
             ? glassEditors(result.params, state.values)
             : isFruitBowlProject(result)
               ? fruitBowlEditors(result.params, state.values)
-              : undefined,
+              : isVesselProject(result)
+                ? vesselEditors(result.params, state.values)
+                : undefined,
     });
   }
   if (isPetalProject(result)) petalRedraw();
   if (isCoilProject(result)) coilRedraw();
   if (isGlassProject(result)) glassRedraw();
   if (isFruitBowlProject(result)) fruitBowlRedraw();
+  if (isVesselProject(result)) vesselRedraw();
   $('saveSketcher').hidden = !isPetalProject(result);
   viewport.show(result, { refit: refitNext });
   viewport.setFixture(fixtureFor(result));
