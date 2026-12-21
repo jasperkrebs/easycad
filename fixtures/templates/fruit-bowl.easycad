@@ -62,14 +62,15 @@ rows     = pick(greater(count(flatten(profile)), 0.5), profile, [[0, 50], [1, 50
 n        = max(2, ceil(height * 2)) + 1
 pz       = range(0, height, n)
 pr_drawn = max(line / 2, table_graph(rows, pz / height))
-# ---- The fillet (the Vessel's): the bottom, a spiral from the middle out to `fillet` inside the
-# foot, rounds into the wall along a quarter circle (tilted to meet a wall that leans out),
-# starting flat on the bottom's layer and meeting the drawn profile `fillet` up: one line from
-# the middle of the bottom up to the rim.
+# ---- The fillet (the Vessel's): the bottom, a spiral from the middle out to `fillet` inside where
+# the drawn profile is `fillet` up, rounds into the wall along a quarter circle (tilted to meet a
+# wall that leans out), starting flat on the bottom's layer, so the wall's first turns carry on
+# stepping out from the spiral (closer where they run flat, the compensation's squeeze) at full
+# extrusion (`ramp: false`): one line from the middle of the bottom up to the rim.
 is_fil   = less(abs(index_of(["open", "fillet"], bottom) - 1), 0.5)
 fil_h    = min(fillet, height * 0.5)
-flat_r   = max(line, item(pr_drawn, 0) - fil_h)
 end_r    = max(line / 2, table_graph(rows, fil_h / height))
+flat_r   = max(line, end_r - fil_h)
 end_lean = max(0, atan2(table_graph(rows, min(1, (fil_h + 0.5) / height)) - table_graph(rows, max(0, (fil_h - 0.5) / height)), 1))
 phi_max  = 90 - min(end_lean, 85)
 arc_r    = fil_h / max(0.000001, 1 - cos(phi_max))
@@ -103,9 +104,7 @@ by_layer = less(abs(comp), 0.5)
 by_width = less(abs(comp - 1), 0.5)
 lean_at  = pick(surface, graph(along_mid, seg_l, z), graph(seg_mid, seg_l, z - z0))
 c        = max(0.05, cos(abs(lean_at)))
-# (Not in the fillet: it steps out a turn at a time from the flat bottom, a full layer each.)
-in_fil   = is_fil * less(pick(surface, z, z - z0), fil_h)
-curve    = (1 - in_fil) * (1 - less(abs(comp - 2), 0.5)) * pick(surface, surface_strength, strength) * (min(abs(lean_at), 89) / pivot) ^ steep
+curve    = (1 - less(abs(comp - 2), 0.5)) * pick(surface, surface_strength, strength) * (min(abs(lean_at), 89) / pivot) ^ steep
 width    = pick(by_width, min(20, line * min(max_width, 1 + curve * (1 / c - 1))), line)
 squeeze  = pick(by_layer, max(0.05, 1 - curve * (1 - c)), 1)
 rise     = layer * squeeze
@@ -113,7 +112,7 @@ rise     = layer * squeeze
 flat_at  = smoothstep(clamp((abs(lean_at) - flat_from) / max(1, 90 - flat_from), 0, 1))
 # Slower where squeezed, by `slow_down` of the squeeze (at a set flow the bead stays the same).
 flow_at  = pick(greater(flat_flow, 0), flow + flat_at * (flat_flow - flow), flow) * (1 - slow_down * (1 - squeeze))
-bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, seam: 0, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
+bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, seam: 0, ramp: 1 - is_fil, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
 
 # ---- Scallops, as the Vessel's rim but from a height up: the wall's turns pushed out in U-shaped
 # scallops that reach out in the air and droop as they cool; between them the line runs

@@ -1516,6 +1516,10 @@ pub struct Revolve {
     /// profile. The profile may then run flat (a flat stretch is rings side by side at one
     /// height); off, a turn rises its `layer` in height, as EasyGCode's lampshade.
     pub along_surface: bool,
+    /// The first turn ramps extrusion up 0 → 100 % at the radius the second starts at (true,
+    /// EasyGCode's), or follows the profile at full extrusion from its first point (false: a
+    /// wall carrying on from a printed bottom, as `spiralize`'s `ramp: false`).
+    pub ramp: bool,
 }
 
 /// One turn of [`vase_revolve`]: where it starts, how far it rises and its settings.
@@ -1643,6 +1647,7 @@ pub fn vase_revolve(
         flat_top,
         steady_start,
         along_surface,
+        ramp: ramp_turn,
     } = *options;
     let mut points: Vec<[f64; 2]> = profile.points.iter().map(|p| [p[0], p[2]]).collect();
     if profile.closed {
@@ -1818,7 +1823,13 @@ pub fn vase_revolve(
         &mut path,
         settings(first.width, first.dz, first.z + first.dz / 2.0)?,
     )?;
-    path.push(at(r_first, 0.0, z_start), true, 0.0, 0.0, start_part);
+    // (Without the ramp turn the wall starts on the profile's first point.)
+    let start = if ramp_turn {
+        [r_first, z_start]
+    } else {
+        pos(first.z)
+    };
+    path.push(at(start[0], 0.0, start[1]), true, 0.0, 0.0, start_part);
     for (i, (t, &steps)) in turns.iter().zip(&counts).enumerate() {
         // A part turn's bead is a whole turn's (it rises at the same pitch).
         let part = part_of(
@@ -1831,7 +1842,7 @@ pub fn vase_revolve(
             // Round as far as the turn goes (a part turn stops short of the seam).
             let ua = u * t.frac;
             let qp = t.z + t.dz * u;
-            let (r, zp, ramp) = if i == 0 {
+            let (r, zp, ramp) = if i == 0 && ramp_turn {
                 // The ramp turn rises at the radius the next one starts at (by height: exactly
                 // as EasyGCode's arithmetic).
                 let z = if along_surface {
@@ -2351,11 +2362,59 @@ mod tests {
                 flat_top: false,
                 steady_start: false,
                 along_surface: false,
+                ramp: true,
             };
             vase_revolve(&profile, &per_turn, &options, MAX_PATH_POINTS)
         };
         assert!(run(1.4e-14).is_ok());
         assert!(run(0.01).unwrap_err().contains("must rise"));
+    }
+
+    /// Without the ramp turn the wall starts on the profile's first point and follows it at full
+    /// extrusion; with it, the first turn ramps up at the radius the second starts at.
+    #[test]
+    fn vase_revolve_can_start_without_the_ramp_turn() {
+        // From radius 10 out to 20 over the first 5 mm, then straight up to 20 mm.
+        let profile = Curve::new(
+            vec![[10.0, 0.0, 0.0], [20.0, 0.0, 5.0], [20.0, 0.0, 20.0]],
+            false,
+        );
+        let rise = |_: P3| Ok(2.5);
+        let one = |_: P3| Ok(1.0);
+        let none = |_: P3| Ok(0.0);
+        let per_turn = PerTurn {
+            rise: &rise,
+            width: &one,
+            flow: &none,
+            bead_layer: &none,
+        };
+        let run = |ramp: bool| {
+            let options = Revolve {
+                speed: 40.0,
+                tolerance: 0.1,
+                seam: 0.0,
+                flat_top: false,
+                steady_start: false,
+                along_surface: false,
+                ramp,
+            };
+            vase_revolve(&profile, &per_turn, &options, MAX_PATH_POINTS).unwrap()
+        };
+        let p = run(false);
+        let r = |q: P3| q[0].hypot(q[1]);
+        assert!((r(p.points[0]) - 10.0).abs() < 1e-9 && p.points[0][2].abs() < 1e-9);
+        assert!(p.flow.iter().skip(1).all(|f| (f - 1.0).abs() < 1e-9));
+        // Its first turn steps out with the profile: half way round, a quarter of the way out.
+        let half = p.points.iter().position(|q| q[2] >= 1.25).unwrap();
+        assert!(
+            (r(p.points[half]) - 12.5).abs() < 0.2,
+            "{}",
+            r(p.points[half])
+        );
+        // With the ramp: the first turn at one radius (the second's start), extrusion from 0.
+        let q = run(true);
+        assert!((r(q.points[0]) - 15.0).abs() < 1e-9);
+        assert!(q.flow[1] < 0.1);
     }
 
     #[test]
@@ -2385,6 +2444,7 @@ mod tests {
             flat_top: false,
             steady_start: false,
             along_surface: true,
+            ramp: true,
         };
         let path = vase_revolve(&profile, &per_turn, &options, MAX_PATH_POINTS).unwrap();
         // 30 mm of profile, one turn per mm.
@@ -2448,6 +2508,7 @@ mod tests {
             flat_top,
             steady_start: false,
             along_surface: false,
+            ramp: true,
         };
         let flat = vase_revolve(&profile, &per_turn, &options(true), MAX_PATH_POINTS).unwrap();
         let open = vase_revolve(&profile, &per_turn, &options(false), MAX_PATH_POINTS).unwrap();

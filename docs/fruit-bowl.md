@@ -44,14 +44,14 @@ The profile (`profile`) is drawn in the settings window with the Coil's drawing 
 - **Start:** a flat first ring on the bed (its own height and extrusion) with the spiral climbing
   onto it, or the spiral ramping up from the bed with a steady pellet start; the Coil's.
 - **Bottom:** open (the default: the flat ring or the ramp above), or a **fillet**, the Vessel's:
-  a spiral from the middle out to `fillet` mm inside the foot, `first_h` on the bed, then the
-  wall from its edge at the same height, rounding up along a quarter circle (tilted to meet a
-  foot that leans out) into the drawn profile `fillet` up. One line from the middle of the
-  bottom to the rim, no travel. Within the fillet the drawn profile is replaced: a foot that
-  flares out at the base (the default's 82 → 74 mm over 10 mm) loses the flare, so a smaller
-  fillet keeps more of it. No layer-height compensation in the fillet (it steps out a turn at a
-  time, a full layer each), and its lean isn't counted for the overhang warning. (21 Dec: first
-  stacked layers of flat spiral, then rings; both left gaps or steps under the wall's first turn.)
+  a spiral from the middle out to `fillet` mm inside where the drawn profile is `fillet` up,
+  `first_h` on the bed, then the wall from its last point at the same height and full extrusion
+  (`vase_revolve`'s `ramp: false`, no ramp turn), its first turns stepping out from the spiral
+  (closer than a line where they run flat, the compensation's squeeze) and rounding up along a
+  quarter circle (tilted to meet a foot that leans out) into the drawn profile. One spiral from
+  the middle of the bottom to the rim, no travel, as the Vessel's G-code. Within the fillet the
+  drawn profile is replaced (the default foot's flare at the base is lost; a smaller fillet
+  keeps more of it), and its lean isn't counted for the overhang warning.
 - **Scallops** (since 21 Dec 2026, off by default): the wall's turns from `scallop_from` (mm; 0
   the whole wall above its first turn or the fillet) push out in U-shaped scallops (`scallops` round the wall, `scallop_reach` out,
   `scallop_shape` the U), printed in the air so they droop as they cool, with `scallop_gap` mm

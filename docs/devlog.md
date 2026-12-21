@@ -11,6 +11,14 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+
+## 2026-12-21: the Fruit bowl's fillet carries straight on from the bottom (Brunos-branch)
+
+- `vase_revolve` gets `ramp` (default true): false leaves out the ramp turn, the first turn
+  following the profile from its first point at full extrusion. Engine test.
+- The fillet starts `fillet` inside where the drawn profile is `fillet` up (it stepped out only
+  1.5 mm on the default's foot, which leans in), with the compensation's squeeze and no ramp:
+  one spiral from the middle into the wall at the same extrusion, as Bruno's Vessel G-code.
 ## 2026-12-21: the Fruit bowl's bottom is the Vessel's fillet (Brunos-branch)
 
 - Bottom is now open or a fillet, as the Vessel's: a spiral out to `fillet` inside the foot, the
