@@ -89,6 +89,14 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
 
 
+## 2026-12-21: The vessel's ironing turn (recipe-developer)
+
+- Top → "Ironing turn" (off by default) and "Ironing speed": after the closing turn or the open
+  spiral's end, one more turn round the rim at the top's height, nothing extruded, straight on
+  from the seam. From existing steps (`toolpath` of the top layer, `adjust(extrude: 0)`,
+  `join`). Rust test: the print unchanged up to there, then one full flat turn, no plastic, no
+  travel, with the closing turn on and off.
+
 ## 2026-12-20: A flared rim's last turn paced like the rest (recipe-developer)
 
 - `contour` with `pace` read the wall's lean a little above and below each step; past the top
@@ -98,6 +106,10 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   not others (whether the second-last layer landed close under the rim). The lean is now read
   inside the surface at both ends (`surface.rs`, `stepped_contour`). The approved prints'
   G-code is unchanged. Rust test: cones from 60° to 80°, every layer paced alike.
+- Checked over the owner's second flared vase (`fixtures/recipes/flared-rim-vase.easycad`) at
+  every height, top radius, waist, layer, pace, steep curve, pivot, size, line and fillet the
+  recipe accepts: every turn steps out evenly to the rim (pace 0 spreads its turns as the rim
+  flares, as unpaced layers do). A Rust test sweeps its height, top radius and pace.
 
 ## 2026-12-20: The vessel's profile drawn as a curve (recipe-developer)
 
