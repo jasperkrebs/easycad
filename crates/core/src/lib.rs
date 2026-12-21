@@ -59,6 +59,8 @@ mod coil_tests;
 #[cfg(test)]
 mod eval_tests;
 #[cfg(test)]
+mod fruit_bowl_tests;
+#[cfg(test)]
 mod golden_tests;
 #[cfg(test)]
 mod lamp_tests;
