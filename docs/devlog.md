@@ -9,6 +9,12 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-21: the Vessel's ironing can run lower (main)
+
+- **Vessel**: "Ironing lower by" (mm, 0 to 20, at most a layer): the ironing turn runs that far
+  below the top, to reach a closing bead that sagged (Bruno's 8 mm layers: the nozzle passed
+  over it, so the wipe at the end didn't work). 0 is as before. Test in `vessel_tests.rs`.
+
 ## 2026-12-21: the Fruit bowl takes taller, wider beads (Brunos-branch)
 
 - Line width up to 20 mm, layer height and first layer up to 12 mm (were 12 and 6), the brim's

@@ -37,6 +37,7 @@ param lift       = 0 mm    in 0..25                 "Lift the inner corners at t
 param flat_top   = true                             "Flat closing turn (off: open spiral)"
 param iron       = false                            "Ironing turn: once more round the rim at the top's height, not extruding (drags the last bead smooth)"
 param iron_speed = 100 %   in 10..200               "Ironing speed (× the wall's)"  when iron
+param iron_drop  = 0 mm    in 0..20 step 0.1        "Ironing lower by (to reach a rim that sagged; at most a layer)"  when iron
 
 group "Scalloped rim"
 param scallop_turns = 0     in 0..10 step 1      "Scalloped turns at the top (0: none; the closing turn and ironing follow them)"
@@ -214,9 +215,10 @@ ringed   = join([toolpath(fill, width: line, layer: layer, flow: flow) |> adjust
 printed  = pick(filleted, rounded, pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), ringed, spiral))
 # Ironing: after the closing turn (or the open spiral's end), the rim once more at the top's
 # height with nothing extruded, from where the spiral ended (the seam), so the nozzle drags any
-# excess along the last bead and smooths the top. (`toolpath` prints a curve a layer above where it's
-# drawn: the rim is drawn a layer lower.)
-rim      = item(layers, -1) |> move(z: -layer)
+# excess along the last bead and smooths the top. A big bead sags below the top's height on its
+# closing turn, so `iron_drop` runs the ironing that much lower (at most a layer) to reach it.
+# (`toolpath` prints a curve a layer above where it's drawn: the rim is drawn a layer lower.)
+rim      = item(layers, -1) |> move(z: -layer - min(iron_drop, layer))
 ironing  = toolpath(rim, width: line, layer: layer, flow: flow) |> adjust(speed: iron_speed, extrude: 0)
 ironed   = pick(greater(scallop_turns, 0.5), toolpath(wave(rim, sc_amp, scallops / 2), width: line, layer: layer, flow: flow) |> adjust(speed: iron_speed, extrude: 0), ironing)
 path     = pick(iron, join([printed, ironed]), printed)

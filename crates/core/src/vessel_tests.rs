@@ -327,3 +327,50 @@ fn the_scalloped_rim_reshapes_the_last_turns_at_full_reach_with_the_closing_turn
     assert!(ironing.iter().any(|x| *x > 44.5));
     assert!(ironing.iter().all(|x| *x > 29.9 && *x < 45.3));
 }
+
+#[test]
+fn ironing_can_run_lower_than_the_top() {
+    let run = |drop: f64| {
+        let v: Vec<(String, Literal)> = vec![
+            ("bottom".to_string(), Literal::Text("open".into())),
+            ("height".to_string(), Literal::Number(60.0)),
+            ("layer".to_string(), Literal::Number(2.0)),
+            ("line".to_string(), Literal::Number(4.0)),
+            ("iron".to_string(), Literal::Bool(true)),
+            ("iron_drop".to_string(), Literal::Number(drop)),
+        ];
+        evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+    };
+    // The ironing's height: its moves that don't extrude, after the last that does.
+    let ironing_z = |e: &Evaluation| -> Vec<f64> {
+        let p = path(e);
+        let last = (0..p.points.len())
+            .rev()
+            .find(|&i| !p.travel[i] && p.flow[i] > 0.0)
+            .unwrap_or(0);
+        ((last + 1)..p.points.len())
+            .filter(|&i| !p.travel[i])
+            .map(|i| p.points[i][2])
+            .collect()
+    };
+    let plain = ironing_z(&run(0.0));
+    let lower = ironing_z(&run(1.5));
+    let capped = ironing_z(&run(5.0));
+    assert!(plain.len() > 50 && lower.len() == plain.len());
+    assert!(
+        plain.iter().all(|z| (z - 60.0).abs() < 1e-6),
+        "{:?}",
+        plain.first()
+    );
+    assert!(
+        lower.iter().all(|z| (z - 58.5).abs() < 1e-6),
+        "{:?}",
+        lower.first()
+    );
+    // Never more than a layer below the top.
+    assert!(
+        capped.iter().all(|z| (z - 58.0).abs() < 1e-6),
+        "{:?}",
+        capped.first()
+    );
+}
