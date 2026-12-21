@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-21: the Fruit bowl's scallops cross, from any height; one line from the bottom (Brunos-branch)
+
+- `wave` gets `bump` and `gap`: every half-wave a bump pushing only out (sin^bump), a share of it
+  flat round its ends; with a fractional count they move round every turn. Engine test.
+- Fruit bowl: Scallops (replacing the rim's turn count) from a height up, `scallop_shift` per
+  turn (50 %: crossing). The bottom's layers alternate out and in, the wall's seam at +X and
+  every part linked: no travel from the middle of the bottom into the wall.
+- Open: whether crossing scallops in the air hold on the G1; the printed step between bottom
+  layers (a vertical move in the middle or at the foot) may leave a small blob.
+
 ## 2026-12-21: the Fruit bowl's scalloped rim (Brunos-branch)
 
 - The Vessel's scalloped rim on the Fruit bowl (group Scalloped rim, off by default): the last

@@ -62,10 +62,19 @@ fn the_bowl_can_have_a_bottom() {
             .fold(f64::MAX, f64::min)
             < 6.0
     );
-    // The bottom ends where the flat ring does, so the wall starts as from the ring; the only
-    // extra travel is back to the middle for the second layer (a lift, a move, a drop).
+    // One line from the middle of the bottom into the wall: the layers take turns out and in,
+    // the last ending at the wall's seam, each part printed on from the last. No travel at all,
+    // with or without a bottom, any number of layers.
     let travels = |p: &Toolpath| (1..p.points.len()).filter(|&i| p.travel[i]).count();
-    assert_eq!(travels(q), travels(p) + 3);
+    assert_eq!(travels(p), 0);
+    assert_eq!(travels(q), 0);
+    for b in [1.0, 3.0, 4.0] {
+        let e = run(&[
+            ("brim", Literal::Bool(false)),
+            ("bottom", Literal::Number(b)),
+        ]);
+        assert_eq!(travels(path(&e)), 0, "{b} layers");
+    }
     let top = |p: &Toolpath| {
         printing(p)
             .iter()
@@ -80,43 +89,68 @@ fn the_bowl_can_have_a_bottom() {
     );
 }
 
+/// The radius of the outermost point in each angle bucket of the turns between `lo` and `hi`.
+fn crests(p: &Toolpath, lo: f64, hi: f64) -> Vec<f64> {
+    let mut best = vec![0.0_f64; 72];
+    for i in printing(p) {
+        let q = p.points[i];
+        if q[2] < lo || q[2] >= hi {
+            continue;
+        }
+        let a = q[1].atan2(q[0]).to_degrees().rem_euclid(360.0);
+        let k = ((a / 5.0) as usize).min(71);
+        best[k] = best[k].max(q[0].hypot(q[1]));
+    }
+    best
+}
+
 #[test]
-fn the_rim_can_be_scalloped() {
-    // Two scalloped turns, 16 scallops reaching 15 mm: past the rim (247 mm to the bead's
-    // middle) by up to 15 mm, only near the top; the turns below as drawn.
+fn scallops_cross_from_a_height_up() {
+    // Scallops from 100 mm up: past the wall by up to the reach there, nothing below.
     let plain = run(&[("brim", Literal::Bool(false))]);
-    let e = run(&[
-        ("brim", Literal::Bool(false)),
-        ("scallop_turns", Literal::Number(2.0)),
-    ]);
+    let on = |shift: f64| {
+        run(&[
+            ("brim", Literal::Bool(false)),
+            ("scalloped", Literal::Bool(true)),
+            ("scallop_from", Literal::Number(100.0)),
+            ("scallop_shift", Literal::Number(shift)),
+        ])
+    };
+    let e = on(0.5);
     assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
     let (p, q) = (path(&plain), path(&e));
-    let reach = |p: &Toolpath, lo: f64| {
+    let reach = |p: &Toolpath, lo: f64, hi: f64| {
         printing(p)
             .into_iter()
-            .filter(|&i| p.points[i][2] >= lo)
+            .filter(|&i| p.points[i][2] >= lo && p.points[i][2] < hi)
             .map(|i| p.points[i][0].hypot(p.points[i][1]))
             .fold(0.0, f64::max)
     };
-    let top = printing(q)
-        .iter()
-        .map(|&i| q.points[i][2])
-        .fold(0.0, f64::max);
-    let out = reach(q, 0.0) - reach(p, 0.0);
-    assert!(out > 13.0 && out < 15.5, "reaches {out} mm past the rim");
-    // Below the scalloped turns, nothing pushed out: the profile is level at the rim (upright), so
-    // its turns rise a full layer there and two of them reach 5 mm down.
-    let below = |p: &Toolpath| {
-        printing(p)
-            .into_iter()
-            .filter(|&i| p.points[i][2] < top - 6.0)
-            .map(|i| p.points[i][0].hypot(p.points[i][1]))
-            .fold(0.0, f64::max)
-    };
+    let out = reach(q, 110.0, 200.0) - reach(p, 110.0, 200.0);
+    assert!(out > 12.0 && out < 15.5, "reaches {out} mm past the wall");
     assert!(
-        (below(q) - below(p)).abs() < 0.5,
-        "{} vs {}",
-        below(q),
-        below(p)
+        (reach(q, 0.0, 99.0) - reach(p, 0.0, 99.0)).abs() < 1e-6,
+        "below the height, as drawn"
+    );
+    // Two turns' crests, 50 % shifted: where one reaches out, the other is near the wall (they
+    // cross); with 0 they stack, out in the same places.
+    let turns = |e: &Evaluation| {
+        let p = path(e);
+        let plain = path(&plain);
+        let (a, b) = (crests(p, 112.0, 113.0), crests(p, 116.0, 117.0));
+        let (pa, pb) = (crests(plain, 112.0, 113.0), crests(plain, 116.0, 117.0));
+        (0..72)
+            .map(|k| ((a[k] - pa[k]) - (b[k] - pb[k])).abs())
+            .fold(0.0, f64::max)
+    };
+    let stacked = turns(&on(0.0));
+    let crossed = turns(&e);
+    assert!(
+        crossed > 5.0,
+        "crossing: the turns differ by up to {crossed} mm"
+    );
+    assert!(
+        stacked < crossed / 2.0,
+        "stacked {stacked} vs crossed {crossed}"
     );
 }
