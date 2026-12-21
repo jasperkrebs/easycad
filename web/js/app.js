@@ -1226,9 +1226,11 @@ function coolingOf(profile) {
   if (!profile || isRobot(state.printer)) return null;
   const c = profile.copies || {};
   const copies = c.columns * c.rows > 1 || (c.primeFirst && c.primeLength > 0);
-  if (!(profile.minLayerTime > 0) && !copies) return null;
+  const f = profile.finish || {};
+  const finish = f.coast > 0 || f.wipe > 0 || f.exit > 0 || f.retract > 0;
+  if (!(profile.minLayerTime > 0) && !copies && !finish) return null;
   const { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet } = profile;
-  return { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet, copies: c };
+  return { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet, copies: c, finish: f };
 }
 
 /** The cooling settings the last run used (a change runs the recipe again). */

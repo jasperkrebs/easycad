@@ -289,6 +289,30 @@ play slider replays it in order. The G-code's header describes it
 the minimum layer time still apply (each copy's layers are timed on their own). No checks
 against the gantry or toolhead yet: the layout is the user's (`crates/core/src/copies.rs`).
 
+## The end of each print (coast, wipe, a rising exit)
+
+A pellet screw keeps pushing for a second or two after the G-code stops asking. A ramp down to
+nothing then ploughs the extra plastic along the rim, and a straight lift off the last bead pulls
+the ooze up into a point. Every printer but the robot has **End** settings in the Print tab (all 0:
+the print ends as its recipe ends it), applied to every recipe and to each copy on the bed
+(`crates/core/src/finish.rs`):
+
+- **Coast**: the print's last this many mm laid at its speed without extruding, so the pressure
+  left in the screw lays the end of the bead (whole moves, so at least as long as set).
+- **Retract** (mm³, 0: none) at **retract speed** (mm³/s), where the coast ends; pushed out again
+  just before the next extruding move (the next copy's prime line or first bead). Pellet E is
+  mm³; a filament printer's is turned into mm of filament.
+- **Wipe**: back along the bead just laid, this many mm, at its height.
+- **Exit**: on back along it this many mm, climbing **rises** mm and drifting **inward** mm towards
+  the middle of the last layer (negative: outward), so what's left of the string breaks sideways
+  onto the rim (or inside a vase). Then the usual: up to the travel height for the next copy, or
+  the end block's lift.
+
+The wipe and the exit are travel moves (at the travel speed). The G-code header says it's on:
+`; the end: coast 30 mm, wipe 15 mm, exit 40 mm rising 8 mm, 5 mm inward, retract 20 mm³`.
+Starting points to try on the G1: coast 20–40, wipe 10–20, exit 30–50 rising 5–10, inward a few
+mm. With copies, a test run tries one setting; compare rims run to run.
+
 ## Test prints at a smaller scale
 
 A pellet project can be test-printed small on the P1P (or any project at any size) without

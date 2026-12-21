@@ -178,6 +178,9 @@ pub enum EventKind {
     SpeedOverride(f64),
     /// The printer's extrusion override in % (M221): every move's extrusion is scaled by it.
     ExtrusionOverride(f64),
+    /// Pull `volume` mm³ back at `speed` mm³/s (the end of a print, [`crate::finish`]); pushed
+    /// out again before the next extruding move.
+    Retract { volume: f64, speed: f64 },
 }
 
 /// Heater temperatures in °C for the machine events. `None` is the printer's own (its settings
@@ -337,6 +340,27 @@ impl Toolpath {
                 }
             }
         }
+    }
+
+    /// A travel move to `p`, printed by part `part`.
+    pub(crate) fn push_travel(&mut self, p: P3, part: u16) {
+        self.push(p, true, 0.0, 0.0, part);
+    }
+
+    /// The first `n` points only (layers starting later dropped; events keep their points).
+    pub(crate) fn truncate(&mut self, n: usize) {
+        self.points.truncate(n);
+        self.travel.truncate(n);
+        self.flow.truncate(n);
+        self.turn.truncate(n);
+        self.part.truncate(n);
+        self.height.truncate(n);
+        self.width.truncate(n);
+        self.speed.truncate(n);
+        if self.axis.len() > n {
+            self.axis.truncate(n);
+        }
+        self.layer_starts.retain(|&s| s < n);
     }
 
     fn push(&mut self, p: P3, travel: bool, flow: f64, turn: f64, part: u16) {

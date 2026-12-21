@@ -94,6 +94,17 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Open: the sign follows the angle round the axis, the wave the path's own turn: exact on round
   cross-sections, approximate on long or pointed ones. A test print with the 8 mm nozzle.
 
+## 2026-12-21: the end of each print: coast, wipe, a rising exit (claude/stoic-rubin-a9kl9m)
+
+- **End** settings in the Print tab for every printer but the robot (all 0: off, no G-code
+  change): coast (the last mm laid without extruding), an optional retract (mm³, pushed out again
+  before the next extruding move), a wipe back along the bead at its height, and an exit on back
+  along it, rising and drifting inward. For the pellet extruder's ooze: the ramp down dragged the
+  extra plastic along the rim and the straight lift pulled a point. Each copy ends this way.
+- `crates/core/src/finish.rs`, applied in `files::printed` and `Evaluation::for_printer` before
+  the copies; `EventKind::Retract` in the G-code; the header line `; the end: …`.
+- Not yet: printed and tuned on the G1. Touches `gcode.rs` (the retract): for the owner's review.
+
 ## 2026-12-21: copies centred, and a prime line leads straight into its copy (claude/stoic-rubin-a9kl9m)
 
 - The copies' grid is centred on the recipe's origin (the middle of the copies sits where the

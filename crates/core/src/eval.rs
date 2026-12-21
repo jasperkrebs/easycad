@@ -273,9 +273,14 @@ impl Evaluation {
         self.reprint(|p| crate::cooling::min_layer_time(p, c))
     }
 
-    /// Every printed part as the printer will print it, unscaled: laid out as its copies, then
+    /// Every printed part as the printer will print it, unscaled: ended as its `finish` says
+    /// (coast, wipe, exit), laid out as its copies, then
     /// slowed for the minimum layer time. Drawn, bounded and counted that way.
     pub fn for_printer(&mut self, profile: &crate::gcode::Profile) -> Result<(), String> {
+        if profile.finish.active() {
+            let f = profile.finish;
+            self.reprint(|p| crate::finish::finish(p, &f))?;
+        }
         if profile.copies.active() {
             let (copies, fan) = (profile.copies, profile.fan());
             self.reprint(|p| crate::copies::arrange(p, &copies, fan))?;
