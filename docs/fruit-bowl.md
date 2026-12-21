@@ -48,6 +48,12 @@ The profile (`profile`) is drawn in the settings window with the Coil's drawing 
   layer each), the wall climbing onto it as onto the flat ring; the Coil's. It closes the foot
   underneath, so the waist's hole opens into a closed cup. With two layers or more, each layer
   after the first travels back to the middle.
+- **Scalloped rim** (since 21 Dec 2026, off by default): the Vessel's. The last `scallop_turns`
+  turns push out in U-shaped scallops (`scallops` round the rim, `scallop_reach` out, its shape),
+  printed in the air past the rim so they droop as they cool, with `scallop_gap` mm of line on
+  the turn below between them. The turns are counted down from the rim by its rise (the profile
+  is level at its ends, so the rim's turns rise a full layer; with the compensation squeezing a
+  leaning rim, its squeezed rise).
 - **Brim:** round the first turn, printed before it, the Coil's settings.
 - **Checks:** the wall leaning past the warning; wider than the Ginger's bed.
 - **Export:** the profile turned round, as STEP.

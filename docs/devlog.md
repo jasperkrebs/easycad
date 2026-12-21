@@ -8,6 +8,11 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-21: the Fruit bowl's scalloped rim (Brunos-branch)
+
+- The Vessel's scalloped rim on the Fruit bowl (group Scalloped rim, off by default): the last
+  turns pushed out in U-shaped scallops over the rim. Rust test; frozen copy updated.
+
 ## 2026-12-21: the Fruit bowl can have a bottom (Brunos-branch)
 
 - New setting **Bottom** (layers of flat spiral; 0: open, the default) under Start: the Coil's
