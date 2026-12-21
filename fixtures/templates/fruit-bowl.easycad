@@ -33,10 +33,11 @@ param flow      = 120      in 1..400          "Flow (mm³/s)"
 param tolerance = 0.1 mm   in 0.01..1         "Chord tolerance"
 
 group "Start"
-param start     = "flat ring" of ["flat ring", "ramp"] "First layer"
-param first_h   = 2.5 mm   in 0.5..6 step 0.1 "First layer height"  when start = "flat ring"
-param first_extrusion = 100 % in 50..200      "First layer extrusion"  when start = "flat ring"
-param steady    = true                        "Steady start (pellets)"  when start = "ramp"
+param bottom    = 0        in 0..10 step 1    "Bottom (layers of flat spiral; 0: open)"
+param start     = "flat ring" of ["flat ring", "ramp"] "First layer"  when not bottom
+param first_h   = 2.5 mm   in 0.5..6 step 0.1 "First layer height"
+param first_extrusion = 100 % in 50..200      "First layer extrusion"
+param steady    = true                        "Steady start (pellets)"  when start = "ramp" and not bottom
 param brim      = true                        "Brim"
 param brim_lines = 4       in 1..60 step 1    "Brim lines"  when brim
 param brim_width = 0 mm    in 0..15 step 0.1  "Brim line width (0: the wall's)"  when brim
@@ -62,9 +63,13 @@ along    = flatten([[0], accumulate(seg_len)])
 along_mid = (item(along, series(1, 1, seg_n)) + item(along, series(0, 1, seg_n))) / 2
 steepest = item(bounds(abs(seg_l)), 1)
 
-# Printed on a flat first ring (its own layer, below) or ramping up from the bed.
-flat_ring = less(abs(index_of(["flat ring", "ramp"], start)), 0.5)
-z0       = pick(flat_ring, first_h, 0)
+# Printed on a bottom (its layers below), on a flat first ring (its own layer, below) or ramping up
+# from the bed. A bottom is `bottom` layers of flat spiral under the foot, the first first_h thick,
+# the rest a layer each: the wall climbs onto it as onto the ring.
+has_bot  = greater(bottom, 0.5)
+flat_ring = max(has_bot, less(abs(index_of(["flat ring", "ramp"], start)), 0.5))
+bot_h    = first_h + max(0, bottom - 1) * layer
+z0       = pick(has_bot, bot_h, pick(flat_ring, first_h, 0))
 wall     = polyline(point(pr, 0, pz + z0))
 
 # ---- Turn by turn, as the Lampshade's: where the wall leans, a shorter rise squeezing the bead
@@ -87,13 +92,21 @@ flat_at  = smoothstep(clamp((abs(lean_at) - flat_from) / max(1, 90 - flat_from),
 flow_at  = pick(greater(flat_flow, 0), flow + flat_at * (flat_flow - flow), flow) * (1 - slow_down * (1 - squeeze))
 bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
 
-# ---- The first layer: a flat ring on the bed under the foot, first_h thick at its own extrusion;
+# ---- The first layer (no bottom): a flat ring on the bed under the foot, first_h thick at its own extrusion;
 # the spiral's opening turn climbs onto it while the plastic ramps up. Or the spiral from the bed.
 # The ring's last bead runs out to nothing as it closes onto its own start.
 r0       = item(pr, 0)
 ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r0)) * 6.2832 * r0 / line, 0, 1)
 ring     = toolpath([circle(r0, tolerance)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
-path     = pick(flat_ring, join([ring, bowl]), bowl)
+# The bottom's layers: each a spiral from the middle out to the foot's first circle (link_rings),
+# ending where the wall starts; its curve a layer below its nozzle: the first on the bed, first_h
+# thick, the rest a layer each on it.
+disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "spiral", line)
+disc1    = toolpath([disc], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
+more_z   = first_h + layer * (series(1, 1, max(1, round(bottom) - 1)) - 1)
+discs_up = toolpath(disc |> move(z: more_z), width: line, layer: layer, flow: flow) |> adjust(extrude: first_extrusion)
+discs    = pick(greater(bottom, 1.5), [disc1, discs_up], [disc1])
+path     = pick(has_bot, join(flatten([discs, [bowl]])), pick(flat_ring, join([ring, bowl]), bowl))
 
 # ---- The part fan: off below `fan_from`, then the wall's level, up to its own where it runs flat
 # (the lean by height, whichever way it's sliced).
