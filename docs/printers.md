@@ -278,7 +278,10 @@ fan events keeps them, copy by copy).
 A **prime line before each copy** (mm long; 0: none): a straight line on the bed along +X,
 starting at the copy's origin plus (**X**, **Y**), at the copy's first bead and **prime flow**
 (0: the print's), a print aid (not counted as the object's layers). The start block already
-purges, so the first copy gets one only with **Prime line before the first copy too**.
+purges, so the first copy gets one only with **Prime line before the first copy too**. The
+travel to a prime line goes up over the copies like any other, but from its end the nozzle hops
+only one layer up and over to its copy's start, so the primed bead is still flowing (put the line
+where that short hop passes over nothing printed).
 
 The 3D view, the bed check and the estimate show the whole run (`Evaluation::for_printer`); the
 play slider replays it in order. The G-code's header describes it

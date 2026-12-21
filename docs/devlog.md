@@ -7,6 +7,14 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-21: copies centred, and a prime line leads straight into its copy (claude/stoic-rubin-a9kl9m)
+
+- The copies' grid is centred on the recipe's origin (the middle of the copies sits where the
+  single print would), not started from it.
+- From a prime line the nozzle hops only one layer up and over to its copy's start, instead of up
+  over the tallest copy and back down, which let the primed bead stop flowing. The travel to the
+  prime line still goes up over the copies. `copies::arrange` joins each line to its copy first.
+
 ## 2026-12-20: copies on the bed, with prime lines (claude/stoic-rubin-a9kl9m)
 
 - A production run from the Print tab: **Copies** in columns and rows, centre-to-centre spacing
