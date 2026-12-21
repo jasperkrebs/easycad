@@ -28,7 +28,7 @@ param fan_from  = 5 mm     in 0..200 step 1   "Fan from height"
 
 group "Scallops"
 param scalloped     = false                       "Scallops"
-param scallop_from  = 110 mm in 0..1000 step 1  "Scalloped from height (0: the whole wall)"  when scalloped
+param scallop_from  = 110 mm in 0..1000 step 1  "Scalloped from height (0: the whole wall above its first turn or fillet)"  when scalloped
 param scallops      = 16    in 2..60 step 1      "Scallops round the wall"  when scalloped
 param scallop_reach = 15 mm in 1..80             "How far they reach out"  when scalloped
 param scallop_shape = 60 %  in 20..200           "Shape (less: fuller U, 100 %: round, more: pointed)"  when scalloped
@@ -42,11 +42,12 @@ param flow      = 120      in 1..400          "Flow (mm³/s)"
 param tolerance = 0.1 mm   in 0.01..1         "Chord tolerance"
 
 group "Start"
-param bottom    = 0        in 0..10 step 1    "Bottom (layers of flat spiral; 0: open)"
-param start     = "flat ring" of ["flat ring", "ramp"] "First layer"  when not bottom
+param bottom    = "open" of ["open", "fillet"] "Bottom"
+param fillet    = 10 mm    in 1..100 step 0.5 "Fillet height (bottom into wall)"  when bottom = "fillet"
+param start     = "flat ring" of ["flat ring", "ramp"] "First layer"  when bottom = "open"
 param first_h   = 2.5 mm   in 0.5..12 step 0.1 "First layer height"
 param first_extrusion = 100 % in 50..200      "First layer extrusion"
-param steady    = true                        "Steady start (pellets)"  when start = "ramp" and not bottom
+param steady    = true                        "Steady start (pellets)"  when start = "ramp" and bottom = "open"
 param brim      = true                        "Brim"
 param brim_lines = 4       in 1..60 step 1    "Brim lines"  when brim
 param brim_width = 0 mm    in 0..20 step 0.1  "Brim line width (0: the wall's)"  when brim
@@ -60,7 +61,20 @@ param brim_extrusion = 100 % in 10..300       "Brim extrusion"  when brim
 rows     = pick(greater(count(flatten(profile)), 0.5), profile, [[0, 50], [1, 50]])
 n        = max(2, ceil(height * 2)) + 1
 pz       = range(0, height, n)
-pr       = max(line / 2, table_graph(rows, pz / height))
+pr_drawn = max(line / 2, table_graph(rows, pz / height))
+# ---- The fillet (the Vessel's): the bottom, a spiral from the middle out to `fillet` inside the
+# foot, rounds into the wall along a quarter circle (tilted to meet a wall that leans out),
+# starting flat on the bottom's layer and meeting the drawn profile `fillet` up: one line from
+# the middle of the bottom up to the rim.
+is_fil   = less(abs(index_of(["open", "fillet"], bottom) - 1), 0.5)
+fil_h    = min(fillet, height * 0.5)
+flat_r   = max(line, item(pr_drawn, 0) - fil_h)
+end_r    = max(line / 2, table_graph(rows, fil_h / height))
+end_lean = max(0, atan2(table_graph(rows, min(1, (fil_h + 0.5) / height)) - table_graph(rows, max(0, (fil_h - 0.5) / height)), 1))
+phi_max  = 90 - min(end_lean, 85)
+arc_r    = fil_h / max(0.000001, 1 - cos(phi_max))
+fil_r    = flat_r + (end_r - flat_r) * sin(acos(clamp(1 - pz / arc_r, -1, 1))) / max(0.000001, sin(phi_max))
+pr       = pr_drawn + is_fil * less(pz, fil_h) * (fil_r - pr_drawn)
 # Each piece's lean from upright (°, outward +), at its middle; and its length along the wall.
 seg_n    = n - 1
 dr       = item(pr, series(1, 1, seg_n)) - item(pr, series(0, 1, seg_n))
@@ -70,15 +84,13 @@ seg_mid  = (item(pz, series(1, 1, seg_n)) + item(pz, series(0, 1, seg_n))) / 2
 seg_len  = sqrt(dr ^ 2 + dz ^ 2)
 along    = flatten([[0], accumulate(seg_len)])
 along_mid = (item(along, series(1, 1, seg_n)) + item(along, series(0, 1, seg_n))) / 2
-steepest = item(bounds(abs(seg_l)), 1)
+# (The fillet runs flat on purpose: not counted.)
+steepest = item(bounds(abs(seg_l) * (1 - is_fil * less(seg_mid, fil_h))), 1)
 
-# Printed on a bottom (its layers below), on a flat first ring (its own layer, below) or ramping up
-# from the bed. A bottom is `bottom` layers of flat spiral under the foot, the first first_h thick,
-# the rest a layer each: the wall climbs onto it as onto the ring.
-has_bot  = greater(bottom, 0.5)
-flat_ring = max(has_bot, less(abs(index_of(["flat ring", "ramp"], start)), 0.5))
-bot_h    = first_h + max(0, bottom - 1) * layer
-z0       = pick(has_bot, bot_h, pick(flat_ring, first_h, 0))
+# Printed from a fillet's bottom (its spiral on the bed, the wall carrying on from its edge at
+# the same height), on a flat first ring (its own layer, below) or ramping up from the bed.
+flat_ring = max(is_fil, less(abs(index_of(["flat ring", "ramp"], start)), 0.5))
+z0       = pick(flat_ring, first_h, 0)
 wall     = polyline(point(pr, 0, pz + z0))
 
 # ---- Turn by turn, as the Lampshade's: where the wall leans, a shorter rise squeezing the bead
@@ -91,7 +103,9 @@ by_layer = less(abs(comp), 0.5)
 by_width = less(abs(comp - 1), 0.5)
 lean_at  = pick(surface, graph(along_mid, seg_l, z), graph(seg_mid, seg_l, z - z0))
 c        = max(0.05, cos(abs(lean_at)))
-curve    = (1 - less(abs(comp - 2), 0.5)) * pick(surface, surface_strength, strength) * (min(abs(lean_at), 89) / pivot) ^ steep
+# (Not in the fillet: it steps out a turn at a time from the flat bottom, a full layer each.)
+in_fil   = is_fil * less(pick(surface, z, z - z0), fil_h)
+curve    = (1 - in_fil) * (1 - less(abs(comp - 2), 0.5)) * pick(surface, surface_strength, strength) * (min(abs(lean_at), 89) / pivot) ^ steep
 width    = pick(by_width, min(20, line * min(max_width, 1 + curve * (1 / c - 1))), line)
 squeeze  = pick(by_layer, max(0.05, 1 - curve * (1 - c)), 1)
 rise     = layer * squeeze
@@ -109,33 +123,23 @@ bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_lay
 # radius) flat round its ends. Each turn moves them round by `scallop_shift` of a scallop (a
 # fractional count): 50 % sets each turn's scallops between the last's, so they cross; 0 stacks
 # them. They grow in over a layer from `scallop_from` (sliced along the surface, that far along
-# the wall).
+# the wall), never before the wall's first turn is down (it lies on the ring) or in the fillet.
 sc_g     = min(0.9, scallop_gap * scallops / (2 * pi * max(1, sqrt(x ^ 2 + y ^ 2))))
-sc_on    = clamp((z - scallop_from) / layer, 0, 1)
+sc_on    = clamp((z - max(scallop_from, z0 + layer + is_fil * fil_h)) / layer, 0, 1)
 rimmed   = pick(scalloped, wave(bowl, scallop_reach * sc_on, scallops / 2 + scallop_shift / 2, bump: scallop_shape, gap: sc_g), bowl)
 
-# ---- The first layer (no bottom): a flat ring on the bed under the foot, first_h thick at its own extrusion;
+# ---- The first layer (open): a flat ring on the bed under the foot, first_h thick at its own extrusion;
 # the spiral's opening turn climbs onto it while the plastic ramps up. Or the spiral from the bed.
 # The ring's last bead runs out to nothing as it closes onto its own start.
 r0       = item(pr, 0)
 ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r0)) * 6.2832 * r0 / line, 0, 1)
 ring     = toolpath([circle(r0, tolerance)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
-# The bottom's layers: each a spiral from the middle out to the foot's first circle (link_rings),
-# ending where the wall starts; its curve a layer below its nozzle: the first on the bed, first_h
-# thick, the rest a layer each on it.
-disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "staircase", line)
-# The layers take turns, out and in, so each starts where the last ended and the last runs out
-# to the foot's circle, ending where the wall starts (its seam at +X): one line from the middle
-# of the bottom into the wall. Layer k (from 1) runs in when the layers after it are odd.
-bot_n    = max(1, round(bottom))
-disc_in  = flip(disc)
-disc1    = toolpath([pick(mod(bot_n - 1, 2), disc_in, disc)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
-up_k     = series(2, 1, max(1, bot_n - 1))
-more_z   = first_h + layer * (up_k - 2)
-discs_up = toolpath(graft(pick(mod(bot_n - up_k, 2), disc_in, disc) |> move(z: more_z)), width: line, layer: layer, flow: flow) |> adjust(extrude: first_extrusion)
-discs    = pick(greater(bottom, 1.5), flatten([[disc1], discs_up]), [disc1])
+# The fillet's bottom: a spiral from the middle out to where the fillet starts (r0, the wall's
+# first circle), first_h thick on the bed, ending on its seam (+X), where the wall starts.
+disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "spiral", line)
+bottom_sp = toolpath([disc], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
 # Each part printed on from the last (`link`): the step between them printed, not travelled.
-path     = pick(has_bot, join(flatten([discs, [rimmed]]), link: true), pick(flat_ring, join([ring, rimmed], link: true), rimmed))
+path     = pick(is_fil, join([bottom_sp, rimmed], link: true), pick(flat_ring, join([ring, rimmed], link: true), rimmed))
 
 # ---- The part fan: off below `fan_from`, then the wall's level, up to its own where it runs flat
 # (the lean by height, whichever way it's sliced).
