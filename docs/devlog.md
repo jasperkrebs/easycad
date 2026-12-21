@@ -8,6 +8,12 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+
+## 2026-12-21: the Fruit bowl takes taller, wider beads (Brunos-branch)
+
+- Line width up to 20 mm, layer height and first layer up to 12 mm (were 12 and 6), the brim's
+  to match: for the 8 mm nozzle. Rust test at 12 × 10 mm with a bottom and scallops.
+
 ## 2026-12-21: the scallops reshape the vase's last turns again, at full reach (main)
 
 - **Vessel**, Scalloped rim (Bruno: the vase must carry on at the same bead and height, only the

@@ -154,3 +154,20 @@ fn scallops_cross_from_a_height_up() {
         "stacked {stacked} vs crossed {crossed}"
     );
 }
+
+#[test]
+fn the_bowl_prints_with_tall_wide_layers() {
+    // An 8 mm nozzle's bead: 12 mm wide, 10 mm layers, with a bottom and scallops.
+    let e = run(&[
+        ("line", Literal::Number(12.0)),
+        ("layer", Literal::Number(10.0)),
+        ("first_h", Literal::Number(8.0)),
+        ("bottom", Literal::Number(2.0)),
+        ("scalloped", Literal::Bool(true)),
+        ("scallop_from", Literal::Number(60.0)),
+    ]);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    let p = path(&e);
+    let part = &p.parts[usize::from(p.part[*printing(p).last().unwrap()])];
+    assert_eq!((part.width, part.layer), (12.0, 10.0));
+}
