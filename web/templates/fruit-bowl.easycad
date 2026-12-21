@@ -28,7 +28,7 @@ param fan_from  = 5 mm     in 0..200 step 1   "Fan from height"
 
 group "Scallops"
 param scalloped     = false                       "Scallops"
-param scallop_from  = 110 mm in 0..1000 step 1  "Scalloped from height (0: the whole wall)"  when scalloped
+param scallop_from  = 110 mm in 0..1000 step 1  "Scalloped from height (0: the whole wall but its first turn)"  when scalloped
 param scallops      = 16    in 2..60 step 1      "Scallops round the wall"  when scalloped
 param scallop_reach = 15 mm in 1..80             "How far they reach out"  when scalloped
 param scallop_shape = 60 %  in 20..200           "Shape (less: fuller U, 100 %: round, more: pointed)"  when scalloped
@@ -109,9 +109,9 @@ bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_lay
 # radius) flat round its ends. Each turn moves them round by `scallop_shift` of a scallop (a
 # fractional count): 50 % sets each turn's scallops between the last's, so they cross; 0 stacks
 # them. They grow in over a layer from `scallop_from` (sliced along the surface, that far along
-# the wall).
+# the wall), never before the wall's first turn is down: that one lies on the bottom or the ring.
 sc_g     = min(0.9, scallop_gap * scallops / (2 * pi * max(1, sqrt(x ^ 2 + y ^ 2))))
-sc_on    = clamp((z - scallop_from) / layer, 0, 1)
+sc_on    = clamp((z - max(scallop_from, z0 + layer)) / layer, 0, 1)
 rimmed   = pick(scalloped, wave(bowl, scallop_reach * sc_on, scallops / 2 + scallop_shift / 2, bump: scallop_shape, gap: sc_g), bowl)
 
 # ---- The first layer (no bottom): a flat ring on the bed under the foot, first_h thick at its own extrusion;
@@ -120,10 +120,12 @@ rimmed   = pick(scalloped, wave(bowl, scallop_reach * sc_on, scallops / 2 + scal
 r0       = item(pr, 0)
 ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r0)) * 6.2832 * r0 / line, 0, 1)
 ring     = toolpath([circle(r0, tolerance)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
-# The bottom's layers: each a spiral from the middle out to the foot's first circle (link_rings),
+# The bottom's layers: each the foot's first circle and rings inside it a line apart, linked
+# into one line from the middle out (link_rings' staircase: a spiral's last loop would leave a
+# crescent short of the circle, under the wall's first turn),
 # ending where the wall starts; its curve a layer below its nozzle: the first on the bed, first_h
 # thick, the rest a layer each on it.
-disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "spiral", line)
+disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "staircase", line)
 # The layers take turns, out and in, so each starts where the last ended and the last runs out
 # to the foot's circle, ending where the wall starts (its seam at +X): one line from the middle
 # of the bottom into the wall. Layer k (from 1) runs in when the layers after it are odd.

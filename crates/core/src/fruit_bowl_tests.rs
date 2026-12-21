@@ -171,3 +171,25 @@ fn the_bowl_prints_with_tall_wide_layers() {
     let part = &p.parts[usize::from(p.part[*printing(p).last().unwrap()])];
     assert_eq!((part.width, part.layer), (12.0, 10.0));
 }
+
+#[test]
+fn the_bottoms_edge_is_the_foots_full_circle() {
+    // Under the wall's first turn the bottom reaches the foot's circle (82 mm) all the way round:
+    // rings, not a spiral whose last loop runs in by a line (within the chord tolerance, 0.1).
+    let e = run(&[
+        ("brim", Literal::Bool(false)),
+        ("bottom", Literal::Number(1.0)),
+    ]);
+    let p = path(&e);
+    let mut best = [0.0_f64; 36];
+    for i in printing(p) {
+        let q = p.points[i];
+        if (q[2] - 2.5).abs() > 1e-6 {
+            continue;
+        }
+        let a = q[1].atan2(q[0]).to_degrees().rem_euclid(360.0);
+        best[((a / 10.0) as usize).min(35)] =
+            best[((a / 10.0) as usize).min(35)].max(q[0].hypot(q[1]));
+    }
+    assert!(best.iter().all(|r| (r - 82.0).abs() <= 0.1), "{best:?}");
+}
