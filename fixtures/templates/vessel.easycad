@@ -43,6 +43,7 @@ param scallop_turns = 0     in 0..10 step 1      "Scalloped turns at the rim (0:
 param scallops      = 16    in 2..60 step 2      "Scallops round the rim"  when scallop_turns
 param scallop_reach = 15 mm in 1..80             "How far they reach out"  when scallop_turns
 param scallop_shape = 60 %  in 20..200           "Shape (less: fuller U, 100 %: round, more: pointed)"  when scallop_turns
+param scallop_gap   = 10 mm in 0..100            "Along the wall between scallops (holds them, keeps them apart)"  when scallop_turns
 
 group "Bottom"
 param bottom        = "fillet" of ["fillet", "staircase", "zipper", "spiral", "open"] "Bottom"
@@ -174,15 +175,20 @@ band_l   = band_from + (band_to - band_from) * band_k / max(1, bands - 1)
 lay      = pick(test_bands, graph(band_z, band_l, z), layer)
 layers   = contour(wall, lay, pace: pace, steep: steep, pivot: pivot) |> move(z: raise)
 wall_sp  = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: lay) |> slow_overhangs(by: slow_down)
-# The scalloped rim: the last `scallop_turns` turns pushed out in U-shaped scallops side by side,
-# printed level, so they reach out over the edge in the air and droop as they cool. `wave` pushes
-# the line out and in by amplitude × sin(count × the angle from the seam, +Y); an amplitude that
-# takes the sine's sign, by angle, makes every half-wave push out: |sin|, one scallop each, so
-# `scallops` (even) is twice the count. The shape is |sin| to a power, the reach grows over the
-# first scalloped turn.
+# The scalloped rim: the last `scallop_turns` turns pushed out in U-shaped scallops, printed
+# level, so they reach out over the edge in the air and droop as they cool; between them the
+# line runs `scallop_gap` mm along the wall, on the turn below, which holds each scallop and keeps
+# it apart from the next. `wave` pushes the line out and in by amplitude × sin(count × the angle
+# from the seam, +Y); every half-wave is one scallop's share of the turn (`scallops` even, twice
+# the count). The amplitude is the wanted push divided by that sine (its sign included), so each
+# share pushes only out: on the wall for the gap, centred on the share's ends, then a scallop
+# |sin| to a power over the rest. The reach grows over the first scalloped turn.
 sc_s     = sin(scallops / 2 * (atan2(y, x) - 90))
+sc_u     = mod((atan2(y, x) - 90) * scallops / 360, 1)
+sc_g     = min(0.9, scallop_gap * scallops / (2 * pi * max(1, sqrt(x ^ 2 + y ^ 2))))
+sc_v     = clamp((sc_u - sc_g / 2) / (1 - sc_g), 0, 1)
 sc_on    = clamp((z - (wall_h - scallop_turns * layer)) / layer, 0, 1)
-sc_amp   = scallop_reach * sc_on * sc_s / max(abs(sc_s), 0.05) * max(abs(sc_s), 0.05) ^ (scallop_shape - 1)
+sc_amp   = scallop_reach * sc_on * sin(180 * sc_v) ^ scallop_shape * sc_s / max(abs(sc_s), 0.02) / max(abs(sc_s), 0.02)
 spiral   = pick(greater(scallop_turns, 0.5), wave(wall_sp, sc_amp, scallops / 2), wall_sp)
 
 # ---- Bottoms. The fillet's flat part: a spiral from the centre out to where the fillet starts.
