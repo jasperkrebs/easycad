@@ -26,6 +26,13 @@ param fan       = 30 %     in 0..100          "Part fan"
 param fan_flat  = 100 %    in 0..100          "Part fan there"
 param fan_from  = 5 mm     in 0..200 step 1   "Fan from height"
 
+group "Scalloped rim"
+param scallop_turns = 0     in 0..10 step 1      "Scalloped turns at the rim (0: none)"
+param scallops      = 16    in 2..60 step 2      "Scallops round the rim"  when scallop_turns
+param scallop_reach = 15 mm in 1..80             "How far they reach out"  when scallop_turns
+param scallop_shape = 60 %  in 20..200           "Shape (less: fuller U, 100 %: round, more: pointed)"  when scallop_turns
+param scallop_gap   = 10 mm in 0..100            "Along the wall between scallops (holds them, keeps them apart)"  when scallop_turns
+
 group "Print"
 param line      = 6 mm     in 1..12 step 0.1  "Line width"
 param layer     = 2.5 mm   in 0.3..6 step 0.1 "Layer height"
@@ -92,6 +99,30 @@ flat_at  = smoothstep(clamp((abs(lean_at) - flat_from) / max(1, 90 - flat_from),
 flow_at  = pick(greater(flat_flow, 0), flow + flat_at * (flat_flow - flow), flow) * (1 - slow_down * (1 - squeeze))
 bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
 
+# ---- The scalloped rim, as the Vessel's: the last `scallop_turns` turns pushed out in U-shaped
+# scallops, so they reach out past the rim in the air and droop as they cool; between them the
+# line runs `scallop_gap` mm along the turn below, which holds each scallop and keeps it apart from
+# the next. `wave` pushes the line out and in by amplitude × sin(count × the angle from the seam,
+# +Y); every half-wave is one scallop's share of the turn (`scallops` even, twice the count). The
+# amplitude is the wanted push divided by that sine (its sign included), so each share pushes only
+# out: on the wall for the gap, centred on the share's ends, then a scallop |sin| to a power over
+# the rest. The reach grows over the first scalloped turn. The rim's turns rise less than a layer
+# where the wall leans out (the compensation's squeeze at the top, `rise_top`), so the scalloped
+# turns are counted down from the rim by that rise; sliced along the surface, by a layer along it.
+lean_top = item(seg_l, -1)
+c_top    = max(0.05, cos(abs(lean_top)))
+curve_top = (1 - less(abs(comp - 2), 0.5)) * pick(surface, surface_strength, strength) * (min(abs(lean_top), 89) / pivot) ^ steep
+rise_top = layer * pick(by_layer, max(0.05, 1 - curve_top * (1 - c_top)), 1)
+sc_top   = pick(surface, item(along, -1), height + z0)
+sc_rise  = pick(surface, layer, rise_top)
+sc_s     = sin(scallops / 2 * (atan2(y, x) - 90))
+sc_u     = mod((atan2(y, x) - 90) * scallops / 360, 1)
+sc_g     = min(0.9, scallop_gap * scallops / (2 * pi * max(1, sqrt(x ^ 2 + y ^ 2))))
+sc_v     = clamp((sc_u - sc_g / 2) / (1 - sc_g), 0, 1)
+sc_on    = clamp((z - (sc_top - scallop_turns * sc_rise)) / sc_rise, 0, 1)
+sc_amp   = scallop_reach * sc_on * sin(180 * sc_v) ^ scallop_shape * sc_s / max(abs(sc_s), 0.02) / max(abs(sc_s), 0.02)
+rimmed   = pick(greater(scallop_turns, 0.5), wave(bowl, sc_amp, scallops / 2), bowl)
+
 # ---- The first layer (no bottom): a flat ring on the bed under the foot, first_h thick at its own extrusion;
 # the spiral's opening turn climbs onto it while the plastic ramps up. Or the spiral from the bed.
 # The ring's last bead runs out to nothing as it closes onto its own start.
@@ -106,7 +137,7 @@ disc1    = toolpath([disc], width: line, layer: first_h, flow: flow) |> adjust(e
 more_z   = first_h + layer * (series(1, 1, max(1, round(bottom) - 1)) - 1)
 discs_up = toolpath(disc |> move(z: more_z), width: line, layer: layer, flow: flow) |> adjust(extrude: first_extrusion)
 discs    = pick(greater(bottom, 1.5), [disc1, discs_up], [disc1])
-path     = pick(has_bot, join(flatten([discs, [bowl]])), pick(flat_ring, join([ring, bowl]), bowl))
+path     = pick(has_bot, join(flatten([discs, [rimmed]])), pick(flat_ring, join([ring, rimmed]), rimmed))
 
 # ---- The part fan: off below `fan_from`, then the wall's level, up to its own where it runs flat
 # (the lean by height, whichever way it's sliced).
