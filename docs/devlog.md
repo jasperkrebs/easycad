@@ -14,6 +14,13 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   bottom, spiralling from the middle out to the foot's first circle, the wall climbing onto it.
   Rust test (`fruit_bowl_tests.rs`); the frozen template copy updated.
 
+## 2026-12-21: the scalloped rim runs along the wall between scallops (main)
+
+- **Vessel**, Scalloped rim: "Along the wall between scallops" (mm, default 10): between each
+  two scallops the line runs that far along the wall, on the turn below, holding each scallop
+  and keeping it apart from the next. The amplitude is now the wanted push divided by the sine:
+  0 for the gap, then |sin| to the shape's power over the rest of each share.
+
 ## 2026-12-21: the Vessel's scalloped rim (main)
 
 - **Vessel**: "Scalloped rim" group: the last 0 to 10 turns pushed out in U-shaped scallops side

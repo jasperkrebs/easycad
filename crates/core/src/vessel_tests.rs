@@ -260,6 +260,7 @@ fn the_scalloped_rim_pushes_the_last_turns_out_in_u_shapes() {
         ("scallop_turns".to_string(), Literal::Number(2.0)),
         ("scallops".to_string(), Literal::Number(16.0)),
         ("scallop_reach".to_string(), Literal::Number(15.0)),
+        ("scallop_gap".to_string(), Literal::Number(4.0)),
     ];
     let e = evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final);
     assert!(
@@ -313,4 +314,12 @@ fn the_scalloped_rim_pushes_the_last_turns_out_in_u_shapes() {
         was_out = out;
     }
     assert!((15..=17).contains(&outs), "{outs}");
+    // Between them the line runs along the wall: 16 × 4 mm of the last turn on it (a little
+    // less counted, the moves into each scallop starting off the wall).
+    let on_wall: f64 = last_turn
+        .windows(2)
+        .filter(|w| r(&w[0]) < 30.2 && r(&w[1]) < 30.2)
+        .map(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]))
+        .sum();
+    assert!(on_wall > 45.0 && on_wall < 70.0, "{on_wall}");
 }
