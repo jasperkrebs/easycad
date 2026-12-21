@@ -9,7 +9,9 @@
 //!
 //! Optionally a prime line before each copy (a pellet extruder that sat idle on the way): a
 //! straight line on the bed, `prime_length` long along X from the copy's origin plus
-//! (`prime_x`, `prime_y`), at the copy's first bead, a print aid (not part of the object).
+//! (`prime_x`, `prime_y`), at the copy's first bead, a print aid (not part of the object). From
+//! its end the nozzle hops only one layer up and over to the copy's start, not up over the
+//! tallest copy.
 //!
 //! No collision checks with the printer's gantry or toolhead: the layout is the user's.
 
@@ -254,8 +256,17 @@ pub fn arrange(path: &Toolpath, c: &Copies, fan: f64) -> Result<Toolpath, String
                 kind: EventKind::Fan(fan),
             });
         }
-        pieces.extend(primer);
-        pieces.push(copy);
+        // A primer leads straight into its copy: a low hop (one layer above), not up over the
+        // tallest copy, so the bead it primed is still flowing when the copy starts.
+        pieces.push(match primer {
+            Some(primer) => {
+                let mut both = join(&[&primer, &copy], 0.0, 0.0, false, MAX_PATH_POINTS)?;
+                // The line (an aid) is no layer, so the copy's first layer isn't merged away.
+                both.layers = copy.layers;
+                both
+            }
+            None => copy,
+        });
     }
     let refs: Vec<&Toolpath> = pieces.iter().collect();
     join(&refs, clear, 0.0, false, MAX_PATH_POINTS)
@@ -409,6 +420,18 @@ mod tests {
         );
         assert!((b[0] - 75.0).abs() < 1e-9, "{b:?}");
         assert_eq!(two.settings(aids[0]).flow, Some(10.0));
+        // Up over the first copy (30 high, clearance 20) to the prime line, but from the line
+        // only a low hop to its copy's start: never above two layers.
+        let last = *aids.last().unwrap();
+        let next = (last + 1..two.points.len())
+            .find(|&i| !two.travel[i])
+            .unwrap();
+        let hop = (last..next)
+            .map(|i| two.points[i][2])
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(hop <= 4.0 + 1e-9, "{hop}");
+        let before = (1..aids[0]).map(|i| two.points[i][2]).fold(0.0, f64::max);
+        assert!(before >= 50.0 - 1e-9, "{before}");
         // Not a layer of the object.
         assert_eq!(two.layers, 2 * one.layers);
         // With the first copy too: two lines.

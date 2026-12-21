@@ -165,6 +165,8 @@ pub struct Profile {
     pub min_layer_slowest: f64,
     /// Copies on the bed, printed one after another ([`crate::copies`]); 1 × 1: the print.
     pub copies: crate::copies::Copies,
+    /// How each print (each copy) ends: coast, wipe, a rising exit ([`crate::finish`]).
+    pub finish: crate::finish::Finish,
 }
 
 impl Profile {
@@ -210,6 +212,7 @@ impl Default for Profile {
             layer_time_ease: 0.0,
             min_layer_slowest: 50.0,
             copies: crate::copies::Copies::default(),
+            finish: crate::finish::Finish::default(),
         }
     }
 }
@@ -528,6 +531,9 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
             }
         ));
     }
+    if let Some(end) = profile.finish.describe() {
+        lines.push(format!("; {end}"));
+    }
     if let Some(copies) = profile.copies.describe() {
         lines.push(format!("; {copies}"));
     }
@@ -613,6 +619,8 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
     // the feed changes, even when it rounds to the same number.
     let mut last_feed: Option<f64> = None;
     let mut first_extrude = true;
+    // Pulled back at the end of a print (a copy's), pushed out before the next extruding move.
+    let mut retracted: Option<(f64, f64)> = None;
     let mut max_z = 0.0f64;
     let layers = path.layer_starts.len().max(1);
     let mut layer = 0;
@@ -640,6 +648,16 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
                 let s = path.settings(i);
                 let area = path.area(i);
                 let volume = area * seg * path.flow.get(i).copied().unwrap_or(1.0);
+                if volume > 0.0
+                    && let Some((back, speed)) = retracted.take()
+                {
+                    lines.push(format!(
+                        "G1 E{} F{} ; unretract",
+                        f5(back * e_factor),
+                        round(speed * e_factor * 60.0)
+                    ));
+                    last_feed = None;
+                }
                 let mut line = format!(
                     "G1 X{} Y{} Z{} E{}",
                     f3(cur[0]),
@@ -726,6 +744,15 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
                 }
                 EventKind::ExtrusionOverride(pct) => {
                     lines.push(format!("M221 S{} ; extrusion override", round(pct)));
+                }
+                EventKind::Retract { volume, speed } => {
+                    lines.push(format!(
+                        "G1 E-{} F{} ; retract",
+                        f5(volume * e_factor),
+                        round(speed * e_factor * 60.0)
+                    ));
+                    last_feed = None;
+                    retracted = Some((volume, speed));
                 }
             }
         }

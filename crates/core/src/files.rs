@@ -261,7 +261,7 @@ fn add_surfaces(value: &Value, mesh: &mut Mesh) {
 }
 
 /// The toolpath as it goes to the printer: scaled by the profile's `scale` (a test print in
-/// miniature), laid out as copies on the bed, then slowed for the minimum layer time, or as it
+/// miniature), ended as the printer's `finish` says, laid out as copies on the bed, then slowed for the minimum layer time, or as it
 /// is.
 pub fn printed<'a>(
     path: &'a crate::toolpath::Toolpath,
@@ -271,6 +271,11 @@ pub fn printed<'a>(
         std::borrow::Cow::Borrowed(path)
     } else {
         std::borrow::Cow::Owned(path.scaled(profile.scale, profile.max_flow)?)
+    };
+    let scaled = if profile.finish.active() {
+        std::borrow::Cow::Owned(crate::finish::finish(&scaled, &profile.finish)?)
+    } else {
+        scaled
     };
     let copied = if profile.copies.active() {
         std::borrow::Cow::Owned(crate::copies::arrange(
@@ -314,6 +319,48 @@ mod tests {
             "; slowed for a minimum layer time of 600 s (eased in below 600 s, at most to 50 %)"
         ));
         assert_ne!(slow.as_bytes(), plain.bytes.as_slice());
+    }
+
+    #[test]
+    fn the_end_move_retracts_each_copy_and_unretracts_before_the_next() {
+        let e = evaluate(VASE, Quality::Final);
+        let plain = make(&e, Which::Print(0), &Profile::default()).unwrap();
+        let profile = Profile {
+            bed: [2000.0, 2000.0, 1000.0],
+            center: [1000.0, 1000.0],
+            finish: crate::finish::Finish {
+                coast: 20.0,
+                wipe: 10.0,
+                exit: 30.0,
+                rise: 5.0,
+                inward: 2.0,
+                retract: 3.0,
+                retract_speed: 40.0,
+            },
+            copies: crate::copies::Copies {
+                columns: 2.0,
+                x: 300.0,
+                ..crate::copies::Copies::default()
+            },
+            ..Profile::default()
+        };
+        let g = String::from_utf8(make(&e, Which::Print(0), &profile).unwrap().bytes).unwrap();
+        assert_ne!(g.as_bytes(), plain.bytes.as_slice());
+        assert!(g.contains(
+            "; the end: coast 20 mm, wipe 10 mm, exit 30 mm rising 5 mm, 2 mm inward, retract 3 mm³"
+        ));
+        // Pellet E is mm³: 3 back at 40 mm³/s (2400 a minute), twice; pushed out once, before
+        // the second copy's first extruding move.
+        assert_eq!(g.matches("G1 E-3.00000 F2400 ; retract").count(), 2);
+        let un: Vec<usize> = g
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| *l == "G1 E3.00000 F2400 ; unretract")
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(un.len(), 1);
+        let lines: Vec<&str> = g.lines().collect();
+        assert!(lines[un[0] + 1].starts_with("G1 X"), "{}", lines[un[0] + 1]);
     }
 
     fn p1p() -> Profile {

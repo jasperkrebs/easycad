@@ -21,6 +21,7 @@ pub mod deposit;
 pub mod eval;
 pub mod field;
 pub mod files;
+pub mod finish;
 pub mod gcode;
 pub mod geom;
 pub mod glass;

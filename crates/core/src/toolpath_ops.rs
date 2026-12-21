@@ -910,7 +910,7 @@ pub fn machine_event(path: &Toolpath, kind: EventKind, at_end: bool) -> Result<T
                 return Err(format!("`percent` must be between 1 and 1000, got {v}"));
             }
         }
-        EventKind::Fan(_) | EventKind::Dwell(_) => {}
+        EventKind::Fan(_) | EventKind::Dwell(_) | EventKind::Retract { .. } => {}
     }
     // The printer takes whole percent (EasyGCode rounds its foaming speed the same way).
     let kind = match kind {
