@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-21: the scallops reshape the vase's last turns again, at full reach (main)
+
+- **Vessel**, Scalloped rim (Bruno: the vase must carry on at the same bead and height, only the
+  last layer's shape changing, the closing turn and ironing on top of the scallops): the
+  scallops are the wall's last `scallop_turns` turns again, but at full reach from the layer seam
+  where they start (the spiral passes its seam half way between two layers' heights, found from
+  the contour's layers), not growing in. The closing turn and the ironing follow them (the
+  ironing waves the rim curve). The level layers on top and the separate plain cap layer are
+  gone. Off, the G-code is unchanged.
+
 ## 2026-12-21: the Fruit bowl's scallops cross, from any height; one line from the bottom (Brunos-branch)
 
 - `wave` gets `bump` and `gap`: every half-wave a bump pushing only out (sin^bump), a share of it
