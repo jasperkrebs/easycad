@@ -43,8 +43,9 @@ fn the_bowl_can_have_a_filleted_bottom() {
     };
     assert!(on_bed(p).iter().all(|r| *r > 70.0));
 
-    // Fillet: a spiral from the middle out to 72 mm (10 inside the foot), first_h on the bed,
-    // then the wall from its edge, at the same height, rounding up into the drawn foot: one line.
+    // Fillet: a spiral from the middle out to 63.5 mm (10 inside the drawn foot 10 mm up, 73.5),
+    // first_h on the bed, then the wall from its edge at the same height and full extrusion
+    // (no ramp turn), stepping out and rounding up into the drawn foot: one line, as the Vessel.
     let e = run(&[
         ("brim", Literal::Bool(false)),
         ("bottom", Literal::Text("fillet".into())),
@@ -64,7 +65,17 @@ fn the_bowl_can_have_a_filleted_bottom() {
         .filter(|&&i| q.part[i] == q.part[idx[0]])
         .map(|&i| q.points[i][0].hypot(q.points[i][1]))
         .fold(0.0, f64::max);
-    assert!((outer - 72.0).abs() < 0.2, "bottom out to {outer}");
+    assert!((outer - 63.5).abs() < 0.3, "bottom out to {outer}");
+    // No ramp: every move of the wall at full extrusion, the first starting where the bottom ends.
+    let wall: Vec<usize> = idx
+        .iter()
+        .copied()
+        .filter(|&i| q.part[i] != q.part[idx[0]])
+        .collect();
+    assert!(wall.iter().all(|&i| (q.flow[i] - 1.0).abs() < 1e-9));
+    // The wall's first move leaves from the bottom's last point (on its circle, on its layer).
+    let from = q.points[wall[0] - 1];
+    assert!((from[0].hypot(from[1]) - outer).abs() < 0.1 && (from[2] - 2.5).abs() < 1e-6);
     // The wall carries on from the bottom's edge, stepping out about a line on its first turn
     // and less after, and meets the drawn profile (no fillet) 10 mm up.
     let wall_r_at = |p: &Toolpath, z: f64| {
@@ -76,8 +87,9 @@ fn the_bowl_can_have_a_filleted_bottom() {
     };
     let (f, d) = (wall_r_at(q, 12.5), wall_r_at(p, 12.5));
     assert!((f - d).abs() < 1.0, "at the fillet's top: {f} vs drawn {d}");
-    let step = wall_r_at(q, 5.0) - outer;
-    assert!(step > 0.0 && step < 7.5, "first turn steps out {step}");
+    // Its first turns step out from the spiral, closer than a line where they run flat.
+    let step = wall_r_at(q, 3.07) - outer;
+    assert!(step > 1.0 && step < 6.0, "first turn steps out {step}");
 }
 
 /// The radius of the outermost point in each angle bucket of the turns between `lo` and `hi`.
