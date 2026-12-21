@@ -18,6 +18,15 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Open: whether crossing scallops in the air hold on the G1; the printed step between bottom
   layers (a vertical move in the middle or at the foot) may leave a small blob.
 
+## 2026-12-21: the scallops as level layers on top, and a closing layer (main)
+
+- **Vessel**, Scalloped rim: the scallops are now level layers on top of the rim (the wall's top
+  contour, waved), each at full reach from its first scallop, instead of the wall's last turns
+  growing into them. "One plain layer on top of the scallops" adds a level layer over them whose
+  extrusion ramps down to nothing round the turn. Each layer is one line; the nozzle steps up at
+  the seam between the wall and the scallops. The vessel grows by those layers. Off, the G-code
+  is unchanged.
+
 ## 2026-12-21: the Fruit bowl's scalloped rim (Brunos-branch)
 
 - The Vessel's scalloped rim on the Fruit bowl (group Scalloped rim, off by default): the last

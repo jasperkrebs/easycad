@@ -251,75 +251,80 @@ fn a_waist_arc_that_turns_past_level_is_refused() {
 }
 
 #[test]
-fn the_scalloped_rim_pushes_the_last_turns_out_in_u_shapes() {
-    let v: Vec<(String, Literal)> = vec![
-        ("bottom".to_string(), Literal::Text("open".into())),
-        ("size".to_string(), Literal::Number(30.0)),
-        ("height".to_string(), Literal::Number(60.0)),
-        ("layer".to_string(), Literal::Number(0.6)),
-        ("scallop_turns".to_string(), Literal::Number(2.0)),
-        ("scallops".to_string(), Literal::Number(16.0)),
-        ("scallop_reach".to_string(), Literal::Number(15.0)),
-        ("scallop_gap".to_string(), Literal::Number(4.0)),
-    ];
-    let e = evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final);
+fn the_scalloped_rim_adds_level_layers_of_u_shapes_and_a_closing_layer() {
+    let v = |cap: bool| -> Vec<(String, Literal)> {
+        vec![
+            ("bottom".to_string(), Literal::Text("open".into())),
+            ("size".to_string(), Literal::Number(30.0)),
+            ("height".to_string(), Literal::Number(60.0)),
+            ("layer".to_string(), Literal::Number(0.6)),
+            ("scallop_turns".to_string(), Literal::Number(2.0)),
+            ("scallops".to_string(), Literal::Number(16.0)),
+            ("scallop_reach".to_string(), Literal::Number(15.0)),
+            ("scallop_gap".to_string(), Literal::Number(4.0)),
+            ("scallop_cap".to_string(), Literal::Bool(cap)),
+        ]
+    };
+    let e = evaluate(&set_values(TEMPLATE, &v(false)).unwrap(), Quality::Final);
     assert!(
         e.errors().next().is_none(),
         "{:?}",
         e.errors().collect::<Vec<_>>()
     );
     let p = path(&e);
-    let top = p.points.iter().map(|q| q[2]).fold(f64::MIN, f64::max);
     let r = |q: &[f64; 3]| q[0].hypot(q[1]);
-    // Below the scalloped turns the wall is as it was; in the last turn it only ever goes out,
-    // up to the reach, back to the wall between scallops.
-    let below: Vec<f64> = p
-        .points
-        .iter()
-        .filter(|q| q[2] < top - 1.5)
-        .map(r)
+    let printing = |i: usize| !p.travel[i] && p.flow[i] > 0.0;
+    // The wall up to its top (60 mm) is as it was; two level layers of scallops above it, each at
+    // its full reach all the way round: only ever out, to the reach, back to the wall between.
+    let wall: Vec<f64> = (0..p.points.len())
+        .filter(|&i| printing(i) && p.points[i][2] < 60.01)
+        .map(|i| r(&p.points[i]))
         .collect();
-    assert!(below.iter().all(|x| (x - 30.0).abs() < 0.05));
-    let last: Vec<f64> = p
-        .points
-        .iter()
-        .filter(|q| q[2] > top - 0.3)
-        .map(r)
+    assert!(wall.iter().all(|x| (x - 30.0).abs() < 0.05));
+    for z in [60.6, 61.2] {
+        let ring: Vec<[f64; 3]> = (0..p.points.len())
+            .filter(|&i| printing(i) && (p.points[i][2] - z).abs() < 1e-6)
+            .map(|i| p.points[i])
+            .collect();
+        assert!(!ring.is_empty(), "no layer at {z}");
+        let (lo, hi) = ring
+            .iter()
+            .map(r)
+            .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        assert!(lo > 29.9 && lo < 30.1, "{lo}");
+        assert!((hi - 45.0).abs() < 0.3, "{hi}");
+        // 16 scallops, at full reach from the first.
+        let mut outs = 0;
+        let mut was_out = false;
+        for q in &ring {
+            let out = r(q) > 37.5;
+            if out && !was_out {
+                outs += 1;
+            }
+            was_out = out;
+        }
+        assert!((15..=17).contains(&outs), "{outs} at {z}");
+        // Between them the line runs along the wall: 16 × 4 mm (a little less counted, the moves
+        // into each scallop starting off the wall).
+        let on_wall: f64 = ring
+            .windows(2)
+            .filter(|w| r(&w[0]) < 30.2 && r(&w[1]) < 30.2)
+            .map(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]))
+            .sum();
+        assert!(on_wall > 45.0 && on_wall < 70.0, "{on_wall}");
+    }
+    // With the cap, one plain layer above them, its extrusion ramping down to nothing.
+    let e = evaluate(&set_values(TEMPLATE, &v(true)).unwrap(), Quality::Final);
+    let p = path(&e);
+    let cap: Vec<usize> = (0..p.points.len())
+        .filter(|&i| !p.travel[i] && (p.points[i][2] - 61.8).abs() < 1e-6)
         .collect();
-    let (lo, hi) = last
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
-    assert!(lo > 29.9 && lo < 30.5, "{lo}");
-    assert!((hi - 45.0).abs() < 0.3, "{hi}");
-    // 16 scallops: 16 times out past half the reach in the last whole turn (back from the end).
-    let mut turned = 0.0;
-    let mut last_turn = Vec::new();
-    for w in p.points.windows(2).rev() {
-        let d = (w[1][1].atan2(w[1][0]) - w[0][1].atan2(w[0][0]) + std::f64::consts::PI)
-            .rem_euclid(std::f64::consts::TAU)
-            - std::f64::consts::PI;
-        turned += d.abs();
-        last_turn.push(w[1]);
-        if turned >= std::f64::consts::TAU {
-            break;
-        }
-    }
-    let mut outs = 0;
-    let mut was_out = false;
-    for q in last_turn.iter().rev() {
-        let out = r(q) > 37.5;
-        if out && !was_out {
-            outs += 1;
-        }
-        was_out = out;
-    }
-    assert!((15..=17).contains(&outs), "{outs}");
-    // Between them the line runs along the wall: 16 × 4 mm of the last turn on it (a little
-    // less counted, the moves into each scallop starting off the wall).
-    let on_wall: f64 = last_turn
-        .windows(2)
-        .filter(|w| r(&w[0]) < 30.2 && r(&w[1]) < 30.2)
-        .map(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]))
-        .sum();
-    assert!(on_wall > 45.0 && on_wall < 70.0, "{on_wall}");
+    assert!(cap.len() > 100);
+    assert!(
+        cap.iter()
+            .all(|&i| (p.points[i][0].hypot(p.points[i][1]) - 30.0).abs() < 0.05)
+    );
+    let (first, last) = (cap[1], cap[cap.len() - 1]);
+    assert!(p.flow[first] > 0.9, "{}", p.flow[first]);
+    assert!(p.flow[last] < 0.05, "{}", p.flow[last]);
 }
