@@ -36,21 +36,21 @@ param scallop_gap   = 10 mm in 0..100            "Along the wall between scallop
 param scallop_shift = 50 %  in 0..100            "Each turn moved round (share of a scallop; 50 %: crossing)"  when scalloped
 
 group "Print"
-param line      = 6 mm     in 1..12 step 0.1  "Line width"
-param layer     = 2.5 mm   in 0.3..6 step 0.1 "Layer height"
+param line      = 6 mm     in 1..20 step 0.1  "Line width"
+param layer     = 2.5 mm   in 0.3..12 step 0.1 "Layer height"
 param flow      = 120      in 1..400          "Flow (mm³/s)"
 param tolerance = 0.1 mm   in 0.01..1         "Chord tolerance"
 
 group "Start"
 param bottom    = 0        in 0..10 step 1    "Bottom (layers of flat spiral; 0: open)"
 param start     = "flat ring" of ["flat ring", "ramp"] "First layer"  when not bottom
-param first_h   = 2.5 mm   in 0.5..6 step 0.1 "First layer height"
+param first_h   = 2.5 mm   in 0.5..12 step 0.1 "First layer height"
 param first_extrusion = 100 % in 50..200      "First layer extrusion"
 param steady    = true                        "Steady start (pellets)"  when start = "ramp" and not bottom
 param brim      = true                        "Brim"
 param brim_lines = 4       in 1..60 step 1    "Brim lines"  when brim
-param brim_width = 0 mm    in 0..15 step 0.1  "Brim line width (0: the wall's)"  when brim
-param brim_layer = 0 mm    in 0..10 step 0.05 "Brim layer height (0: the first layer's)"  when brim
+param brim_width = 0 mm    in 0..20 step 0.1  "Brim line width (0: the wall's)"  when brim
+param brim_layer = 0 mm    in 0..12 step 0.05 "Brim layer height (0: the first layer's)"  when brim
 param brim_flow  = 0       in 0..400 step 0.1 "Brim flow (mm³/s, 0: the wall's)"  when brim
 param brim_extrusion = 100 % in 10..300       "Brim extrusion"  when brim
 
