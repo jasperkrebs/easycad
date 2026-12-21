@@ -1,0 +1,151 @@
+easycad 0.1
+project "Stacking pendant"
+printer "Ginger G1"
+note "A hanging lamp of shades that screw into each other: a cap (a tube closed by a disc that rests on the lampholder, the cable through its hole), a connector (neck, a step in the wall, a shade) printed once for every shade but the lowest, and a closed bottom shade (docs/stacking-pendant.md). Every wall is a thread on both faces, one bead a turn at the pitch, so a neck screws into the shade below until its end meets the step."
+note "The lamp is shown as it hangs, up is up. The cap prints upside down, its disc on the bed; the others print as they hang."
+
+group "Lamp"
+param shades     = 3       in 2..12 step 1         "Shades (print the connector one time fewer)"
+param opening    = 160 mm  in 40..1000 step 1      "Opening diameter"
+param height     = 32 mm   in 5..400 step 1        "Shade height"
+param spacing    = 54 mm   in 20..500 step 1       "From one shade to the next"
+param neck       = 80 mm   in 30..500 step 1       "Neck diameter"
+param stem       = 35 mm   in 0..500 step 1        "Cylinder above the shades"
+param fillet     = 10 mm   in 0..100 step 1        "Shade fillet"
+param foot       = 8 mm    in 0..100 step 1        "Bottom's fillet"
+param cap_fillet = 12 mm   in 0..100 step 1        "Cap's fillet"
+
+group "Joints"
+param joint      = 20 mm   in 5..200 step 1        "Joint length"
+param step_h     = 9 mm    in 2..60 step 0.5       "Height of the step in the wall (the stop)"
+param joint_fit  = 0 mm    in -2..2 step 0.05      "Thread fit (+ looser, − tighter)"
+
+group "Lampholder"
+param socket     = "E27" of ["E27", "E14"]         "Lampholder"
+param cable_hole = 16 mm   in 4..60 step 0.5       "Hole for the cable and its grip"
+
+group "Print"
+param pitch      = 2.5 mm  in 0.2..5 step 0.1      "Layer height (the thread's pitch)"
+param line       = 6 mm    in 0.4..12 step 0.1     "Line width"
+param flow       = 20      in 1..400               "Flow (mm³/s)"
+param tolerance  = 0.1 mm  in 0.01..1              "Chord tolerance"
+param steady     = true                            "Steady flow in the first turn (faster where the bead is thin, up to the travel speed)"
+
+group "Overhangs"
+param strength   = 86 %    in 0..100               "Closer layers on overhangs"
+param steep      = 0.85    in 0..4 step 0.1        "Steep curve (0: even; more: less when shallow, more when steep)"  when strength
+param pivot      = 73 deg  in 5..85 step 1         "Steep curve pivot (as set at this lean)"  when steep
+param slow_down  = 0 %     in 0..100               "Slow down with it (× the layer squeeze)"  when strength
+
+group "Brim"
+param brim       = false                           "Brim round the connector"
+param brim_lines = 4       in 1..20 step 1         "Brim lines"  when brim
+
+# ---- The two radii everything runs at: the necks, and the wide part a neck screws into, a line
+# (and the fit) further out.
+r_neck   = neck / 2
+r_wide   = r_neck + line + joint_fit
+r_open   = opening / 2 |> require(less(r_wide, opening / 2), "The shades don't open: a wider opening or a narrower neck")
+out      = r_wide - r_neck
+# A neck's length down to the shade below: the spacing less the step.
+neck_len = spacing - step_h |> require(1 - less(spacing, joint + step_h), "Too close together: the spacing has to hold the joint and the step")
+
+# ---- The shade on its joint, from the seat (height 0, where the neck above lands): straight for
+# the joint, a tangent arc, then out to the opening. Radius `_r`, height `_z`, lean from vertical `_l`.
+lean     = atan2(r_open - r_wide, height)
+f_t      = min(fillet * tan(lean / 2), 0.45 * height / cos(lean))
+f_r      = f_t / tan(lean / 2)
+f_phi    = lean * series(0, 1, 13) / 12
+sh_r     = flatten([[r_wide], r_wide + f_r * (1 - cos(f_phi)), [r_open]])
+sh_z     = flatten([[0], joint + f_r * sin(f_phi), [joint + f_t + height]])
+sh_l     = flatten([[0], f_phi, [lean]])
+rim      = joint + f_t + height
+
+# ---- The connector: the neck, an S-curve out to the wide radius (the step the neck above lands
+# on), the shade.
+s_u      = series(0, 1, 25) / 24
+con_r    = flatten([[r_neck], r_neck + out * smoothstep(s_u), item(sh_r, series(1, 1, 14))])
+con_z    = flatten([[0], neck_len + step_h * s_u, spacing + item(sh_z, series(1, 1, 14))])
+con_l    = flatten([[0], atan(6 * out * s_u * (1 - s_u) / step_h), item(sh_l, series(1, 1, 14))])
+
+# ---- The bottom: from its disc up a quarter circle to the wide radius; the neck above lands
+# where the wall comes straight, a disc's layer and the fillet up.
+q        = series(0, 1, 13) / 12
+bot_f    = clamp(foot, 0.01, r_wide - 2 * line)
+seat     = pitch + bot_f
+bot_r    = flatten([r_wide - bot_f + bot_f * sin(90 * q), item(sh_r, series(1, 1, 14))])
+bot_z    = flatten([seat - bot_f * cos(90 * q), seat + item(sh_z, series(1, 1, 14))])
+bot_l    = flatten([90 - 90 * q, item(sh_l, series(1, 1, 14))])
+
+# ---- The cap, as printed: the disc, a quarter circle, the straight tube down into the top shade.
+cap_h    = max(rim + stem, joint + pitch + 1)
+body     = item([40, 28], index_of(["E27", "E14"], socket))
+hole_r   = cable_hole / 2 + line / 2 |> require(less(cable_hole, body - 5.999), "The hole is nearly as wide as the lampholder: the cap would slip off it")
+cap_f    = clamp(min(cap_fillet, r_neck - hole_r - line), 0.01, cap_h - joint - pitch)
+cap_r    = flatten([r_neck - cap_f + cap_f * sin(90 * q), [r_neck]])
+cap_z    = flatten([pitch + cap_f - cap_f * cos(90 * q), [cap_h]])
+cap_l    = flatten([90 - 90 * q, [0]])
+
+# ---- Printing: a turn rises a pitch where the wall stands (the thread), less where it leans,
+# each bead keeping its full layer.
+con_a    = graph(con_z, con_l, z)
+bot_a    = graph(bot_z, bot_l, z)
+cap_a    = graph(cap_z, cap_l, z)
+con_sq   = max(0.05, 1 - strength * (min(con_a, 89) / pivot) ^ steep * (1 - max(0.05, cos(con_a))))
+bot_sq   = max(0.05, 1 - strength * (min(bot_a, 89) / pivot) ^ steep * (1 - max(0.05, cos(bot_a))))
+cap_sq   = max(0.05, 1 - strength * (min(cap_a, 89) / pivot) ^ steep * (1 - max(0.05, cos(cap_a))))
+con_wall = vase_revolve(polyline(point(con_r, 0, con_z)), layer: pitch * con_sq, width: line, flow: flow * (1 - slow_down * (1 - con_sq)), bead_layer: pitch, tolerance: tolerance, flat_top: false, steady_start: steady)
+bot_wall = vase_revolve(polyline(point(bot_r, 0, bot_z)), layer: pitch * bot_sq, width: line, flow: flow * (1 - slow_down * (1 - bot_sq)), bead_layer: pitch, tolerance: tolerance, flat_top: false, steady_start: steady)
+cap_wall = vase_revolve(polyline(point(cap_r, 0, cap_z)), layer: pitch * cap_sq, width: line, flow: flow * (1 - slow_down * (1 - cap_sq)), bead_layer: pitch, tolerance: tolerance, flat_top: false, steady_start: steady)
+
+# The discs: spirals a line apart, ending exactly where the wall's first turn starts (its radius a
+# first rise up the fillet, at the seam), so the nozzle runs on from the disc into the wall.
+bot_dz   = sample(pitch * bot_sq, [0, 0, pitch + sample(pitch * bot_sq, [0, 0, pitch]) / 2])
+bot_r0   = graph(bot_z, bot_r, pitch + bot_dz)
+bot_t    = bot_r0 / line
+bot_disc = spiral(spacing: line, turns: bot_t, tolerance: tolerance) |> rotate(90 - 360 * bot_t)
+cap_dz   = sample(pitch * cap_sq, [0, 0, pitch + sample(pitch * cap_sq, [0, 0, pitch]) / 2])
+cap_r0   = graph(cap_z, cap_r, pitch + cap_dz)
+cap_t    = max(0.25, (cap_r0 - hole_r) / line) |> require(1 - less(cap_r0, hole_r + line), "The cable's hole leaves no disc: a smaller hole or a wider neck")
+cap_disc = spiral(spacing: line, turns: cap_t, start: hole_r, tolerance: tolerance) |> rotate(90 - 360 * cap_t)
+bot_path = join([toolpath(bot_disc, width: line, layer: pitch, flow: flow), bot_wall], link: true)
+cap_path = join([toolpath(cap_disc, width: line, layer: pitch, flow: flow), cap_wall], link: true)
+
+# A brim round the connector's neck, outermost ring first.
+rings    = circle(r_neck + line * series(brim_lines, -1, brim_lines), tolerance: tolerance) |> rotate(90)
+con_path = pick(brim, join(flatten([aid(toolpath(graft(rings), width: line, layer: pitch, flow: flow)), [con_wall]]), clear: 2 * pitch), con_wall)
+
+# ---- The lamp: the bottom on the floor, each connector's neck on the seat below it, the cap
+# turned over into the top shade.
+seats     = seat + spacing * series(0, 1, shades - 1)
+top       = seat + spacing * (shades - 1) + cap_h
+bottom    = place(bot_path, z: 0)
+connector = place(con_path, z: seat)
+cap       = place(cap_path, z: top, flip: true)
+
+# Where the lampholder is: its cable end against the disc's underside. [its face's height, which
+# way its body goes from there]
+port holder = [top - pitch - item([55, 45], index_of(["E27", "E14"], socket)), 1] "Lampholder"
+
+bot_shape = revolve(polyline(point(flatten([[0], bot_r]), 0, flatten([[pitch / 2], bot_z]))))
+con_shape = revolve(polyline(point(con_r, 0, con_z))) |> move(z: seats)
+# Every connector: the shapes, and the first one's print shown again for the others.
+connectors = pick(greater(shades, 2.5), flatten([[con_shape], place(con_path, z: item(seats, series(1, 1, max(1, shades - 2))))]), con_shape)
+cap_shape = revolve(polyline(point(flatten([[cable_hole / 2], cap_r]), 0, flatten([[pitch / 2], cap_z])))) |> place(z: top, flip: true)
+
+# ---- The Plan's marks: each piece leads to the settings that drive it.
+top_seat  = item(seats, shades - 2) + spacing
+low_seat  = seat + spacing
+mark polyline(point(item(sh_r, series(13, 1, 2)), 0, low_seat + item(sh_z, series(13, 1, 2)))) for opening, height "Shade"
+mark polyline(point(item(sh_r, series(1, 1, 13)), 0, low_seat + item(sh_z, series(1, 1, 13)))) for fillet "Fillet"
+mark polyline(point([r_wide, r_wide], 0, [low_seat, low_seat + joint])) for joint, joint_fit "Joint"
+mark polyline(point(r_neck + out * smoothstep(s_u), 0, low_seat - step_h + step_h * s_u)) for step_h "Step"
+mark polyline(point([r_neck, r_neck], 0, [seat, seat + neck_len])) for neck, spacing "Neck"
+mark polyline(point([r_neck, r_neck], 0, [top_seat + rim, top - pitch - cap_f])) for stem "Cylinder"
+mark polyline(point([hole_r, r_neck - cap_f], 0, [top - pitch / 2, top - pitch / 2])) for cable_hole, cap_fillet "Cap"
+mark polyline(point(item(bot_r, series(0, 1, 13)), 0, item(bot_z, series(0, 1, 13)))) for foot "Bottom's fillet"
+
+show cap_shape, connectors, bot_shape
+print cap
+print connector
+print bottom

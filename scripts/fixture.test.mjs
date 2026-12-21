@@ -85,6 +85,20 @@ test("the shade's own straight start (its port) places the holder, whatever else
   assert.equal(fx(109).face, 109);
 });
 
+test('a lamp resting on the holder gives its place itself (its `holder` port), however it hangs', () => {
+  // A disc passes the body's radius high up; the holder hangs under it, its face 55 mm lower.
+  const parts = new Map([['cap', { points: [[11, 200], [17, 200], [23, 200], [29, 200], [40, 190]], width: 6 }]]);
+  const ports = [{ name: 'holder', value: [142.5, 1] }];
+  for (const hang of ['down', 'up']) {
+    const fx = fixtureOf(params({ socket: 'E27' }), parts, hang, ports, 'T30');
+    assert.equal(fx.face, 142.5);
+    assert.equal(fx.up, 1);
+    assert.equal(fx.flipped, false);
+    assert.equal(fx.bulb, 'T30');
+    assert.equal(fx.rests, true);
+  }
+});
+
 test('another shade further out on the start is not taken for the throat', () => {
   const parts = shade(23, 20);
   // A second shade screwed onto the first one's outside, a line and a half further out.

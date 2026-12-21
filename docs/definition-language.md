@@ -443,6 +443,10 @@ part tube = shade(mount: main.end_out, shape: "tube", height: 300 mm)
   Plan offers them on its add buttons and on the selected part's bar).
 - `place(path, z, flip)` puts a part where it goes in the assembly, for the view: it's still
   printed as it is, on the bed. The engine warns when placed parts' beads run into each other.
+  A part the assembly takes several of is printed once and shown again: `print place(path, z: 0)`
+  and `show place(path, z: 54)`; every copy counts as that part in the views.
+- A port named `holder` outside any component, `[its face's height, which way its body goes from
+  there (1 up, -1 down)]`, says where the lampholder is, for a lamp that rests on it.
 - `mark curve for setting, setting "Label"` marks a piece of the shape for the **Plan**: drawn
   there (in the XZ plane: x from the axis, z up, as a profile is drawn), a tap on it leads to
   the settings named, the first that shows opened and all of them lit up. In a component the

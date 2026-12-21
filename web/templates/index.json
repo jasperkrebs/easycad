@@ -2,6 +2,7 @@
   "templates": [
     {"id":"lampshade","name":"Lampshade"},
     {"id":"lamp","name":"Lamp"},
+    {"id":"stacking-pendant","name":"Stacking pendant"},
     {"id":"petal","name":"Petal"},
     {"id":"coil","name":"Coil"},
     {"id":"champagne-glass","name":"Champagne glass"},

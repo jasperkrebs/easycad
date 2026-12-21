@@ -700,6 +700,7 @@ export function createViewport(canvas, hooks = {}) {
       const { geometry, upTo } = beadGeometry(data.points, sizes.widths, sizes.heights, pathColors(data), upsFor(data));
       const mesh = new THREE.Mesh(geometry, colorMode === 'custom' ? partBeadMaterial(data.part) : beadMaterial);
       mesh.userData.part = data.part;
+      mesh.userData.view = data.view;
       mesh.userData.from = data.from;
       mesh.userData.upTo = upTo;
       mesh.visible = !hiddenParts.has(data.part);
@@ -925,7 +926,7 @@ export function createViewport(canvas, hooks = {}) {
         const part = child.userData.part;
         if (layout) {
           // Undo the placement, then off to its plate.
-          const v = views.get(part);
+          const v = child.userData.view || views.get(part);
           const placed = new THREE.Matrix4();
           if (v) placed.set(v[0], v[1], v[2], v[9], v[3], v[4], v[5], v[10], v[6], v[7], v[8], v[11], 0, 0, 0, 1);
           const k = Math.max(0, order.indexOf(part));

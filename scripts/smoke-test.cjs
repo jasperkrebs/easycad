@@ -149,7 +149,7 @@ async function saveFrom(page, selector) {
       await page.click('#templatesButton');
       const offered = await page.locator('#galleryGrid .tile').evaluateAll((ts) => ts.map((t) => t.dataset.id));
       await page.click('#galleryClose');
-      if (offered.join() !== 'lampshade,lamp,petal,coil,champagne-glass,fruit-bowl,spiral-wall-lamp,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
+      if (offered.join() !== 'lampshade,lamp,stacking-pendant,petal,coil,champagne-glass,fruit-bowl,spiral-wall-lamp,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
       if (await page.isVisible('#tab-graph')) failures.push(`${name}: the Graph tab is still there`);
       await pickTemplate(page, 'vessel');
       // The project was edited, so the page asks before replacing it.

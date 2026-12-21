@@ -99,6 +99,7 @@ export function socketOf(params) {
  * its shades down past the bulb (`hang` 'down', the default) or up away from it: `flipped` says
  * whether the project is turned over for that (its +z then points down). A recipe with a
  * `bulb_away` setting decides this itself (true: 'up').
+ * A lamp resting on the holder gives its place itself, as a port named `holder`.
  * @param {{ name: string, value: unknown }[]} params the recipe's settings
  * @param {Map<string, { points: number[][], width: number }>} parts each part's (radius, height)
  *   points and bead width, as the plan has them (parts.js `sections`)
@@ -106,7 +107,7 @@ export function socketOf(params) {
  * @param {{ name: string, value: number[] }[]} [ports] the recipe's ports: a part's `start_out`
  *   gives its straight start exactly
  * @param {string | null} [bulb] the bulb in it (`BULBS`; null or one the socket doesn't take: its own)
- * @returns {null | ReturnType<typeof socketOf> & { face: number, up: number, flipped: boolean, turned: boolean, part: string | null }}
+ * @returns {null | ReturnType<typeof socketOf> & { face: number, up: number, flipped: boolean, turned: boolean, part: string | null, rests?: boolean }}
  *   `face`: the socket face's height in the recipe's z; `up`: which way the body rises in the
  *   recipe's z (+1 or -1); `turned`: the socket turned round on the shade (`socket_turned`)
  */
@@ -117,6 +118,14 @@ export function fixtureOf(params, parts, hang = 'down', ports = [], bulb = null)
   if (away) hang = away.value === true ? 'up' : 'down';
   const socket = withBulb(socketOf(params), bulb);
   if (!socket) return null;
+  // A lamp that rests on the holder instead of screwing onto it has no beads round its body: its
+  // recipe says where the holder is, with a port of its own, `holder` ([the face's height, which way
+  // the body rises from there]). Nothing about it is guessed, or turned with `hang`.
+  const rest = ports.find((p) => p.name === 'holder')?.value;
+  if (rest && rest.length >= 2 && rest.every(Number.isFinite)) {
+    const up = rest[1] < 0 ? -1 : 1;
+    return { ...socket, face: rest[0], up, flipped: up < 0, turned: false, part: null, throat: socket.height, shadesBelow: true, rests: true };
+  }
   const r0 = socket.body / 2;
   // The part with the most points round the body, and those points' heights.
   let best = { part: /** @type {string | null} */ (null), zs: /** @type {number[]} */ ([]), rest: /** @type {number[]} */ ([]) };

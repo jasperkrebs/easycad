@@ -470,6 +470,12 @@ impl Toolpath {
         self.speed.get(i).copied().unwrap_or(1.0)
     }
 
+    /// Whether this is `print` shown once more somewhere else: the same moves, placed (`place`)
+    /// in another spot of an assembly that takes the part more than once.
+    pub fn is_copy_of(&self, print: &Toolpath) -> bool {
+        self.view.is_some() && self.points == print.points && self.travel == print.travel
+    }
+
     /// Whether move `i` is a print aid (a brim, a skirt: `aid`).
     pub fn is_aid(&self, i: usize) -> bool {
         let part = self.part.get(i).copied().unwrap_or(0) as usize;

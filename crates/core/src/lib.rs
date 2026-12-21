@@ -74,6 +74,8 @@ mod pedestal_table_tests;
 #[cfg(test)]
 mod pendant_tests;
 #[cfg(test)]
+mod stacking_pendant_tests;
+#[cfg(test)]
 mod templates_tests;
 #[cfg(test)]
 mod toolbox_tests;

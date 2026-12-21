@@ -295,6 +295,13 @@ impl Evaluation {
             for q in &mut self.drawing.paths {
                 if Rc::ptr_eq(q, &print.path) {
                     *q = new.clone();
+                } else if q.is_copy_of(&print.path) {
+                    // Shown again elsewhere: the same moves, still in its own place.
+                    let view = q.view;
+                    *q = Rc::new(Toolpath {
+                        view,
+                        ..new.as_ref().clone()
+                    });
                 }
             }
             self.drawing.bounds.union(&Bounds::of(&new.points));
@@ -1142,6 +1149,16 @@ impl<'a> Runner<'a> {
         }
         for o in d.curve_parts.iter_mut().chain(d.path_parts.iter_mut()) {
             *o = part(*o);
+        }
+        // A printed part shown again elsewhere (a part the assembly takes several of) is that part.
+        for (path, o) in d.paths.iter().zip(d.path_parts.iter_mut()) {
+            if o.is_none() {
+                *o = self
+                    .out
+                    .prints
+                    .iter()
+                    .position(|p| path.is_copy_of(&p.path));
+            }
         }
         if !shown {
             // Nothing chosen: draw the last step that has something to draw.
