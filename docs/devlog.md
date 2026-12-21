@@ -9,6 +9,13 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+
+## 2026-12-21: the Fruit bowl's bottom reaches the foot all round (Brunos-branch)
+
+- The bottom's layers are rings linked into one line (staircase), not a spiral: the spiral's
+  last loop ran in by up to a line, leaving a crescent under the wall's first turn. Scallops
+  never start before the wall's first turn is down. Rust test.
+- Open: the Coil's bottom is still a spiral, with the same crescent (its tests count on it).
 ## 2026-12-21: the Vessel's ironing can run lower (main)
 
 - **Vessel**: "Ironing lower by" (mm, 0 to 20, at most a layer): the ironing turn runs that far

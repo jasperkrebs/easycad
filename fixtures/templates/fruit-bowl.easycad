@@ -123,7 +123,7 @@ ring     = toolpath([circle(r0, tolerance)], width: line, layer: first_h, flow: 
 # The bottom's layers: each a spiral from the middle out to the foot's first circle (link_rings),
 # ending where the wall starts; its curve a layer below its nozzle: the first on the bed, first_h
 # thick, the rest a layer each on it.
-disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "spiral", line)
+disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "staircase", line)
 # The layers take turns, out and in, so each starts where the last ended and the last runs out
 # to the foot's circle, ending where the wall starts (its seam at +X): one line from the middle
 # of the bottom into the wall. Layer k (from 1) runs in when the layers after it are odd.
