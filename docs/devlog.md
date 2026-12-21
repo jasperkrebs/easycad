@@ -10,6 +10,15 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+
+## 2026-12-21: the Fruit bowl's bottom is the Vessel's fillet (Brunos-branch)
+
+- Bottom is now open or a fillet, as the Vessel's: a spiral out to `fillet` inside the foot, the
+  wall carrying on from its edge and rounding up into the drawn profile. Replaces the layered
+  bottom (spiral, then rings: a crescent, then steps, a hole in the middle and printed steps
+  between layers). Rust test: one line, the bottom out to the fillet, the wall meeting the
+  drawn profile at the fillet's top.
+- Open: the editor draws the drawn profile, not the fillet.
 ## 2026-12-21: the Fruit bowl's bottom reaches the foot all round (Brunos-branch)
 
 - The bottom's layers are rings linked into one line (staircase), not a spiral: the spiral's

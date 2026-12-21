@@ -27,66 +27,57 @@ fn printing(p: &Toolpath) -> Vec<usize> {
 }
 
 #[test]
-fn the_bowl_can_have_a_bottom() {
+fn the_bowl_can_have_a_filleted_bottom() {
+    let travels = |p: &Toolpath| (1..p.points.len()).filter(|&i| p.travel[i]).count();
     let open = run(&[("brim", Literal::Bool(false))]);
     assert!(open.errors().next().is_none(), "{:?}", open.diagnostics);
     let p = path(&open);
+    assert_eq!(travels(p), 0, "open: the ring runs on into the wall");
     // Open: on the bed only the foot's ring (82 mm to the bead's middle).
-    let inner = |p: &Toolpath, below: f64| {
+    let on_bed = |p: &Toolpath| -> Vec<f64> {
         printing(p)
             .into_iter()
-            .filter(|&i| p.points[i][2] <= below)
+            .filter(|&i| (p.points[i][2] - 2.5).abs() < 1e-6)
             .map(|i| p.points[i][0].hypot(p.points[i][1]))
-            .fold(f64::MAX, f64::min)
+            .collect()
     };
-    assert!(inner(p, 2.6) > 70.0, "open: {}", inner(p, 2.6));
+    assert!(on_bed(p).iter().all(|r| *r > 70.0));
 
-    // Two bottom layers: the bed covered to the middle (2.5 mm, then 2.5 more), then the wall
-    // from their top, a layer higher than without.
+    // Fillet: a spiral from the middle out to 72 mm (10 inside the foot), first_h on the bed,
+    // then the wall from its edge, at the same height, rounding up into the drawn foot: one line.
     let e = run(&[
         ("brim", Literal::Bool(false)),
-        ("bottom", Literal::Number(2.0)),
+        ("bottom", Literal::Text("fillet".into())),
     ]);
     assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
     let q = path(&e);
-    assert!(inner(q, 2.6) < 6.0, "first bottom layer: {}", inner(q, 2.6));
-    let second: Vec<usize> = printing(q)
-        .into_iter()
-        .filter(|&i| (q.points[i][2] - 5.0).abs() < 1e-6)
-        .collect();
-    assert!(second.len() > 20, "a second layer at 5 mm");
+    assert_eq!(travels(q), 0, "one line");
+    let idx = printing(q);
+    let first = q.points[idx[0]];
     assert!(
-        second
-            .iter()
-            .map(|&i| q.points[i][0].hypot(q.points[i][1]))
-            .fold(f64::MAX, f64::min)
-            < 6.0
+        first[0].hypot(first[1]) < 6.0,
+        "starts in the middle: {first:?}"
     );
-    // One line from the middle of the bottom into the wall: the layers take turns out and in,
-    // the last ending at the wall's seam, each part printed on from the last. No travel at all,
-    // with or without a bottom, any number of layers.
-    let travels = |p: &Toolpath| (1..p.points.len()).filter(|&i| p.travel[i]).count();
-    assert_eq!(travels(p), 0);
-    assert_eq!(travels(q), 0);
-    for b in [1.0, 3.0, 4.0] {
-        let e = run(&[
-            ("brim", Literal::Bool(false)),
-            ("bottom", Literal::Number(b)),
-        ]);
-        assert_eq!(travels(path(&e)), 0, "{b} layers");
-    }
-    let top = |p: &Toolpath| {
+    // (The bottom's own part: the wall's opening turn starts at the same height.)
+    let outer = idx
+        .iter()
+        .filter(|&&i| q.part[i] == q.part[idx[0]])
+        .map(|&i| q.points[i][0].hypot(q.points[i][1]))
+        .fold(0.0, f64::max);
+    assert!((outer - 72.0).abs() < 0.2, "bottom out to {outer}");
+    // The wall carries on from the bottom's edge, stepping out about a line on its first turn
+    // and less after, and meets the drawn profile (no fillet) 10 mm up.
+    let wall_r_at = |p: &Toolpath, z: f64| {
         printing(p)
-            .iter()
-            .map(|&i| p.points[i][2])
+            .into_iter()
+            .filter(|&i| (p.points[i][2] - z).abs() < 0.15)
+            .map(|i| p.points[i][0].hypot(p.points[i][1]))
             .fold(0.0, f64::max)
     };
-    assert!(
-        (top(q) - top(p) - 2.5).abs() < 0.01,
-        "{} vs {}",
-        top(q),
-        top(p)
-    );
+    let (f, d) = (wall_r_at(q, 12.5), wall_r_at(p, 12.5));
+    assert!((f - d).abs() < 1.0, "at the fillet's top: {f} vs drawn {d}");
+    let step = wall_r_at(q, 5.0) - outer;
+    assert!(step > 0.0 && step < 7.5, "first turn steps out {step}");
 }
 
 /// The radius of the outermost point in each angle bucket of the turns between `lo` and `hi`.
@@ -162,7 +153,7 @@ fn the_bowl_prints_with_tall_wide_layers() {
         ("line", Literal::Number(12.0)),
         ("layer", Literal::Number(10.0)),
         ("first_h", Literal::Number(8.0)),
-        ("bottom", Literal::Number(2.0)),
+        ("bottom", Literal::Text("fillet".into())),
         ("scalloped", Literal::Bool(true)),
         ("scallop_from", Literal::Number(60.0)),
     ]);
@@ -170,26 +161,4 @@ fn the_bowl_prints_with_tall_wide_layers() {
     let p = path(&e);
     let part = &p.parts[usize::from(p.part[*printing(p).last().unwrap()])];
     assert_eq!((part.width, part.layer), (12.0, 10.0));
-}
-
-#[test]
-fn the_bottoms_edge_is_the_foots_full_circle() {
-    // Under the wall's first turn the bottom reaches the foot's circle (82 mm) all the way round:
-    // rings, not a spiral whose last loop runs in by a line (within the chord tolerance, 0.1).
-    let e = run(&[
-        ("brim", Literal::Bool(false)),
-        ("bottom", Literal::Number(1.0)),
-    ]);
-    let p = path(&e);
-    let mut best = [0.0_f64; 36];
-    for i in printing(p) {
-        let q = p.points[i];
-        if (q[2] - 2.5).abs() > 1e-6 {
-            continue;
-        }
-        let a = q[1].atan2(q[0]).to_degrees().rem_euclid(360.0);
-        best[((a / 10.0) as usize).min(35)] =
-            best[((a / 10.0) as usize).min(35)].max(q[0].hypot(q[1]));
-    }
-    assert!(best.iter().all(|r| (r - 82.0).abs() <= 0.1), "{best:?}");
 }
