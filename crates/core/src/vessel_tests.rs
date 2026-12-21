@@ -251,21 +251,19 @@ fn a_waist_arc_that_turns_past_level_is_refused() {
 }
 
 #[test]
-fn the_scalloped_rim_adds_level_layers_of_u_shapes_and_a_closing_layer() {
-    let v = |cap: bool| -> Vec<(String, Literal)> {
-        vec![
-            ("bottom".to_string(), Literal::Text("open".into())),
-            ("size".to_string(), Literal::Number(30.0)),
-            ("height".to_string(), Literal::Number(60.0)),
-            ("layer".to_string(), Literal::Number(0.6)),
-            ("scallop_turns".to_string(), Literal::Number(2.0)),
-            ("scallops".to_string(), Literal::Number(16.0)),
-            ("scallop_reach".to_string(), Literal::Number(15.0)),
-            ("scallop_gap".to_string(), Literal::Number(4.0)),
-            ("scallop_cap".to_string(), Literal::Bool(cap)),
-        ]
-    };
-    let e = evaluate(&set_values(TEMPLATE, &v(false)).unwrap(), Quality::Final);
+fn the_scalloped_rim_reshapes_the_last_turns_at_full_reach_with_the_closing_turn_on_top() {
+    let v: Vec<(String, Literal)> = vec![
+        ("bottom".to_string(), Literal::Text("open".into())),
+        ("size".to_string(), Literal::Number(30.0)),
+        ("height".to_string(), Literal::Number(60.0)),
+        ("layer".to_string(), Literal::Number(0.6)),
+        ("scallop_turns".to_string(), Literal::Number(1.0)),
+        ("scallops".to_string(), Literal::Number(16.0)),
+        ("scallop_reach".to_string(), Literal::Number(15.0)),
+        ("scallop_gap".to_string(), Literal::Number(4.0)),
+        ("iron".to_string(), Literal::Bool(true)),
+    ];
+    let e = evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final);
     assert!(
         e.errors().next().is_none(),
         "{:?}",
@@ -273,58 +271,59 @@ fn the_scalloped_rim_adds_level_layers_of_u_shapes_and_a_closing_layer() {
     );
     let p = path(&e);
     let r = |q: &[f64; 3]| q[0].hypot(q[1]);
-    let printing = |i: usize| !p.travel[i] && p.flow[i] > 0.0;
-    // The wall up to its top (60 mm) is as it was; two level layers of scallops above it, each at
-    // its full reach all the way round: only ever out, to the reach, back to the wall between.
-    let wall: Vec<f64> = (0..p.points.len())
-        .filter(|&i| printing(i) && p.points[i][2] < 60.01)
+    let top = p.points.iter().map(|q| q[2]).fold(f64::MIN, f64::max);
+    // The vase keeps its height; it carries on round to its last turn.
+    assert!((top - 60.0).abs() < 1e-6, "{top}");
+    let printing: Vec<usize> = (0..p.points.len())
+        .filter(|&i| !p.travel[i] && p.flow[i] > 0.0)
+        .collect();
+    // Until the scallops start the wall is as it was; from the first point pushed out, the
+    // scallops are at their full reach within one scallop's share of the turn.
+    let first = printing
+        .iter()
+        .copied()
+        .find(|&i| r(&p.points[i]) > 30.1)
+        .expect("scallops");
+    assert!(
+        p.points[first][2] > top - 2.0 * 0.6,
+        "{}",
+        p.points[first][2]
+    );
+    let share = 2.0 * std::f64::consts::PI * 30.0 / 16.0;
+    let mut along = 0.0;
+    let mut reached = false;
+    for w in printing.windows(2).filter(|w| w[0] >= first) {
+        let (a, b) = (p.points[w[0]], p.points[w[1]]);
+        along += (a[0] - b[0]).hypot(a[1] - b[1]);
+        if r(&b) > 44.5 {
+            reached = true;
+            break;
+        }
+    }
+    assert!(reached && along < 2.5 * share + 30.0, "{along}");
+    // Every turn after that has its scallops: only out, to the reach, back to the wall.
+    let after: Vec<f64> = printing
+        .iter()
+        .filter(|&&i| i > first)
+        .map(|&i| r(&p.points[i]))
+        .collect();
+    let (lo, hi) = after
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
+    assert!(lo > 29.9 && (hi - 45.0).abs() < 0.3, "{lo} {hi}");
+    // The closing turn (level on top, its extrusion ramping down) follows the scallops, and so
+    // does the ironing after it.
+    let closing: Vec<f64> = printing
+        .iter()
+        .filter(|&&i| (p.points[i][2] - top).abs() < 1e-6)
+        .map(|&i| r(&p.points[i]))
+        .collect();
+    assert!(closing.iter().any(|x| *x > 44.5));
+    let ironing: Vec<f64> = (0..p.points.len())
+        .filter(|&i| !p.travel[i] && p.flow[i] == 0.0 && (p.points[i][2] - top).abs() < 1e-6)
         .map(|i| r(&p.points[i]))
         .collect();
-    assert!(wall.iter().all(|x| (x - 30.0).abs() < 0.05));
-    for z in [60.6, 61.2] {
-        let ring: Vec<[f64; 3]> = (0..p.points.len())
-            .filter(|&i| printing(i) && (p.points[i][2] - z).abs() < 1e-6)
-            .map(|i| p.points[i])
-            .collect();
-        assert!(!ring.is_empty(), "no layer at {z}");
-        let (lo, hi) = ring
-            .iter()
-            .map(r)
-            .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
-        assert!(lo > 29.9 && lo < 30.1, "{lo}");
-        assert!((hi - 45.0).abs() < 0.3, "{hi}");
-        // 16 scallops, at full reach from the first.
-        let mut outs = 0;
-        let mut was_out = false;
-        for q in &ring {
-            let out = r(q) > 37.5;
-            if out && !was_out {
-                outs += 1;
-            }
-            was_out = out;
-        }
-        assert!((15..=17).contains(&outs), "{outs} at {z}");
-        // Between them the line runs along the wall: 16 × 4 mm (a little less counted, the moves
-        // into each scallop starting off the wall).
-        let on_wall: f64 = ring
-            .windows(2)
-            .filter(|w| r(&w[0]) < 30.2 && r(&w[1]) < 30.2)
-            .map(|w| (w[0][0] - w[1][0]).hypot(w[0][1] - w[1][1]))
-            .sum();
-        assert!(on_wall > 45.0 && on_wall < 70.0, "{on_wall}");
-    }
-    // With the cap, one plain layer above them, its extrusion ramping down to nothing.
-    let e = evaluate(&set_values(TEMPLATE, &v(true)).unwrap(), Quality::Final);
-    let p = path(&e);
-    let cap: Vec<usize> = (0..p.points.len())
-        .filter(|&i| !p.travel[i] && (p.points[i][2] - 61.8).abs() < 1e-6)
-        .collect();
-    assert!(cap.len() > 100);
-    assert!(
-        cap.iter()
-            .all(|&i| (p.points[i][0].hypot(p.points[i][1]) - 30.0).abs() < 0.05)
-    );
-    let (first, last) = (cap[1], cap[cap.len() - 1]);
-    assert!(p.flow[first] > 0.9, "{}", p.flow[first]);
-    assert!(p.flow[last] < 0.05, "{}", p.flow[last]);
+    assert!(ironing.len() > 100);
+    assert!(ironing.iter().any(|x| *x > 44.5));
+    assert!(ironing.iter().all(|x| *x > 29.9 && *x < 45.3));
 }
