@@ -26,12 +26,14 @@ param fan       = 30 %     in 0..100          "Part fan"
 param fan_flat  = 100 %    in 0..100          "Part fan there"
 param fan_from  = 5 mm     in 0..200 step 1   "Fan from height"
 
-group "Scalloped rim"
-param scallop_turns = 0     in 0..10 step 1      "Scalloped turns at the rim (0: none)"
-param scallops      = 16    in 2..60 step 2      "Scallops round the rim"  when scallop_turns
-param scallop_reach = 15 mm in 1..80             "How far they reach out"  when scallop_turns
-param scallop_shape = 60 %  in 20..200           "Shape (less: fuller U, 100 %: round, more: pointed)"  when scallop_turns
-param scallop_gap   = 10 mm in 0..100            "Along the wall between scallops (holds them, keeps them apart)"  when scallop_turns
+group "Scallops"
+param scalloped     = false                       "Scallops"
+param scallop_from  = 110 mm in 0..1000 step 1  "Scalloped from height (0: the whole wall)"  when scalloped
+param scallops      = 16    in 2..60 step 1      "Scallops round the wall"  when scalloped
+param scallop_reach = 15 mm in 1..80             "How far they reach out"  when scalloped
+param scallop_shape = 60 %  in 20..200           "Shape (less: fuller U, 100 %: round, more: pointed)"  when scalloped
+param scallop_gap   = 10 mm in 0..100            "Along the wall between scallops (holds them, keeps them apart)"  when scalloped
+param scallop_shift = 50 %  in 0..100            "Each turn moved round (share of a scallop; 50 %: crossing)"  when scalloped
 
 group "Print"
 param line      = 6 mm     in 1..12 step 0.1  "Line width"
@@ -97,31 +99,20 @@ rise     = layer * squeeze
 flat_at  = smoothstep(clamp((abs(lean_at) - flat_from) / max(1, 90 - flat_from), 0, 1))
 # Slower where squeezed, by `slow_down` of the squeeze (at a set flow the bead stays the same).
 flow_at  = pick(greater(flat_flow, 0), flow + flat_at * (flat_flow - flow), flow) * (1 - slow_down * (1 - squeeze))
-bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
+bowl     = vase_revolve(wall, layer: rise, width: width, flow: flow_at, bead_layer: pick(surface, layer, pick(by_layer, layer, 0)), tolerance: tolerance, seam: 0, flat_top: false, steady_start: pick(flat_ring, false, steady), surface: surface)
 
-# ---- The scalloped rim, as the Vessel's: the last `scallop_turns` turns pushed out in U-shaped
-# scallops, so they reach out past the rim in the air and droop as they cool; between them the
-# line runs `scallop_gap` mm along the turn below, which holds each scallop and keeps it apart from
-# the next. `wave` pushes the line out and in by amplitude × sin(count × the angle from the seam,
-# +Y); every half-wave is one scallop's share of the turn (`scallops` even, twice the count). The
-# amplitude is the wanted push divided by that sine (its sign included), so each share pushes only
-# out: on the wall for the gap, centred on the share's ends, then a scallop |sin| to a power over
-# the rest. The reach grows over the first scalloped turn. The rim's turns rise less than a layer
-# where the wall leans out (the compensation's squeeze at the top, `rise_top`), so the scalloped
-# turns are counted down from the rim by that rise; sliced along the surface, by a layer along it.
-lean_top = item(seg_l, -1)
-c_top    = max(0.05, cos(abs(lean_top)))
-curve_top = (1 - less(abs(comp - 2), 0.5)) * pick(surface, surface_strength, strength) * (min(abs(lean_top), 89) / pivot) ^ steep
-rise_top = layer * pick(by_layer, max(0.05, 1 - curve_top * (1 - c_top)), 1)
-sc_top   = pick(surface, item(along, -1), height + z0)
-sc_rise  = pick(surface, layer, rise_top)
-sc_s     = sin(scallops / 2 * (atan2(y, x) - 90))
-sc_u     = mod((atan2(y, x) - 90) * scallops / 360, 1)
+# ---- Scallops, as the Vessel's rim but from a height up: the wall's turns pushed out in U-shaped
+# scallops that reach out in the air and droop as they cool; between them the line runs
+# `scallop_gap` mm along the turn below, which holds each scallop and keeps it apart from the
+# next. `wave` with a bump: every half-wave of `scallops / 2` waves a turn is one scallop pushing
+# only out, sin to `scallop_shape` along it, its gap (a share of the half-wave at the wall's
+# radius) flat round its ends. Each turn moves them round by `scallop_shift` of a scallop (a
+# fractional count): 50 % sets each turn's scallops between the last's, so they cross; 0 stacks
+# them. They grow in over a layer from `scallop_from` (sliced along the surface, that far along
+# the wall).
 sc_g     = min(0.9, scallop_gap * scallops / (2 * pi * max(1, sqrt(x ^ 2 + y ^ 2))))
-sc_v     = clamp((sc_u - sc_g / 2) / (1 - sc_g), 0, 1)
-sc_on    = clamp((z - (sc_top - scallop_turns * sc_rise)) / sc_rise, 0, 1)
-sc_amp   = scallop_reach * sc_on * sin(180 * sc_v) ^ scallop_shape * sc_s / max(abs(sc_s), 0.02) / max(abs(sc_s), 0.02)
-rimmed   = pick(greater(scallop_turns, 0.5), wave(bowl, sc_amp, scallops / 2), bowl)
+sc_on    = clamp((z - scallop_from) / layer, 0, 1)
+rimmed   = pick(scalloped, wave(bowl, scallop_reach * sc_on, scallops / 2 + scallop_shift / 2, bump: scallop_shape, gap: sc_g), bowl)
 
 # ---- The first layer (no bottom): a flat ring on the bed under the foot, first_h thick at its own extrusion;
 # the spiral's opening turn climbs onto it while the plastic ramps up. Or the spiral from the bed.
@@ -133,11 +124,18 @@ ring     = toolpath([circle(r0, tolerance)], width: line, layer: first_h, flow: 
 # ending where the wall starts; its curve a layer below its nozzle: the first on the bed, first_h
 # thick, the rest a layer each on it.
 disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "spiral", line)
-disc1    = toolpath([disc], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
-more_z   = first_h + layer * (series(1, 1, max(1, round(bottom) - 1)) - 1)
-discs_up = toolpath(disc |> move(z: more_z), width: line, layer: layer, flow: flow) |> adjust(extrude: first_extrusion)
-discs    = pick(greater(bottom, 1.5), [disc1, discs_up], [disc1])
-path     = pick(has_bot, join(flatten([discs, [rimmed]])), pick(flat_ring, join([ring, rimmed]), rimmed))
+# The layers take turns, out and in, so each starts where the last ended and the last runs out
+# to the foot's circle, ending where the wall starts (its seam at +X): one line from the middle
+# of the bottom into the wall. Layer k (from 1) runs in when the layers after it are odd.
+bot_n    = max(1, round(bottom))
+disc_in  = flip(disc)
+disc1    = toolpath([pick(mod(bot_n - 1, 2), disc_in, disc)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
+up_k     = series(2, 1, max(1, bot_n - 1))
+more_z   = first_h + layer * (up_k - 2)
+discs_up = toolpath(graft(pick(mod(bot_n - up_k, 2), disc_in, disc) |> move(z: more_z)), width: line, layer: layer, flow: flow) |> adjust(extrude: first_extrusion)
+discs    = pick(greater(bottom, 1.5), flatten([[disc1], discs_up]), [disc1])
+# Each part printed on from the last (`link`): the step between them printed, not travelled.
+path     = pick(has_bot, join(flatten([discs, [rimmed]]), link: true), pick(flat_ring, join([ring, rimmed], link: true), rimmed))
 
 # ---- The part fan: off below `fan_from`, then the wall's level, up to its own where it runs flat
 # (the lean by height, whichever way it's sliced).

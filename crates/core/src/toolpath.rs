@@ -1971,6 +1971,38 @@ pub fn helix(
 /// path in the XY plane, where `s` is the position along the path in turns (for a toolpath) or
 /// in loops (for a curve: 0 → 1 by length), and the amplitude can vary over space. `outward` is
 /// +1 for counter-clockwise loops (the right-hand side is outside) and −1 for clockwise ones.
+/// A wave's shape: 0 `bump`, the plain sine (in and out); more, every half-wave a bump pushing
+/// only out, `sin(π v)^bump` along it, with `gap` (a share of the half-wave, 0 to 0.9, a field
+/// read at each point) flat on the line round each end: U-shaped scallops, each held on the line
+/// either side. Its phase is the wave's own, so a fractional count shifts the bumps every turn.
+#[derive(Clone)]
+pub struct WaveShape {
+    pub bump: f64,
+    pub gap: Field,
+}
+
+impl Default for WaveShape {
+    fn default() -> Self {
+        WaveShape {
+            bump: 0.0,
+            gap: Field::constant(0.0),
+        }
+    }
+}
+
+/// The push at wave position `w` (in waves): the sine, or a bump (see [`WaveShape`]).
+fn wave_at(w: f64, shape: &WaveShape, p: P3) -> f64 {
+    if shape.bump <= 0.0 {
+        return (std::f64::consts::TAU * w).sin();
+    }
+    // Where along its half-wave, 0..1, the flat gap centred on the half-wave's ends.
+    let u = (2.0 * w).rem_euclid(1.0);
+    let g = shape.gap.at(p).clamp(0.0, 0.9);
+    let v = ((u - g / 2.0) / (1.0 - g)).clamp(0.0, 1.0);
+    (std::f64::consts::PI * v).sin().max(0.0).powf(shape.bump)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn displace(
     points: &[P3],
     s: &[f64],
@@ -1979,6 +2011,7 @@ fn displace(
     amplitude: &Field,
     count: f64,
     phase: f64,
+    shape: &WaveShape,
 ) -> Vec<P3> {
     let n = points.len();
     (0..n)
@@ -2000,8 +2033,7 @@ fn displace(
             if len <= 1e-12 {
                 return p;
             }
-            let wave =
-                (std::f64::consts::TAU * (count * s.get(i).copied().unwrap_or(0.0) + phase)).sin();
+            let wave = wave_at(count * s.get(i).copied().unwrap_or(0.0) + phase, shape, p);
             let d = amplitude.at(p) * wave;
             [
                 p[0] + outward * d * ty / len,
@@ -2019,6 +2051,7 @@ pub fn wave_path(
     amplitude: &Field,
     count: f64,
     phase: f64,
+    shape: &WaveShape,
     max_points: usize,
 ) -> Result<Toolpath, String> {
     check_wave(count, phase)?;
@@ -2118,6 +2151,7 @@ pub fn wave_path(
         amplitude,
         count,
         phase,
+        shape,
     );
     // Every turn split alike, it still has a number of samples a turn; split in places, not.
     let split = pieces.iter().skip(1).copied().max().unwrap_or(1);
@@ -2138,6 +2172,7 @@ pub fn wave_curve(
     amplitude: &Field,
     count: f64,
     phase: f64,
+    shape: &WaveShape,
     max_points: usize,
 ) -> Result<Curve, String> {
     check_wave(count, phase)?;
@@ -2150,6 +2185,7 @@ pub fn wave_curve(
             amplitude,
             count,
             phase,
+            shape,
         );
         return Ok(Curve {
             points,
@@ -2186,6 +2222,7 @@ pub fn wave_curve(
         amplitude,
         count,
         phase,
+        shape,
     );
     Ok(Curve::new(points, base.closed))
 }
@@ -2196,6 +2233,10 @@ fn outward(curve: &Curve) -> f64 {
     } else {
         -1.0
     }
+}
+
+pub(crate) fn check_bump(bump: f64) -> Result<(), String> {
+    check("bump", bump, 0.0, 20.0, "")
 }
 
 pub(crate) fn check_wave(count: f64, phase: f64) -> Result<(), String> {
@@ -2812,7 +2853,15 @@ mod tests {
         let w = Surface::loft(&[&c, &top]).unwrap();
         let p = vase_spiral(&w, settings(0.8, 0.5, 30.0), true, MAX_PATH_POINTS).unwrap();
         let r = |q: P3| q[0].hypot(q[1]);
-        let flutes = wave_path(&p, &constant(1.0), 9.0, 0.0, MAX_PATH_POINTS).unwrap();
+        let flutes = wave_path(
+            &p,
+            &constant(1.0),
+            9.0,
+            0.0,
+            &WaveShape::default(),
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
         assert_eq!(flutes.samples_per_turn, 192); // 96 points < 12 × 9 → each segment split in two
         let m = flutes.samples_per_turn;
         let layer = |path: &Toolpath, k: usize| -> Vec<f64> {
@@ -2827,7 +2876,15 @@ mod tests {
         let peak = a.iter().copied().fold(0.0, f64::max);
         assert!((peak - 41.0).abs() < 0.05, "{peak}");
         // Half waves: each layer is the opposite of the one below, so they weave.
-        let weave = wave_path(&p, &constant(1.0), 9.5, 0.0, MAX_PATH_POINTS).unwrap();
+        let weave = wave_path(
+            &p,
+            &constant(1.0),
+            9.5,
+            0.0,
+            &WaveShape::default(),
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
         let (a, b) = (layer(&weave, 10), layer(&weave, 11));
         let spread = a
             .iter()
@@ -2861,7 +2918,7 @@ mod tests {
             vec![std::rc::Rc::new(Field::coordinate(2))],
         )
         .unwrap();
-        let half = wave_path(&p, &above, 9.0, 0.0, MAX_PATH_POINTS).unwrap();
+        let half = wave_path(&p, &above, 9.0, 0.0, &WaveShape::default(), MAX_PATH_POINTS).unwrap();
         let below = |t: &Toolpath| t.points.iter().filter(|q| q[2] < 14.0).count();
         assert_eq!(below(&half), below(&p));
         assert!(half.points.len() > p.points.len() + 15 * 96 / 2);
@@ -2872,8 +2929,24 @@ mod tests {
         // Without a count a turn: by how far round (here, as with one, each move in two).
         let mut loose = p.clone();
         loose.samples_per_turn = 0;
-        let all = wave_path(&loose, &constant(1.0), 9.0, 0.0, MAX_PATH_POINTS).unwrap();
-        let even = wave_path(&p, &constant(1.0), 9.0, 0.0, MAX_PATH_POINTS).unwrap();
+        let all = wave_path(
+            &loose,
+            &constant(1.0),
+            9.0,
+            0.0,
+            &WaveShape::default(),
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
+        let even = wave_path(
+            &p,
+            &constant(1.0),
+            9.0,
+            0.0,
+            &WaveShape::default(),
+            MAX_PATH_POINTS,
+        )
+        .unwrap();
         assert_eq!(all.points.len(), even.points.len());
     }
 
@@ -2890,7 +2963,7 @@ mod tests {
             |a| Ok(if a[0] < 0.0 { 1.0 } else { 0.0 }),
             vec![std::rc::Rc::new(Field::distance(&square))],
         );
-        let w = wave_curve(&c, &right.unwrap(), 8.0, 0.25, 1000).unwrap();
+        let w = wave_curve(&c, &right.unwrap(), 8.0, 0.25, &WaveShape::default(), 1000).unwrap();
         let r = |q: P3| q[0].hypot(q[1]);
         assert!(
             w.points
@@ -2908,12 +2981,39 @@ mod tests {
     #[test]
     fn wave_curve_pushes_outward() {
         let c = Curve::circle(10.0, 8);
-        let w = wave_curve(&c, &constant(1.0), 4.0, 0.25, 1000).unwrap();
+        let w = wave_curve(&c, &constant(1.0), 4.0, 0.25, &WaveShape::default(), 1000).unwrap();
         assert_eq!(w.points.len(), 48);
         // phase 0.25 puts a peak at the seam.
         assert!((w.points[0][0].hypot(w.points[0][1]) - 11.0).abs() < 1e-9);
         let cw = Curve::new(c.points.iter().rev().copied().collect(), true);
-        let w = wave_curve(&cw, &constant(1.0), 4.0, 0.25, 1000).unwrap();
+        let w = wave_curve(&cw, &constant(1.0), 4.0, 0.25, &WaveShape::default(), 1000).unwrap();
         assert!((w.points[0][0].hypot(w.points[0][1]) - 11.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_bumped_wave_only_pushes_out_with_flat_gaps() {
+        // 4 waves round a circle of 10: 8 bumps of 2 out, never in; with a gap of 0.5, half of
+        // each half-wave (round its ends) stays on the circle.
+        let c = Curve::circle(10.0, 400);
+        let shape = WaveShape {
+            bump: 1.0,
+            gap: constant(0.5),
+        };
+        let w = wave_curve(&c, &constant(2.0), 4.0, 0.0, &shape, 10_000).unwrap();
+        let r: Vec<f64> = w.points.iter().map(|p| p[0].hypot(p[1])).collect();
+        assert!(r.iter().all(|r| *r >= 10.0 - 1e-9), "never in");
+        let top = r.iter().copied().fold(0.0, f64::max);
+        assert!((top - 12.0).abs() < 0.01, "out by the amplitude: {top}");
+        let flat = r.iter().filter(|r| (**r - 10.0).abs() < 1e-9).count() as f64;
+        let share = flat / r.len() as f64;
+        assert!((share - 0.5).abs() < 0.03, "half on the circle: {share}");
+        // Bumps of 0 are the plain sine: in as far as out.
+        let sine = wave_curve(&c, &constant(2.0), 4.0, 0.0, &WaveShape::default(), 10_000).unwrap();
+        let low = sine
+            .points
+            .iter()
+            .map(|p| p[0].hypot(p[1]))
+            .fold(f64::MAX, f64::min);
+        assert!((low - 8.0).abs() < 0.01);
     }
 }

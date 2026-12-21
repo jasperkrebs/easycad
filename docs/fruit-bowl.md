@@ -44,16 +44,17 @@ The profile (`profile`) is drawn in the settings window with the Coil's drawing 
 - **Start:** a flat first ring on the bed (its own height and extrusion) with the spiral climbing
   onto it, or the spiral ramping up from the bed with a steady pellet start; the Coil's.
 - **Bottom** (since 21 Dec 2026, off by default): `bottom` layers of flat spiral under the foot,
-  each from the middle out to the foot's first circle (the first `first_h` thick, the rest a
-  layer each), the wall climbing onto it as onto the flat ring; the Coil's. It closes the foot
-  underneath, so the waist's hole opens into a closed cup. With two layers or more, each layer
-  after the first travels back to the middle.
-- **Scalloped rim** (since 21 Dec 2026, off by default): the Vessel's. The last `scallop_turns`
-  turns push out in U-shaped scallops (`scallops` round the rim, `scallop_reach` out, its shape),
-  printed in the air past the rim so they droop as they cool, with `scallop_gap` mm of line on
-  the turn below between them. The turns are counted down from the rim by its rise (the profile
-  is level at its ends, so the rim's turns rise a full layer; with the compensation squeezing a
-  leaning rim, its squeezed rise).
+  the first `first_h` thick, the rest a layer each, the Coil's. They take turns out and in, the
+  last running out to the foot's circle, and every part is printed on from the last (`join`'s
+  `link`): one line from the middle of the bottom into the wall, no travel. The wall's seam is
+  at +X, where the flat ring and the bottom end. It closes the foot underneath, so the waist's
+  hole opens into a closed cup.
+- **Scallops** (since 21 Dec 2026, off by default): the wall's turns from `scallop_from` (mm; 0
+  the whole wall) push out in U-shaped scallops (`scallops` round the wall, `scallop_reach` out,
+  `scallop_shape` the U), printed in the air so they droop as they cool, with `scallop_gap` mm
+  of line on the turn below between them. `scallop_shift` moves them round each turn by that
+  share of a scallop: 50 % sets each turn's between the last's, so they cross; 0 stacks them.
+  `wave` with a bump (an engine option), its own phase, so the crossing follows the spiral.
 - **Brim:** round the first turn, printed before it, the Coil's settings.
 - **Checks:** the wall leaning past the warning; wider than the Ginger's bed.
 - **Export:** the profile turned round, as STEP.

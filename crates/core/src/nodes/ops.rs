@@ -411,6 +411,12 @@ pub(super) fn join(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
 
 pub(super) fn wave(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let (amplitude, count, phase) = (a.field(1)?, a.num(2)?, a.num(3)?);
+    let bump = a.num(4)?;
+    toolpath::check_bump(bump)?;
+    let shape = toolpath::WaveShape {
+        bump,
+        gap: a.field(5)?.as_ref().clone(),
+    };
     let max = ctx.remaining().min(MAX_PATH_POINTS);
     // No wave (an amplitude of 0 everywhere): the geometry as it is, not a point moved or added.
     if amplitude.as_constant() == Some(0.0) {
@@ -425,16 +431,17 @@ pub(super) fn wave(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     }
     let out = match a.get(0)? {
         Value::Toolpath(p) => Value::Toolpath(Rc::new(toolpath::wave_path(
-            p, &amplitude, count, phase, max,
+            p, &amplitude, count, phase, &shape, max,
         )?)),
         Value::Curve(c) => Value::Curve(Rc::new(toolpath::wave_curve(
-            c, &amplitude, count, phase, max,
+            c, &amplitude, count, phase, &shape, max,
         )?)),
         Value::Surface(s) => {
             let mut sections = Vec::with_capacity(s.sections.len());
             for sec in &s.sections {
                 let ring = Curve::new(sec.clone(), s.closed);
-                let waved = toolpath::wave_curve(&ring, &amplitude, count, phase, ctx.remaining())?;
+                let waved =
+                    toolpath::wave_curve(&ring, &amplitude, count, phase, &shape, ctx.remaining())?;
                 ctx.spend(waved.points.len())?;
                 sections.push(waved.points);
             }
