@@ -13,6 +13,18 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - New setting **Bottom** (layers of flat spiral; 0: open, the default) under Start: the Coil's
   bottom, spiralling from the middle out to the foot's first circle, the wall climbing onto it.
   Rust test (`fruit_bowl_tests.rs`); the frozen template copy updated.
+
+## 2026-12-21: the Vessel's scalloped rim (main)
+
+- **Vessel**: "Scalloped rim" group: the last 0 to 10 turns pushed out in U-shaped scallops side
+  by side (count, reach, shape), printed level so they reach out over the edge in the air and
+  droop as they cool (after a reference vase with a looped frill). Made with `wave`: an amplitude
+  field that takes the sine's sign by the angle from the seam turns its in-and-out into |sin|, one
+  scallop per half-wave, so the count is even; the reach grows over the first scalloped turn.
+  Ironing is skipped with scallops. Off by default (same G-code). Test in `vessel_tests.rs`.
+- Open: the sign follows the angle round the axis, the wave the path's own turn: exact on round
+  cross-sections, approximate on long or pointed ones. A test print with the 8 mm nozzle.
+
 ## 2026-12-20: copies on the bed, with prime lines (claude/stoic-rubin-a9kl9m)
 
 - A production run from the Print tab: **Copies** in columns and rows, centre-to-centre spacing

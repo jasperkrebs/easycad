@@ -38,6 +38,12 @@ param flat_top   = true                             "Flat closing turn (off: ope
 param iron       = false                            "Ironing turn: once more round the rim at the top's height, not extruding (drags the last bead smooth)"
 param iron_speed = 100 %   in 10..200               "Ironing speed (× the wall's)"  when iron
 
+group "Scalloped rim"
+param scallop_turns = 0     in 0..10 step 1      "Scalloped turns at the rim (0: none)"
+param scallops      = 16    in 2..60 step 2      "Scallops round the rim"  when scallop_turns
+param scallop_reach = 15 mm in 1..80             "How far they reach out"  when scallop_turns
+param scallop_shape = 60 %  in 20..200           "Shape (less: fuller U, 100 %: round, more: pointed)"  when scallop_turns
+
 group "Bottom"
 param bottom        = "fillet" of ["fillet", "staircase", "zipper", "spiral", "open"] "Bottom"
 param fillet        = 10 mm in 1..100               "Fillet height (bottom into wall)"  when bottom = "fillet"
@@ -167,7 +173,17 @@ band_z   = (band_k + mod(band_j, 2)) * wall_h / bands
 band_l   = band_from + (band_to - band_from) * band_k / max(1, bands - 1)
 lay      = pick(test_bands, graph(band_z, band_l, z), layer)
 layers   = contour(wall, lay, pace: pace, steep: steep, pivot: pivot) |> move(z: raise)
-spiral   = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: lay) |> slow_overhangs(by: slow_down)
+wall_sp  = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: lay) |> slow_overhangs(by: slow_down)
+# The scalloped rim: the last `scallop_turns` turns pushed out in U-shaped scallops side by side,
+# printed level, so they reach out over the edge in the air and droop as they cool. `wave` pushes
+# the line out and in by amplitude × sin(count × the angle from the seam, +Y); an amplitude that
+# takes the sine's sign, by angle, makes every half-wave push out: |sin|, one scallop each, so
+# `scallops` (even) is twice the count. The shape is |sin| to a power, the reach grows over the
+# first scalloped turn.
+sc_s     = sin(scallops / 2 * (atan2(y, x) - 90))
+sc_on    = clamp((z - (wall_h - scallop_turns * layer)) / layer, 0, 1)
+sc_amp   = scallop_reach * sc_on * sc_s / max(abs(sc_s), 0.05) * max(abs(sc_s), 0.05) ^ (scallop_shape - 1)
+spiral   = pick(greater(scallop_turns, 0.5), wave(wall_sp, sc_amp, scallops / 2), wall_sp)
 
 # ---- Bottoms. The fillet's flat part: a spiral from the centre out to where the fillet starts.
 flat     = outline |> scale(x: flat_s, y: flat_s)
@@ -190,7 +206,7 @@ printed  = pick(filleted, rounded, pick(less(index_of(["fillet", "staircase", "z
 # drawn: the rim is drawn a layer lower.)
 rim      = item(layers, -1) |> move(z: -layer)
 ironing  = toolpath(rim, width: line, layer: layer, flow: flow) |> adjust(speed: iron_speed, extrude: 0)
-path     = pick(iron, join([printed, ironing]), printed)
+path     = pick(iron, pick(greater(scallop_turns, 0.5), printed, join([printed, ironing])), printed)
 
 show wall, path
 print path

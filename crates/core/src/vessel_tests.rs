@@ -249,3 +249,68 @@ fn a_waist_arc_that_turns_past_level_is_refused() {
     assert!(e.errors().next().is_some());
     assert!(e.prints.is_empty());
 }
+
+#[test]
+fn the_scalloped_rim_pushes_the_last_turns_out_in_u_shapes() {
+    let v: Vec<(String, Literal)> = vec![
+        ("bottom".to_string(), Literal::Text("open".into())),
+        ("size".to_string(), Literal::Number(30.0)),
+        ("height".to_string(), Literal::Number(60.0)),
+        ("layer".to_string(), Literal::Number(0.6)),
+        ("scallop_turns".to_string(), Literal::Number(2.0)),
+        ("scallops".to_string(), Literal::Number(16.0)),
+        ("scallop_reach".to_string(), Literal::Number(15.0)),
+    ];
+    let e = evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final);
+    assert!(
+        e.errors().next().is_none(),
+        "{:?}",
+        e.errors().collect::<Vec<_>>()
+    );
+    let p = path(&e);
+    let top = p.points.iter().map(|q| q[2]).fold(f64::MIN, f64::max);
+    let r = |q: &[f64; 3]| q[0].hypot(q[1]);
+    // Below the scalloped turns the wall is as it was; in the last turn it only ever goes out,
+    // up to the reach, back to the wall between scallops.
+    let below: Vec<f64> = p
+        .points
+        .iter()
+        .filter(|q| q[2] < top - 1.5)
+        .map(r)
+        .collect();
+    assert!(below.iter().all(|x| (x - 30.0).abs() < 0.05));
+    let last: Vec<f64> = p
+        .points
+        .iter()
+        .filter(|q| q[2] > top - 0.3)
+        .map(r)
+        .collect();
+    let (lo, hi) = last
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
+    assert!(lo > 29.9 && lo < 30.5, "{lo}");
+    assert!((hi - 45.0).abs() < 0.3, "{hi}");
+    // 16 scallops: 16 times out past half the reach in the last whole turn (back from the end).
+    let mut turned = 0.0;
+    let mut last_turn = Vec::new();
+    for w in p.points.windows(2).rev() {
+        let d = (w[1][1].atan2(w[1][0]) - w[0][1].atan2(w[0][0]) + std::f64::consts::PI)
+            .rem_euclid(std::f64::consts::TAU)
+            - std::f64::consts::PI;
+        turned += d.abs();
+        last_turn.push(w[1]);
+        if turned >= std::f64::consts::TAU {
+            break;
+        }
+    }
+    let mut outs = 0;
+    let mut was_out = false;
+    for q in last_turn.iter().rev() {
+        let out = r(q) > 37.5;
+        if out && !was_out {
+            outs += 1;
+        }
+        was_out = out;
+    }
+    assert!((15..=17).contains(&outs), "{outs}");
+}
