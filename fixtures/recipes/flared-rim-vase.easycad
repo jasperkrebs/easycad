@@ -1,0 +1,180 @@
+easycad 0.1
+project "Vessel"
+printer "Ginger G1"
+note "EasyGCode's vessel from general steps: a cross-section that a radius profile resizes up the wall, cross-fading into a rounded star at the top whose inner corners can rise above the rim (a non-planar top). One continuous spiral prints the wall; layers come closer where it leans out, each still extruded for a full layer (the squeeze that holds an overhang)."
+note "The bottom rounds into the wall through a fillet (one line from the centre of the bottom up to the rim), or is filled with rings (staircase, zipper or spiral), or left open."
+
+group "Shape"
+param shape      = "circle" of ["circle", "ellipse", "squircle", "rounded rectangle", "polygon", "star"] "Cross-section"
+param size       = 50 mm   in 5..150                "Size (radius)"
+param aspect     = 0.7     in 0.2..1 step 0.05      "Ellipse, rectangle: width ÷ length"  when shape = ["ellipse", "rounded rectangle"]
+param corner     = 8 mm    in 0..50                 "Rectangle corner radius"  when shape = "rounded rectangle"
+param sides      = 6       in 3..16 step 1          "Polygon sides, star points"  when shape = ["polygon", "star"]
+param star_inner = 50 %    in 10..95                "Star's inner corners"  when shape = "star"
+param squareness = 4       in 1..10 step 0.5        "Squircle exponent"  when shape = "squircle"
+param height     = 237 mm   in 5..400                "Height"
+
+group "Profile (radius × the cross-section)"
+param profile_kind = "waist" of ["spline", "arc", "waist"]  "Profile"
+param bottom_scale = 1     in 0.3..3 step 0.05      "At the bottom"  when profile_kind = "spline"
+param mid_scale    = 0.65     in 0.3..3 step 0.05      "In the middle"  when profile_kind = "spline"
+param mid_at       = 81.5 %  in 5..95                 "Middle point's height"  when profile_kind = "spline"
+param top_scale    = 1.4     in 0.3..3 step 0.05      "At the top"  when profile_kind = "spline"
+param arc_top      = 90 mm in 5..400                "Top radius (the bottom's is the size)"  when profile_kind = ["arc", "waist"]
+param straight     = 0 mm  in 0..400                "Straight up before the arc"  when profile_kind = "arc"
+param arc_start    = -12 deg in -45..80 step 1        "Arc's start angle (0: straight up, more: leaning out)"  when profile_kind = "arc"
+param waist_r      = 35 mm in 5..400                "Waist radius"  when profile_kind = "waist"
+param waist_h      = 169 mm in 1..1000               "Waist height"  when profile_kind = "waist"
+param waist_curve  = "arcs" of ["arcs", "smooth"]   "Curve (arcs: two circles meeting upright at the waist; smooth: two parabolas)"  when profile_kind = "waist"
+
+group "Top"
+param top_star   = false                            "Cross-fade into a rounded star"
+param top_points = 5       in 2..24 step 1          "Star points"  when top_star
+param top_outer  = 35 mm   in 5..200                "Star tips (radius)"  when top_star
+param top_inner  = 18 mm   in 2..200                "Star inner corners (radius)"  when top_star
+param lift       = 0 mm    in 0..25                 "Lift the inner corners at the rim (non-planar)"  when top_star
+param flat_top   = false                             "Flat closing turn (off: open spiral)"
+
+group "Bottom"
+param bottom        = "fillet" of ["fillet", "staircase", "zipper", "spiral", "open"] "Bottom"
+param fillet        = 10 mm in 1..100               "Fillet height (bottom into wall)"  when bottom = "fillet"
+param bottom_layers = 3     in 1..20 step 1         "Bottom layers (ring fills)"  when bottom = ["staircase", "zipper", "spiral"]
+param bottom_extrusion = 100 % in 30..200            "Bottom extrusion (the flat bottom only; the wall stays at 100 %)"  when not bottom = "open"
+param start_extrusion  = 100 % in 10..150            "Wall start extrusion (where the wall leaves the flat bottom; 100 %: no ramp)"  when bottom = "fillet"
+param start_turns      = 1     in 0.25..5 step 0.25  "Wall start ramp length (turns to reach 100 %)"  when bottom = "fillet"
+
+group "Layer test"
+param test_bands = false                            "Layer-height test: the wall in bands, each its own layer height"
+param band_from  = 6 mm   in 0.1..10 step 0.1       "First band's layer height (at the bottom)"  when test_bands
+param band_to    = 8 mm   in 0.1..10 step 0.1       "Last band's layer height (at the rim)"  when test_bands
+param bands      = 3      in 2..10 step 1           "Bands (equal heights, layer heights evenly from first to last)"  when test_bands
+
+group "Print"
+param layer = 4 mm in 0.1..10 step 0.05           "Layer height"
+param line  = 6 mm   in 0.4..12 step 0.1            "Line width"
+param flow  = 125     in 1..500                      "Flow (mm³/s)"
+param steady = false                                "Steady flow in the first turn (faster where the bead is thin, up to the travel speed)"  when not bottom = "fillet"
+param pace  = 86 %   in 0..100                      "Closer layers on overhangs"
+param steep = 0.85   in 0..4 step 0.1         "Steep curve (0: even; more: less when shallow, more when steep)"  when pace
+param pivot = 73 deg in 5..85 step 1          "Steep curve pivot (as set at this lean)"  when steep
+param slow_down = 50 % in 0..100                 "Slow down with it (× the layer squeeze)"  when pace
+
+# ---- The cross-section, its seam at the back (+Y), 240 points so it can blend into the top.
+k_shape  = index_of(["circle", "ellipse", "squircle", "rounded rectangle", "polygon", "star"], shape)
+section0 = pick(less(k_shape, 0.5), circle(size), pick(less(k_shape, 1.5), ellipse(size * aspect, size), pick(less(k_shape, 2.5), superellipse(size, size, squareness), pick(less(k_shape, 3.5), rectangle(2 * size * aspect, 2 * size, corner), pick(less(k_shape, 4.5), polygon(sides, size), star(sides, size, size * star_inner))))))
+outline  = section0 |> rotate(90) |> resample(240)
+
+# The top: the same cross-section, or a rounded star (a closed spline through a star's corners).
+star_top = catmull_rom(vertices(star(top_points, top_outer, top_inner) |> rotate(90)), closed: true) |> resample(240)
+top      = pick(top_star, star_top, outline)
+
+# The wall snaps to whole layers.
+wall_h   = max(1, round(height / layer)) * layer
+
+# ---- The radius profile, read as a table of (height fraction, scale): a spline through the
+# bottom, middle and top scales, or straight up from the bottom (the size) and then one circular
+# arc to the top radius at the rim, leaving at the start angle (from upright, + leaning out). The
+# arc touching that direction and passing through the rim's point is the only one: its curvature
+# is k = 2 (d · n) / |d|², d the chord, n the start direction turned outward-down.
+kind_i   = index_of(["spline", "arc", "waist"], profile_kind)
+is_arc   = greater(kind_i, 0.5)
+is_waist = greater(kind_i, 1.5)
+profile  = catmull_rom([[bottom_scale, 0, 0], [mid_scale, 0, mid_at], [top_scale, 0, 1]])
+z0       = min(straight, wall_h * 0.95)
+d_r      = arc_top - size
+d_z      = wall_h - z0
+k_arc    = 2 * (d_r * cos(arc_start) - d_z * sin(arc_start)) / (d_r ^ 2 + d_z ^ 2)
+k_safe   = pick(less(abs(k_arc), 0.000001), 0.000001, k_arc)
+len_arc  = 2 * asin(clamp(k_safe * sqrt(d_r ^ 2 + d_z ^ 2) / 2, -1, 1)) * pi / 180 / k_safe
+rim_lean = arc_start + k_safe * len_arc * 180 / pi
+arc_ok   = 1 |> require(pick(is_arc * (1 - is_waist), less(rim_lean, 89), 1), "The arc leans past level before the rim: lower the top radius or the start angle, or make the vessel taller")
+u_arc    = series(0, 1, 61) / 60 * len_arc
+pr_r     = size + (cos(arc_start) - cos(arc_start + k_safe * u_arc * 180 / pi)) / k_safe
+pr_z     = z0 + (sin(arc_start + k_safe * u_arc * 180 / pi) - sin(arc_start)) / k_safe
+
+# The waist: from the bottom (the size) in or out to the waist radius at the waist height, upright
+# there, then out or in to the top radius at the rim. "arcs": each stretch one circle, upright
+# at the waist, so the two meet without a kink (a turned or spun profile); its radius
+# R = (d² + L²) / 2d for a stretch that changes the radius by d over L mm of height (d < 0, a
+# belly). A stretch with d > L would turn past level before it got there. "smooth": each stretch
+# a parabola, upright at the waist, r = waist + d (dz / L)².
+w_h      = clamp(waist_h, wall_h * 0.02, wall_h * 0.98)
+d_lo     = size - waist_r
+d_hi     = arc_top - waist_r
+l_lo     = w_h
+l_hi     = wall_h - w_h
+dl_s     = pick(less(abs(d_lo), 0.000001), 0.000001, d_lo)
+dh_s     = pick(less(abs(d_hi), 0.000001), 0.000001, d_hi)
+r_lo     = (dl_s ^ 2 + l_lo ^ 2) / (2 * dl_s)
+r_hi     = (dh_s ^ 2 + l_hi ^ 2) / (2 * dh_s)
+arcs     = less(index_of(["arcs", "smooth"], waist_curve), 0.5)
+w_ok     = 1 |> require(pick(is_waist * arcs, less(abs(d_lo), l_lo) * less(abs(d_hi), l_hi), 1), "An arc turns past level before it reaches its end: bring the waist radius closer to the bottom's and the top's, or move the waist (or make the vessel taller)")
+wz       = series(0, 1, 121) / 120 * wall_h
+below    = less(wz, w_h)
+w_dz     = abs(wz - w_h)
+w_r_lo   = waist_r + r_lo - r_lo / abs(r_lo) * sqrt(max(0, r_lo ^ 2 - w_dz ^ 2))
+w_r_hi   = waist_r + r_hi - r_hi / abs(r_hi) * sqrt(max(0, r_hi ^ 2 - w_dz ^ 2))
+w_p_lo   = waist_r + d_lo * (w_dz / l_lo) ^ 2
+w_p_hi   = waist_r + d_hi * (w_dz / l_hi) ^ 2
+w_r      = arcs * (below * w_r_lo + (1 - below) * w_r_hi) + (1 - arcs) * (below * w_p_lo + (1 - below) * w_p_hi)
+prof_h   = pick(is_waist, wz / wall_h * w_ok, pick(is_arc, flatten([[0], pr_z / wall_h * arc_ok]), sample(z, vertices(profile))))
+prof_s   = pick(is_waist, w_r / size, pick(is_arc, flatten([[1], pr_r / size]), sample(x, vertices(profile))))
+b_scale  = pick(is_arc, 1, bottom_scale)
+
+# ---- The fillet: the bottom, scaled down, rounds into the wall along a quarter circle (tilted to
+# meet a wall that leans), starting flat on the first layer.
+filleted = less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 0.5)
+fillet_h = min(fillet, (wall_h - layer) * 0.95)
+reach    = item(bounds(sqrt(sample(x, vertices(outline)) ^ 2 + sample(y, vertices(outline)) ^ 2)), 1) * b_scale
+flat_s   = max(0.05 * b_scale, b_scale - fillet_h / reach)
+end_h    = (layer + fillet_h) / wall_h
+end_s    = graph(prof_h, prof_s, end_h)
+end_lean = max(0, atan2((graph(prof_h, prof_s, min(1, end_h + 0.01)) - graph(prof_h, prof_s, max(0, end_h - 0.01))) * reach / b_scale, 0.02 * wall_h))
+phi_max  = 90 - min(end_lean, 85)
+arc_r    = fillet_h / max(0.000001, 1 - cos(phi_max))
+fz       = series(0, 1, 25) / 24 * fillet_h
+fs       = flat_s + (end_s - flat_s) * sin(acos(clamp(1 - fz / arc_r, -1, 1))) / max(0.000001, sin(phi_max))
+fillet_sections = tween(outline, top, (layer + fz) / wall_h) |> scale(x: fs, y: fs) |> move(z: layer + fz)
+
+# ---- The wall: the cross-section blending into the top and resized by the profile, up to the rim.
+wall_t   = series(0, 1, 41) / 40
+from_h   = pick(filleted, layer + fillet_h, 0)
+wall_f   = (from_h + wall_t * (wall_h - from_h)) / wall_h
+wall_s   = graph(prof_h, prof_s, wall_f)
+sections = tween(outline, top, wall_f) |> scale(x: wall_s, y: wall_s) |> move(z: wall_f * wall_h)
+wall     = loft(pick(filleted, flatten([fillet_sections, item(sections, series(1, 1, 40))]), sections))
+
+# Layers, closer where the wall leans out; then the star's inner corners lifted, more towards the
+# rim (by their place around the star).
+top_pts  = vertices(star_top)
+top_ang  = mod(atan2(sample(y, top_pts), sample(x, top_pts)) - 89.999, 360) - 0.001
+top_w    = clamp((top_outer - sqrt(sample(x, top_pts) ^ 2 + sample(y, top_pts) ^ 2)) / max(0.001, top_outer - top_inner), 0, 1)
+raise    = pick(top_star, lift * clamp(z / wall_h, 0, 1) * graph(top_ang, top_w, mod(atan2(y, x) - 89.999, 360) - 0.001), 0)
+# With the layer test, the wall's layer height steps up band by band (a graph with each band's
+# edges doubled is a staircase of height), each layer extruded for its own height.
+band_j   = series(0, 1, 2 * bands)
+band_k   = floor(band_j / 2)
+band_z   = (band_k + mod(band_j, 2)) * wall_h / bands
+band_l   = band_from + (band_to - band_from) * band_k / max(1, bands - 1)
+lay      = pick(test_bands, graph(band_z, band_l, z), layer)
+layers   = contour(wall, lay, pace: pace, steep: steep, pivot: pivot) |> move(z: raise)
+spiral   = spiralize(layers, width: line, flow: flow, flat_top: flat_top, ramp: pick(filleted, false, true), steady_start: steady) |> bead(layer: lay) |> slow_overhangs(by: slow_down)
+
+# ---- Bottoms. The fillet's flat part: a spiral from the centre out to where the fillet starts.
+flat     = outline |> scale(x: flat_s, y: flat_s)
+centre_out = link_rings(reverse(rings(flat, line)), "spiral", line)
+# The wall leaves the flat bottom at full extrusion with almost no gap under it (the fillet
+# carries on from the printed bottom), so its first turn can lay more than there's room for at
+# the seam's angle. `start_extrusion` starts it lower (or higher) and ramps it to 100 % over
+# `start_turns` turns, by height above the bottom.
+ramp_in  = clamp((z - layer) / (start_turns * layer), 0, 1)
+started  = spiral |> adjust(extrude: start_extrusion + (1 - start_extrusion) * ramp_in)
+rounded  = join([toolpath(centre_out, width: line, layer: layer, flow: flow) |> adjust(extrude: bottom_extrusion), started])
+# Ring fills one line inside the wall, stacked; then the wall from the bed.
+style    = pick(filleted, "staircase", pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), bottom, "staircase"))
+fill     = link_rings(rings(offset(outline |> scale(x: b_scale, y: b_scale), -line), line), style, line)
+ringed   = join([toolpath(fill, width: line, layer: layer, flow: flow) |> adjust(extrude: bottom_extrusion) |> stack(bottom_layers, lift: 0), spiral])
+path     = pick(filleted, rounded, pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), ringed, spiral))
+
+show wall, path
+print path

@@ -2508,9 +2508,21 @@ pub static NODES: &[Node] = &[
                 "waves per turn (toolpath, spiral) or per loop (curve)",
             ),
             opt("phase", "Number", 0.0, "shift, in waves"),
+            opt(
+                "bump",
+                "Number",
+                0.0,
+                "0: the sine, in and out; more: every half-wave a bump pushing only out, sin^bump along it",
+            ),
+            opt(
+                "gap",
+                "Number | Field",
+                0.0,
+                "with bump: a share of each half-wave (0 to 0.9) left flat round its ends",
+            ),
         ],
         output: GEOMETRY,
-        doc: "Pushes points in and out sideways in a sine wave. On a toolpath, whole counts stack into straight ribs, a fraction makes each layer shift (0.5 alternates, for a weave).",
+        doc: "Pushes points in and out sideways in a sine wave. On a toolpath, whole counts stack into straight ribs, a fraction makes each layer shift (0.5 alternates, for a weave). With `bump`, every half-wave pushes only out, a bump sin^bump along it with `gap` of it flat round its ends: scallops held on the line between them; a fractional count shifts them every turn, so they cross.",
         run: Run::Op(wave),
     },
 ];

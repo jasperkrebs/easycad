@@ -5,7 +5,8 @@ narrow stepped foot. For the Ginger G1. Built from the steps EasyCAD has: the La
 mode with overhang compensation, the Coil's drawing tool, start and brim. No new engine step.*
 
 One continuous line in vase mode: up the foot, in to the waist, out over the dish to the rim.
-Open through the middle (the hollow foot shows through). The printed layers are its rings.
+Open through the middle (the hollow foot shows through), or closed underneath with a bottom. The
+printed layers are its rings.
 
 The default (500 mm across, 120 mm tall, a 170 mm foot, a 54 mm waist; 6 × 2.5 mm, 120 mm³/s):
 96 layers, about 1,000 cm³ of plastic (roughly 1.2 kg), about 2 h 20 min. Its dish leans about 76–77° from upright at
@@ -42,6 +43,21 @@ The profile (`profile`) is drawn in the settings window with the Coil's drawing 
   fan at its own level (the wall's elsewhere, off below `fan_from`).
 - **Start:** a flat first ring on the bed (its own height and extrusion) with the spiral climbing
   onto it, or the spiral ramping up from the bed with a steady pellet start; the Coil's.
+- **Bottom:** open (the default: the flat ring or the ramp above), or a **fillet**, the Vessel's:
+  a spiral from the middle out to `fillet` mm inside the foot, `first_h` on the bed, then the
+  wall from its edge at the same height, rounding up along a quarter circle (tilted to meet a
+  foot that leans out) into the drawn profile `fillet` up. One line from the middle of the
+  bottom to the rim, no travel. Within the fillet the drawn profile is replaced: a foot that
+  flares out at the base (the default's 82 → 74 mm over 10 mm) loses the flare, so a smaller
+  fillet keeps more of it. No layer-height compensation in the fillet (it steps out a turn at a
+  time, a full layer each), and its lean isn't counted for the overhang warning. (21 Dec: first
+  stacked layers of flat spiral, then rings; both left gaps or steps under the wall's first turn.)
+- **Scallops** (since 21 Dec 2026, off by default): the wall's turns from `scallop_from` (mm; 0
+  the whole wall above its first turn or the fillet) push out in U-shaped scallops (`scallops` round the wall, `scallop_reach` out,
+  `scallop_shape` the U), printed in the air so they droop as they cool, with `scallop_gap` mm
+  of line on the turn below between them. `scallop_shift` moves them round each turn by that
+  share of a scallop: 50 % sets each turn's between the last's, so they cross; 0 stacks them.
+  `wave` with a bump (an engine option), its own phase, so the crossing follows the spiral.
 - **Brim:** round the first turn, printed before it, the Coil's settings.
 - **Checks:** the wall leaning past the warning; wider than the Ginger's bed.
 - **Export:** the profile turned round, as STEP.

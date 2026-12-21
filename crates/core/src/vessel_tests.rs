@@ -249,3 +249,128 @@ fn a_waist_arc_that_turns_past_level_is_refused() {
     assert!(e.errors().next().is_some());
     assert!(e.prints.is_empty());
 }
+
+#[test]
+fn the_scalloped_rim_reshapes_the_last_turns_at_full_reach_with_the_closing_turn_on_top() {
+    let v: Vec<(String, Literal)> = vec![
+        ("bottom".to_string(), Literal::Text("open".into())),
+        ("size".to_string(), Literal::Number(30.0)),
+        ("height".to_string(), Literal::Number(60.0)),
+        ("layer".to_string(), Literal::Number(0.6)),
+        ("scallop_turns".to_string(), Literal::Number(1.0)),
+        ("scallops".to_string(), Literal::Number(16.0)),
+        ("scallop_reach".to_string(), Literal::Number(15.0)),
+        ("scallop_gap".to_string(), Literal::Number(4.0)),
+        ("iron".to_string(), Literal::Bool(true)),
+    ];
+    let e = evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final);
+    assert!(
+        e.errors().next().is_none(),
+        "{:?}",
+        e.errors().collect::<Vec<_>>()
+    );
+    let p = path(&e);
+    let r = |q: &[f64; 3]| q[0].hypot(q[1]);
+    let top = p.points.iter().map(|q| q[2]).fold(f64::MIN, f64::max);
+    // The vase keeps its height; it carries on round to its last turn.
+    assert!((top - 60.0).abs() < 1e-6, "{top}");
+    let printing: Vec<usize> = (0..p.points.len())
+        .filter(|&i| !p.travel[i] && p.flow[i] > 0.0)
+        .collect();
+    // Until the scallops start the wall is as it was; from the first point pushed out, the
+    // scallops are at their full reach within one scallop's share of the turn.
+    let first = printing
+        .iter()
+        .copied()
+        .find(|&i| r(&p.points[i]) > 30.1)
+        .expect("scallops");
+    assert!(
+        p.points[first][2] > top - 2.0 * 0.6,
+        "{}",
+        p.points[first][2]
+    );
+    let share = 2.0 * std::f64::consts::PI * 30.0 / 16.0;
+    let mut along = 0.0;
+    let mut reached = false;
+    for w in printing.windows(2).filter(|w| w[0] >= first) {
+        let (a, b) = (p.points[w[0]], p.points[w[1]]);
+        along += (a[0] - b[0]).hypot(a[1] - b[1]);
+        if r(&b) > 44.5 {
+            reached = true;
+            break;
+        }
+    }
+    assert!(reached && along < 2.5 * share + 30.0, "{along}");
+    // Every turn after that has its scallops: only out, to the reach, back to the wall.
+    let after: Vec<f64> = printing
+        .iter()
+        .filter(|&&i| i > first)
+        .map(|&i| r(&p.points[i]))
+        .collect();
+    let (lo, hi) = after
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
+    assert!(lo > 29.9 && (hi - 45.0).abs() < 0.3, "{lo} {hi}");
+    // The closing turn (level on top, its extrusion ramping down) follows the scallops, and so
+    // does the ironing after it.
+    let closing: Vec<f64> = printing
+        .iter()
+        .filter(|&&i| (p.points[i][2] - top).abs() < 1e-6)
+        .map(|&i| r(&p.points[i]))
+        .collect();
+    assert!(closing.iter().any(|x| *x > 44.5));
+    let ironing: Vec<f64> = (0..p.points.len())
+        .filter(|&i| !p.travel[i] && p.flow[i] == 0.0 && (p.points[i][2] - top).abs() < 1e-6)
+        .map(|i| r(&p.points[i]))
+        .collect();
+    assert!(ironing.len() > 100);
+    assert!(ironing.iter().any(|x| *x > 44.5));
+    assert!(ironing.iter().all(|x| *x > 29.9 && *x < 45.3));
+}
+
+#[test]
+fn ironing_can_run_lower_than_the_top() {
+    let run = |drop: f64| {
+        let v: Vec<(String, Literal)> = vec![
+            ("bottom".to_string(), Literal::Text("open".into())),
+            ("height".to_string(), Literal::Number(60.0)),
+            ("layer".to_string(), Literal::Number(2.0)),
+            ("line".to_string(), Literal::Number(4.0)),
+            ("iron".to_string(), Literal::Bool(true)),
+            ("iron_drop".to_string(), Literal::Number(drop)),
+        ];
+        evaluate(&set_values(TEMPLATE, &v).unwrap(), Quality::Final)
+    };
+    // The ironing's height: its moves that don't extrude, after the last that does.
+    let ironing_z = |e: &Evaluation| -> Vec<f64> {
+        let p = path(e);
+        let last = (0..p.points.len())
+            .rev()
+            .find(|&i| !p.travel[i] && p.flow[i] > 0.0)
+            .unwrap_or(0);
+        ((last + 1)..p.points.len())
+            .filter(|&i| !p.travel[i])
+            .map(|i| p.points[i][2])
+            .collect()
+    };
+    let plain = ironing_z(&run(0.0));
+    let lower = ironing_z(&run(1.5));
+    let capped = ironing_z(&run(5.0));
+    assert!(plain.len() > 50 && lower.len() == plain.len());
+    assert!(
+        plain.iter().all(|z| (z - 60.0).abs() < 1e-6),
+        "{:?}",
+        plain.first()
+    );
+    assert!(
+        lower.iter().all(|z| (z - 58.5).abs() < 1e-6),
+        "{:?}",
+        lower.first()
+    );
+    // Never more than a layer below the top.
+    assert!(
+        capped.iter().all(|z| (z - 58.0).abs() < 1e-6),
+        "{:?}",
+        capped.first()
+    );
+}

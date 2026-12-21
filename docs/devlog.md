@@ -7,6 +7,93 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+
+
+
+
+## 2026-12-21: the Fruit bowl's bottom is the Vessel's fillet (Brunos-branch)
+
+- Bottom is now open or a fillet, as the Vessel's: a spiral out to `fillet` inside the foot, the
+  wall carrying on from its edge and rounding up into the drawn profile. Replaces the layered
+  bottom (spiral, then rings: a crescent, then steps, a hole in the middle and printed steps
+  between layers). Rust test: one line, the bottom out to the fillet, the wall meeting the
+  drawn profile at the fillet's top.
+- Open: the editor draws the drawn profile, not the fillet.
+## 2026-12-21: the Fruit bowl's bottom reaches the foot all round (Brunos-branch)
+
+- The bottom's layers are rings linked into one line (staircase), not a spiral: the spiral's
+  last loop ran in by up to a line, leaving a crescent under the wall's first turn. Scallops
+  never start before the wall's first turn is down. Rust test.
+- Open: the Coil's bottom is still a spiral, with the same crescent (its tests count on it).
+## 2026-12-21: the Vessel's ironing can run lower (main)
+
+- **Vessel**: "Ironing lower by" (mm, 0 to 20, at most a layer): the ironing turn runs that far
+  below the top, to reach a closing bead that sagged (Bruno's 8 mm layers: the nozzle passed
+  over it, so the wipe at the end didn't work). 0 is as before. Test in `vessel_tests.rs`.
+
+## 2026-12-21: the Fruit bowl takes taller, wider beads (Brunos-branch)
+
+- Line width up to 20 mm, layer height and first layer up to 12 mm (were 12 and 6), the brim's
+  to match: for the 8 mm nozzle. Rust test at 12 × 10 mm with a bottom and scallops.
+
+## 2026-12-21: the scallops reshape the vase's last turns again, at full reach (main)
+
+- **Vessel**, Scalloped rim (Bruno: the vase must carry on at the same bead and height, only the
+  last layer's shape changing, the closing turn and ironing on top of the scallops): the
+  scallops are the wall's last `scallop_turns` turns again, but at full reach from the layer seam
+  where they start (the spiral passes its seam half way between two layers' heights, found from
+  the contour's layers), not growing in. The closing turn and the ironing follow them (the
+  ironing waves the rim curve). The level layers on top and the separate plain cap layer are
+  gone. Off, the G-code is unchanged.
+
+## 2026-12-21: the Fruit bowl's scallops cross, from any height; one line from the bottom (Brunos-branch)
+
+- `wave` gets `bump` and `gap`: every half-wave a bump pushing only out (sin^bump), a share of it
+  flat round its ends; with a fractional count they move round every turn. Engine test.
+- Fruit bowl: Scallops (replacing the rim's turn count) from a height up, `scallop_shift` per
+  turn (50 %: crossing). The bottom's layers alternate out and in, the wall's seam at +X and
+  every part linked: no travel from the middle of the bottom into the wall.
+- Open: whether crossing scallops in the air hold on the G1; the printed step between bottom
+  layers (a vertical move in the middle or at the foot) may leave a small blob.
+
+## 2026-12-21: the scallops as level layers on top, and a closing layer (main)
+
+- **Vessel**, Scalloped rim: the scallops are now level layers on top of the rim (the wall's top
+  contour, waved), each at full reach from its first scallop, instead of the wall's last turns
+  growing into them. "One plain layer on top of the scallops" adds a level layer over them whose
+  extrusion ramps down to nothing round the turn. Each layer is one line; the nozzle steps up at
+  the seam between the wall and the scallops. The vessel grows by those layers. Off, the G-code
+  is unchanged.
+
+## 2026-12-21: the Fruit bowl's scalloped rim (Brunos-branch)
+
+- The Vessel's scalloped rim on the Fruit bowl (group Scalloped rim, off by default): the last
+  turns pushed out in U-shaped scallops over the rim. Rust test; frozen copy updated.
+
+## 2026-12-21: the Fruit bowl can have a bottom (Brunos-branch)
+
+- New setting **Bottom** (layers of flat spiral; 0: open, the default) under Start: the Coil's
+  bottom, spiralling from the middle out to the foot's first circle, the wall climbing onto it.
+  Rust test (`fruit_bowl_tests.rs`); the frozen template copy updated.
+
+## 2026-12-21: the scalloped rim runs along the wall between scallops (main)
+
+- **Vessel**, Scalloped rim: "Along the wall between scallops" (mm, default 10): between each
+  two scallops the line runs that far along the wall, on the turn below, holding each scallop
+  and keeping it apart from the next. The amplitude is now the wanted push divided by the sine:
+  0 for the gap, then |sin| to the shape's power over the rest of each share.
+
+## 2026-12-21: the Vessel's scalloped rim (main)
+
+- **Vessel**: "Scalloped rim" group: the last 0 to 10 turns pushed out in U-shaped scallops side
+  by side (count, reach, shape), printed level so they reach out over the edge in the air and
+  droop as they cool (after a reference vase with a looped frill). Made with `wave`: an amplitude
+  field that takes the sine's sign by the angle from the seam turns its in-and-out into |sin|, one
+  scallop per half-wave, so the count is even; the reach grows over the first scalloped turn.
+  Ironing is skipped with scallops. Off by default (same G-code). Test in `vessel_tests.rs`.
+- Open: the sign follows the angle round the axis, the wave the path's own turn: exact on round
+  cross-sections, approximate on long or pointed ones. A test print with the 8 mm nozzle.
+
 ## 2026-12-21: copies centred, and a prime line leads straight into its copy (claude/stoic-rubin-a9kl9m)
 
 - The copies' grid is centred on the recipe's origin (the middle of the copies sits where the
@@ -96,6 +183,47 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Tested in Chromium with iPhone emulation (smoke test: the panels reach the bottom, the grip
   shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
 
+
+## 2026-12-21: The vessel's ironing turn (recipe-developer)
+
+- Top → "Ironing turn" (off by default) and "Ironing speed": after the closing turn or the open
+  spiral's end, one more turn round the rim at the top's height, nothing extruded, straight on
+  from the seam. From existing steps (`toolpath` of the top layer, `adjust(extrude: 0)`,
+  `join`). Rust test: the print unchanged up to there, then one full flat turn, no plastic, no
+  travel, with the closing turn on and off.
+
+## 2026-12-20: A flared rim's last turn paced like the rest (recipe-developer)
+
+- `contour` with `pace` read the wall's lean a little above and below each step; past the top
+  the seam stops moving, so near the rim the lean read as upright and the last step got a whole
+  layer. On a rim flaring far out (the owner's tall vase: a waist arc to 90 mm, ~80° at the
+  rim) the last turn then jumped 13 mm out and 4 mm up in one go, faster, at some top radii and
+  not others (whether the second-last layer landed close under the rim). The lean is now read
+  inside the surface at both ends (`surface.rs`, `stepped_contour`). The approved prints'
+  G-code is unchanged. Rust test: cones from 60° to 80°, every layer paced alike.
+- Checked over the owner's second flared vase (`fixtures/recipes/flared-rim-vase.easycad`) at
+  every height, top radius, waist, layer, pace, steep curve, pivot, size, line and fillet the
+  recipe accepts: every turn steps out evenly to the rim (pace 0 spreads its turns as the rim
+  flares, as unpaced layers do). A Rust test sweeps its height, top radius and pace.
+
+## 2026-12-20: The vessel's profile drawn as a curve (recipe-developer)
+
+- The Vessel's Profile has a fourth choice, "curve": its `curve` setting (rows of height 0..1,
+  radius, how the curve passes) drawn with handles in the settings window, the Fruit bowl's
+  editor (`web/js/vessel.js`): drag, double-click to add or remove, corners and tangents, red
+  where the wall leans past 55°. The recipe reads it with `table_graph`, the bottom and fillet
+  follow its first row. The default stays "spline". Rust test (the wall's radius follows the
+  rows, three bottoms) and a smoke-test check that the editor shows.
+
+## 2026-12-15: The part fan on where the wall starts (recipe-developer)
+
+- A new printer setting, "Part fan on where the wall starts" (`fanAtWall`, Rust
+  `Profile::fan_at_wall`), on by default: the automatic fan comes on just before a vase wall's
+  first climbing move, so a wall straight off the bed (the vessel's open bottom, a thread after
+  its brim) gets it from its first move instead of after its first turn. Flat bottoms got it
+  there already; ring-fill bottoms in layers keep it after their first layer. Off: EasyGCode's
+  way, which the golden tests keep. The approved prints' G-code is unchanged. Rust test over
+  the vessel's five bottoms.
 
 ## 2026-12-15: The log spiral follows the bulb; printer settings in the settings file (recipe-developer)
 
