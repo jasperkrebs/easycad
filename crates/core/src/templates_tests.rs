@@ -403,3 +403,88 @@ fn a_flared_rim_steps_evenly_to_the_top_at_every_setting() {
         }
     }
 }
+
+/// The vessel's ironing turn: the same print, then once round the rim at the top's height with
+/// nothing extruded, straight on from where the spiral ended (no travel), after the flat
+/// closing turn or the open spiral's end.
+#[test]
+fn the_vessels_ironing_turn_follows_the_rim_without_extruding() {
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/templates/vessel.easycad"),
+    )
+    .unwrap();
+    let profile = Profile {
+        center: [500.0, 500.0],
+        include_start_end: false,
+        ..Profile::default()
+    };
+    let num = |l: &str, k: char| -> Option<f64> {
+        l.split(' ').find_map(|w| w.strip_prefix(k)?.parse().ok())
+    };
+    for flat in ["true", "false"] {
+        let base = src.replace(
+            "param flat_top   = true ",
+            &format!("param flat_top   = {flat} "),
+        );
+        let ironed = base.replace("param iron       = false", "param iron       = true");
+        let g = |text: &str| {
+            let e = evaluate(text, Quality::Final);
+            let errors: Vec<String> = e.errors().map(|d| d.message.clone()).collect();
+            assert!(errors.is_empty(), "{errors:?}");
+            String::from_utf8(make(&e, Which::Print(0), &profile).unwrap().bytes).unwrap()
+        };
+        let moves = |gc: &str| -> Vec<String> {
+            gc.lines()
+                .filter(|l| l.starts_with("G0") || l.starts_with("G1"))
+                .map(String::from)
+                .collect()
+        };
+        let (a, b) = (moves(&g(&base)), moves(&g(&ironed)));
+        assert!(
+            b.len() > a.len() + 100,
+            "flat {flat}: {} more moves",
+            b.len() - a.len()
+        );
+        // The print itself unchanged.
+        assert_eq!(a[..], b[..a.len()], "flat {flat}");
+        let top = a.iter().filter_map(|l| num(l, 'Z')).fold(0.0, f64::max);
+        let last = &a[a.len() - 1];
+        let (x0, y0) = (num(last, 'X').unwrap(), num(last, 'Y').unwrap());
+        // Then one turn: printing moves only (no travel or hop), flat at the top, no plastic,
+        // back round to where it started.
+        let extra = &b[a.len()..];
+        let mut turned = 0.0f64;
+        let mut prev = (y0 - 500.0).atan2(x0 - 500.0);
+        for l in extra {
+            assert!(
+                l.starts_with("G1 "),
+                "flat {flat}: {l}\nend of print: {:?}\nironing: {:?}",
+                &a[a.len() - 3..],
+                &extra[..4.min(extra.len())]
+            );
+            assert!(num(l, 'E').unwrap_or(0.0).abs() < 1e-9, "flat {flat}: {l}");
+            assert!(
+                (num(l, 'Z').unwrap() - top).abs() < 1e-3,
+                "flat {flat}: {l} (top {top})"
+            );
+            let a = (num(l, 'Y').unwrap() - 500.0).atan2(num(l, 'X').unwrap() - 500.0);
+            let mut d = a - prev;
+            if d > std::f64::consts::PI {
+                d -= std::f64::consts::TAU;
+            } else if d < -std::f64::consts::PI {
+                d += std::f64::consts::TAU;
+            }
+            turned += d;
+            prev = a;
+        }
+        assert!(
+            (turned.abs() - std::f64::consts::TAU).abs() < 0.05,
+            "flat {flat}: turned {turned}"
+        );
+        let end = extra.last().unwrap();
+        assert!(
+            (num(end, 'X').unwrap() - x0).abs() < 0.01
+                && (num(end, 'Y').unwrap() - y0).abs() < 0.01
+        );
+    }
+}

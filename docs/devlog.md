@@ -89,6 +89,14 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   shrinks the view and a double tap brings it back). Open: not yet seen on the owner's iPhone.
 
 
+## 2026-12-21: The vessel's ironing turn (recipe-developer)
+
+- Top → "Ironing turn" (off by default) and "Ironing speed": after the closing turn or the open
+  spiral's end, one more turn round the rim at the top's height, nothing extruded, straight on
+  from the seam. From existing steps (`toolpath` of the top layer, `adjust(extrude: 0)`,
+  `join`). Rust test: the print unchanged up to there, then one full flat turn, no plastic, no
+  travel, with the closing turn on and off.
+
 ## 2026-12-20: A flared rim's last turn paced like the rest (recipe-developer)
 
 - `contour` with `pace` read the wall's lean a little above and below each step; past the top

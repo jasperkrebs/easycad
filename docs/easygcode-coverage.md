@@ -124,6 +124,12 @@ remove one. The recipe reads it with `table_graph` and scales the cross-section 
 revolved for a circle and follows any other cross-section; the bottom and the fillet start from
 its first row. The size setting is hidden then (the curve's radii are the vessel's).
 
+Also beyond EasyGCode, an **ironing turn** (Top, "Ironing turn", since 21 Dec 2026): after the
+flat closing turn, or the open spiral's end, the rim once more at the top's height with nothing
+extruded (`adjust(extrude: 0)` on the top layer's outline, `join`ed on straight from the seam,
+no travel), at "Ironing speed" × the wall's speed: the nozzle drags any excess along the last
+bead and smooths the top. A lifted star top is followed as it rises and falls.
+
 ## Container (template since 19 Oct, as a salt & pepper shaker)
 
 Two prints from one window (`print base`, `print lid`): each part gets its own estimate, checks

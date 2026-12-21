@@ -35,6 +35,8 @@ param top_outer  = 35 mm   in 5..200                "Star tips (radius)"  when t
 param top_inner  = 18 mm   in 2..200                "Star inner corners (radius)"  when top_star
 param lift       = 0 mm    in 0..25                 "Lift the inner corners at the rim (non-planar)"  when top_star
 param flat_top   = true                             "Flat closing turn (off: open spiral)"
+param iron       = false                            "Ironing turn: once more round the rim at the top's height, not extruding (drags the last bead smooth)"
+param iron_speed = 100 %   in 10..200               "Ironing speed (× the wall's)"  when iron
 
 group "Bottom"
 param bottom        = "fillet" of ["fillet", "staircase", "zipper", "spiral", "open"] "Bottom"
@@ -181,7 +183,14 @@ rounded  = join([toolpath(centre_out, width: line, layer: layer, flow: flow) |> 
 style    = pick(filleted, "staircase", pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), bottom, "staircase"))
 fill     = link_rings(rings(offset(outline |> scale(x: b_scale, y: b_scale), -line), line), style, line)
 ringed   = join([toolpath(fill, width: line, layer: layer, flow: flow) |> adjust(extrude: bottom_extrusion) |> stack(bottom_layers, lift: 0), spiral])
-path     = pick(filleted, rounded, pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), ringed, spiral))
+printed  = pick(filleted, rounded, pick(less(index_of(["fillet", "staircase", "zipper", "spiral", "open"], bottom), 3.5), ringed, spiral))
+# Ironing: after the closing turn (or the open spiral's end), the rim once more at the top's
+# height with nothing extruded, from where the spiral ended (the seam), so the nozzle drags any
+# excess along the last bead and smooths the top. (`toolpath` prints a curve a layer above where it's
+# drawn: the rim is drawn a layer lower.)
+rim      = item(layers, -1) |> move(z: -layer)
+ironing  = toolpath(rim, width: line, layer: layer, flow: flow) |> adjust(speed: iron_speed, extrude: 0)
+path     = pick(iron, join([printed, ironing]), printed)
 
 show wall, path
 print path
