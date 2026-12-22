@@ -336,6 +336,7 @@ mod tests {
                 inward: 2.0,
                 retract: 3.0,
                 retract_speed: 40.0,
+                ..Default::default()
             },
             copies: crate::copies::Copies {
                 columns: 2.0,

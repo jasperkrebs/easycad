@@ -12,6 +12,16 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-22: a print can end by snapping off (end-snap)
+
+- **End** settings (Print tab, every recipe): after the coast and the retract, **then lift
+  slowly** (at a lift speed), **wait there**, **snap off, onwards** (level at the travel speed, the
+  way the line was going). For a vase whose line stops at its full thickness instead of ramping
+  down (Bruno: the ramp drooped out at its end). All 0: the G-code is unchanged. A straight lift
+  that lays nothing is left alone by the minimum layer time.
+- Open: a test on the G1 (how much to retract, how long to wait, whether the neck breaks clean);
+  its `max_extrude_only_distance`, which caps the retract.
+
 ## 2026-12-21: the Fruit bowl's fillet carries straight on from the bottom (Brunos-branch)
 
 - `vase_revolve` gets `ramp` (default true): false leaves out the ramp turn, the first turn

@@ -67,7 +67,13 @@ pub fn min_layer_time(path: &Toolpath, c: &Cooling) -> Result<Toolpath, String> 
         return Ok(out);
     }
     let n = path.points.len();
-    let travel = |i: usize| i == 0 || path.travel.get(i).copied().unwrap_or(true);
+    // A straight lift that lays nothing (the slow one at a print's end) keeps its own speed, like
+    // a travel.
+    let dry_lift = |i: usize| {
+        path.flow.get(i).is_some_and(|&f| f == 0.0)
+            && dist_xy(path.points[i - 1], path.points[i]) < 1e-9
+    };
+    let travel = |i: usize| i == 0 || path.travel.get(i).copied().unwrap_or(true) || dry_lift(i);
     // The time each point is reached, at the path's own speeds.
     let travel_speed = if c.travel_speed > 0.0 {
         c.travel_speed
@@ -475,5 +481,28 @@ mod tests {
             assert!(w >= last - 1e-9, "never shorter for a longer layer: {t}");
             last = w;
         }
+    }
+
+    #[test]
+    fn a_slow_lift_that_lays_nothing_keeps_its_speed() {
+        let e = crate::eval::evaluate(
+            "a = circle(10)\nwall = loft([a, a |> move(z: 10)])\np = spiralize(contour(wall, 2), width: 4, flow: 20)\nprint p\n",
+            crate::eval::Quality::Final,
+        );
+        let f = crate::finish::Finish {
+            lift: 5.0,
+            ..Default::default()
+        };
+        let path = crate::finish::finish(&e.prints[0].path, &f).unwrap();
+        let c = Cooling {
+            min: 600.0,
+            ease: 600.0,
+            slowest: 0.5,
+            travel_speed: 100.0,
+        };
+        let slowed = min_layer_time(&path, &c).unwrap();
+        let last = path.points.len() - 1;
+        assert_eq!(slowed.speed[last], path.speed[last]);
+        assert!(slowed.speed[last - 1] < path.speed[last - 1]);
     }
 }

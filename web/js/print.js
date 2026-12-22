@@ -22,7 +22,7 @@ const EASYGCODE = {
   // Copies on the bed, one after another (crates/core/src/copies.rs); 1 × 1: the print.
   copies: { columns: 1, rows: 1, x: 200, y: 200, stagger: 0, byColumns: false, clearance: 20, primeLength: 0, primeX: 0, primeY: -100, primeFlow: 0, primeFirst: false },
   // How each print (each copy) ends (crates/core/src/finish.rs); all 0: as the recipe ends it.
-  finish: { coast: 0, wipe: 0, exit: 0, rise: 0, inward: 0, retract: 0, retractSpeed: 50 },
+  finish: { coast: 0, wipe: 0, exit: 0, rise: 0, inward: 0, retract: 0, retractSpeed: 50, lift: 0, liftSpeed: 2, wait: 0, snap: 0 },
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
   // The part fan on where the wall starts climbing off the bottom, not after the first layer
   // (EasyGCode's way, which takes the wall's first turn with it).
@@ -237,6 +237,10 @@ const FIELDS = [
   { key: 'finish.inward', label: 'End: exit drifts inward (negative: out)', unit: 'mm', min: -1000, max: 1000, not: 'robot' },
   { key: 'finish.retract', label: 'End: retract (0: none)', unit: 'mm³', min: 0, max: 1000, not: 'robot' },
   { key: 'finish.retractSpeed', label: 'End: retract speed', unit: 'mm³/s', min: 0.1, max: 10000, not: 'robot' },
+  { key: 'finish.lift', label: 'End: then lift slowly', unit: 'mm', min: 0, max: 1000, not: 'robot' },
+  { key: 'finish.liftSpeed', label: 'End: lift speed', unit: 'mm/s', min: 0.1, max: 100, not: 'robot' },
+  { key: 'finish.wait', label: 'End: wait there', unit: 's', min: 0, max: 600, not: 'robot' },
+  { key: 'finish.snap', label: 'End: snap off, onwards', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'multiplier', label: 'Extrusion multiplier', unit: '×', min: 0.01, max: 5 },
   { key: 'endLift', label: 'Lift at the end', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'includeStartEnd', label: 'Start and end G-code', kind: 'toggle', not: 'robot' },
