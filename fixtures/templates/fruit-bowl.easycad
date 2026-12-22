@@ -144,7 +144,7 @@ path     = pick(is_fil, join([bottom_sp, rimmed], link: true), pick(flat_ring, j
 # (the lean by height, whichever way it's sliced).
 lean_h   = graph(seg_mid, seg_l, z - z0)
 flat_h   = smoothstep(clamp((abs(lean_h) - flat_from) / max(1, 90 - flat_from), 0, 1))
-fanned   = path |> fan(level: greater(z, fan_from) * (fan + flat_h * (fan_flat - fan)))
+fanned   = path |> fan(level: 100 * greater(z, fan_from) * (fan + flat_h * (fan_flat - fan)))
   |> require(less(steepest, max_overhang + 0.001), "The wall leans past the warning in places (red in the editor): its turns overhang far; check the compensation, or try slicing along the surface", warn: true)
   |> require(less(item(bounds(pr), 1) * 2 + line, 1000), "Wider than the Ginger's bed", warn: true)
 

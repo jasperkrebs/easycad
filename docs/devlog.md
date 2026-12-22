@@ -12,6 +12,16 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-22: the purge's string snapped off, and the Fruit bowl's fan (purge-snap)
+
+- **After the purge** settings (Print tab, the Ginger): coast, retract, lift, wait with the fan
+  on, snap off to the right, then over to the print high instead of low across the bed, so the
+  purge's string no longer ends up under the first layer (`purge_snap.rs`). After the start
+  block, which is unchanged; all 0: the G-code is unchanged.
+- Fix: the **Fruit bowl's part fan** ran at a hundredth of its setting (100 % printed as 1 %:
+  `fan(level:)` takes 0–100, a `%` setting is 0–1). Rust test. Saved projects keep the old recipe.
+- Open: tests on the G1 of the snap after the purge.
+
 ## 2026-12-22: a print can end by snapping off (end-snap)
 
 - **End** settings (Print tab, every recipe): after the coast and the retract, **then lift
