@@ -289,7 +289,7 @@ play slider replays it in order. The G-code's header describes it
 the minimum layer time still apply (each copy's layers are timed on their own). No checks
 against the gantry or toolhead yet: the layout is the user's (`crates/core/src/copies.rs`).
 
-## The end of each print (coast, wipe, a rising exit)
+## The end of each print (coast, wipe, a rising exit, or a snap)
 
 A pellet screw keeps pushing for a second or two after the G-code stops asking. A ramp down to
 nothing then ploughs the extra plastic along the rim, and a straight lift off the last bead pulls
@@ -308,10 +308,24 @@ the print ends as its recipe ends it), applied to every recipe and to each copy 
   onto the rim (or inside a vase). Then the usual: up to the travel height for the next copy, or
   the end block's lift.
 
-The wipe and the exit are travel moves (at the travel speed). The G-code header says it's on:
+- **Then lift slowly** (mm) at **lift speed** (mm/s, 2): straight up, extruding nothing, drawing
+  the plastic between the nozzle and the bead out into a thin neck. The minimum layer time
+  doesn't slow it.
+- **Wait there** (s): the neck sets long before the bead does.
+- **Snap off, onwards** (mm): level at the travel speed, straight on the way the line was going,
+  so the neck breaks and what's left of it points along the line, off the rim.
+
+The wipe, the exit and the snap are travel moves (at the travel speed). The G-code header says it's on:
 `; the end: coast 30 mm, wipe 15 mm, exit 40 mm rising 8 mm, 5 mm inward, retract 20 mm³`.
 Starting points to try on the G1: coast 20–40, wipe 10–20, exit 30–50 rising 5–10, inward a few
 mm. With copies, a test run tries one setting; compare rims run to run.
+
+For a line that stops at its full thickness (the Vessel with Flat closing turn and Ironing off):
+coast, retract, lift, wait and snap, with wipe and exit 0. To try first: coast 5, retract 40,
+lift 5 at 2 mm/s, wait 12, snap 100. The coast runs at the print's speed, so on a big slow bead
+it's long in seconds (20 mm is 7 s at 2.9 mm/s): count it from the second or two the screw keeps
+pushing. A retract over 50 mm³ may be more than Klipper's `max_extrude_only_distance` (stock: 50;
+the G1's isn't known here), which stops the print.
 
 ## Test prints at a smaller scale
 

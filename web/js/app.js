@@ -1227,7 +1227,7 @@ function coolingOf(profile) {
   const c = profile.copies || {};
   const copies = c.columns * c.rows > 1 || (c.primeFirst && c.primeLength > 0);
   const f = profile.finish || {};
-  const finish = f.coast > 0 || f.wipe > 0 || f.exit > 0 || f.retract > 0;
+  const finish = f.coast > 0 || f.wipe > 0 || f.exit > 0 || f.retract > 0 || f.lift > 0 || f.wait > 0 || f.snap > 0;
   if (!(profile.minLayerTime > 0) && !copies && !finish) return null;
   const { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet } = profile;
   return { mode, minLayerTime, layerTimeEase, minLayerSlowest, travelSpeed, filament, pellet, copies: c, finish: f };

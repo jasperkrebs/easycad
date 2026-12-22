@@ -12,7 +12,13 @@
 //!   `inward` mm towards the middle of the last layer (negative: outward), so what's left of
 //!   the string breaks sideways onto the rim (or inside a vase), not up into a point.
 //!
-//! The wipe and the exit are travel moves. Each copy on the bed ends this way, then travels on.
+//! - **lift**: straight up `lift` mm at `lift_speed`, slowly, drawing the plastic between nozzle
+//!   and bead out into a thin neck;
+//! - **wait**: `wait` s there with the fan on: the thin neck sets long before the bead does;
+//! - **snap**: `snap` mm level at the travel speed, straight on the way the line was going, so
+//!   the neck breaks and what's left of it points along the line.
+//!
+//! The wipe, the exit and the snap are travel moves. Each copy on the bed ends this way, then travels on.
 
 use crate::geom::dist3;
 use crate::toolpath::{Event, EventKind, Toolpath};
@@ -34,6 +40,13 @@ pub struct Finish {
     /// Pulled back where the coast ends, mm³ (0: none), at `retract_speed` mm³/s.
     pub retract: f64,
     pub retract_speed: f64,
+    /// Then straight up this many mm, at `lift_speed` mm/s, drawing out a thin neck.
+    pub lift: f64,
+    pub lift_speed: f64,
+    /// Then this many seconds with the nozzle still, the neck setting.
+    pub wait: f64,
+    /// Then this many mm level at the travel speed, on the way the line was going.
+    pub snap: f64,
 }
 
 impl Default for Finish {
@@ -46,17 +59,33 @@ impl Default for Finish {
             inward: 0.0,
             retract: 0.0,
             retract_speed: 50.0,
+            lift: 0.0,
+            lift_speed: 2.0,
+            wait: 0.0,
+            snap: 0.0,
         }
     }
 }
 
 /// The most any of the lengths may be, mm.
 const MAX_LENGTH: f64 = 1000.0;
+/// The longest wait, s (as long as a dwell may be).
+const MAX_WAIT: f64 = 600.0;
 
 impl Finish {
     /// Whether it changes anything.
     pub fn active(&self) -> bool {
-        self.coast > 0.0 || self.wipe > 0.0 || self.exit > 0.0 || self.retract > 0.0
+        [
+            self.coast,
+            self.wipe,
+            self.exit,
+            self.retract,
+            self.lift,
+            self.wait,
+            self.snap,
+        ]
+        .iter()
+        .any(|&v| v > 0.0)
     }
 
     fn check(&self) -> Result<(), String> {
@@ -66,6 +95,8 @@ impl Finish {
             (self.exit, "exit"),
             (self.rise, "exit's rise"),
             (self.retract, "retract"),
+            (self.lift, "lift"),
+            (self.snap, "snap"),
         ] {
             if !(v.is_finite() && (0.0..=MAX_LENGTH).contains(&v)) {
                 return Err(format!(
@@ -83,6 +114,18 @@ impl Finish {
             return Err(format!(
                 "the retract speed must be more than 0 mm³/s, got {}",
                 self.retract_speed
+            ));
+        }
+        if !(self.wait.is_finite() && (0.0..=MAX_WAIT).contains(&self.wait)) {
+            return Err(format!(
+                "the end of the print's wait must be between 0 and {MAX_WAIT} s, got {}",
+                self.wait
+            ));
+        }
+        if self.lift > 0.0 && !(self.lift_speed.is_finite() && self.lift_speed >= 0.1) {
+            return Err(format!(
+                "the end's lift speed must be at least 0.1 mm/s, got {}",
+                self.lift_speed
             ));
         }
         Ok(())
@@ -105,6 +148,14 @@ impl Finish {
                     crate::gcode::num(self.retract)
                 ));
             }
+            if self.lift > 0.0 || self.wait > 0.0 || self.snap > 0.0 {
+                s.push_str(&format!(
+                    ", lift {} mm, wait {} s, snap {} mm",
+                    crate::gcode::num(self.lift),
+                    crate::gcode::num(self.wait),
+                    crate::gcode::num(self.snap)
+                ));
+            }
             s
         })
     }
@@ -123,6 +174,7 @@ pub fn finish(path: &Toolpath, f: &Finish) -> Result<Toolpath, String> {
     };
     let mut out = path.clone();
     out.truncate(last + 1);
+    let own_events = out.events.len();
     // The coast: the moves ending within `coast` of the end, laid without extruding. Whole
     // moves (a print's are a few mm at most), so the coast is at least as long as asked.
     if f.coast > 0.0 {
@@ -224,14 +276,58 @@ pub fn finish(path: &Toolpath, f: &Finish) -> Result<Toolpath, String> {
         out.push_travel(q, part);
         last_s = s;
     }
+    // Straight up, slowly: a move at a set speed that extrudes nothing (a travel move has only
+    // the travel speed).
+    if f.lift > 0.0 {
+        let from = out.points.last().copied().unwrap_or(end);
+        out.push_travel([from[0], from[1], from[2] + f.lift], part);
+        let i = out.points.len() - 1;
+        let feed = out.settings(i).feed_for(out.area(i));
+        if feed.is_finite() && feed > 0.0 {
+            out.travel[i] = false;
+            out.flow[i] = 0.0;
+            out.speed[i] = f.lift_speed * 60.0 / feed;
+        }
+    }
+    if f.wait > 0.0 {
+        out.events.push(Event {
+            after: out.points.len() - 1,
+            kind: EventKind::Dwell(f.wait),
+        });
+    }
+    if f.snap > 0.0
+        && let Some(d) = heading(path, last)
+    {
+        let from = out.points.last().copied().unwrap_or(end);
+        out.push_travel(
+            [from[0] + d[0] * f.snap, from[1] + d[1] * f.snap, from[2]],
+            part,
+        );
+    }
     // Events after the print's end (a recipe's last fan change) come after the exit.
     let end_index = out.points.len().saturating_sub(1);
-    for e in &mut out.events {
+    for e in out.events.iter_mut().take(own_events) {
         if e.after > last {
             e.after = end_index;
         }
     }
     Ok(out)
+}
+
+/// The way the line is going, level, where it ends at point `last` (a unit vector): over its
+/// last few millimetres, so one tiny move doesn't set it. `None` when it only goes up or down.
+fn heading(path: &Toolpath, last: usize) -> Option<[f64; 2]> {
+    let end = path.points[last];
+    let mut i = last;
+    while i > 0 && !path.travel.get(i).copied().unwrap_or(true) {
+        i -= 1;
+        let (dx, dy) = (end[0] - path.points[i][0], end[1] - path.points[i][1]);
+        let d = dx.hypot(dy);
+        if d >= 0.5 {
+            return Some([dx / d, dy / d]);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -345,6 +441,48 @@ mod tests {
     }
 
     #[test]
+    fn the_snap_lifts_slowly_waits_then_goes_on_the_way_the_line_went() {
+        let one = vase();
+        let f = Finish {
+            coast: 5.0,
+            retract: 2.0,
+            lift: 5.0,
+            lift_speed: 2.0,
+            wait: 12.0,
+            snap: 80.0,
+            ..Finish::default()
+        };
+        let out = finish(&one, &f).unwrap();
+        let last = last_extruding(&one);
+        let end = one.points[last];
+        assert_eq!(out.points.len(), last + 3);
+        let (up, away) = (out.points[last + 1], out.points[last + 2]);
+        assert_eq!(up, [end[0], end[1], end[2] + 5.0]);
+        assert!(out.flow[last + 1] == 0.0 && !out.travel[last + 1] && out.travel[last + 2]);
+        // Level, 80 mm, onwards: the same way as the line's last move.
+        assert_eq!(away[2], up[2]);
+        let d = [away[0] - up[0], away[1] - up[1]];
+        assert!((d[0].hypot(d[1]) - 80.0).abs() < 1e-9);
+        let b = one.points[last - 1];
+        let m = [end[0] - b[0], end[1] - b[1]];
+        let cos = (d[0] * m[0] + d[1] * m[1]) / (80.0 * m[0].hypot(m[1]));
+        assert!(cos > 0.99, "{cos}");
+        // In the G-code: retract, up at 2 mm/s, wait, then off at the travel speed.
+        let g = crate::gcode::write(&out, &crate::gcode::Profile::default(), "test")
+            .unwrap()
+            .text;
+        let at = |s: &str| g.rfind(s).unwrap_or_else(|| panic!("no {s}"));
+        let lift = g
+            .lines()
+            .find(|l| l.contains("E0.00000 F120") && l.starts_with("G1"))
+            .expect("a lift at 2 mm/s");
+        assert!(at("; retract") < at(lift));
+        assert!(at(lift) < at("G4 P12000 ; dwell"));
+        assert!(at("G4 P12000 ; dwell") < at("G0 X"));
+        assert!(!g[at("; retract")..].contains("unretract"));
+    }
+
+    #[test]
     fn bad_settings_are_refused() {
         let one = vase();
         for f in [
@@ -359,6 +497,15 @@ mod tests {
             Finish {
                 retract: 1.0,
                 retract_speed: 0.0,
+                ..Finish::default()
+            },
+            Finish {
+                lift: 5.0,
+                lift_speed: 0.0,
+                ..Finish::default()
+            },
+            Finish {
+                wait: 601.0,
                 ..Finish::default()
             },
         ] {
