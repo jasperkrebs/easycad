@@ -16,6 +16,12 @@ Template `web/templates/spaghetti-bowl.easycad`, for the Ginger G1 with a 5 mm n
   shows the nozzle's line, not where the plastic lands, and the time and weight are the nozzle's.
 - The first loose turn is a plain ring on the bed in both: the next clean circle, which leans out
   the most, rests on it.
+- **All spaghetti** (`Inside`: spaghetti): no clean circles. The bottom is a wide spiral of curls,
+  each reaching across the next turn; the wall is one loose turn after another on the globe itself,
+  looping in and out, no gap at the seam. `Density` is how many turns share a layer's height, each
+  still a whole layer thick: at 100 % the simulation finds 18 % of the line with nothing under it,
+  at 125 % (the default) 9 %, no stretch over about 40 mm. It lets water and small fruit through.
+  With falling plastic the whole wall falls; the bottom is drawn, on the bed.
 
 Untested on the printer: whether falling plastic holds on to the clean wall (`Falls this far
 outside`), and whether the pile grows faster than the layers and reaches the nozzle.
