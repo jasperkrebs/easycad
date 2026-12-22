@@ -114,7 +114,12 @@ pub fn simulate(
         } else {
             field.cell
         };
-        for (&i, path) in members.iter().zip(&group) {
+        for (k, (&i, path)) in members.iter().zip(&group).enumerate() {
+            // The part shown again elsewhere is one print: its beads are the first one's.
+            if let Some(first) = (0..k).find(|&f| path.is_copy_of(group[f])) {
+                out[i] = out[members[first]].clone();
+                continue;
+            }
             field.run(path, multiplier, &mut out[i], &mut summary);
         }
     }

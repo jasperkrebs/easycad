@@ -49,9 +49,10 @@ export function collidingParts(diagnostics) {
 /**
  * Each printed part's toolpath as the plan draws it: (radius, height) where it's shown, thinned
  * out, with its bead width; print aids (a brim) left out, as they aren't part of the object.
- * Keyed by part (print) name.
+ * Keyed by part (print) name; `starts`: where each of its toolpaths begins in the points (a part
+ * the assembly takes several of has one for each).
  * @param {any} result the engine's result
- * @returns {Map<string, { points: number[][], width: number }>}
+ * @returns {Map<string, { points: number[][], width: number, starts: number[] }>}
  */
 export function sections(result) {
   const out = new Map();
@@ -62,7 +63,8 @@ export function sections(result) {
     if (!print) continue;
     const [a, b] = [starts[k], starts[k + 1]];
     const step = Math.max(1, Math.ceil((b - a) / PLAN_POINTS));
-    const entry = out.get(print.name) || { points: [], width: 0 };
+    const entry = out.get(print.name) || { points: [], width: 0, starts: [] };
+    entry.starts.push(entry.points.length);
     let wsum = 0;
     let wn = 0;
     for (let i = a; i < b; i += step) {
@@ -903,7 +905,7 @@ function paint() {
 
   // The parts, the selected one with a halo; the others a little fainter while one is selected.
   const hit = collidingParts(result.diagnostics);
-  [...parts.entries()].forEach(([name, { points, width }], i) => {
+  [...parts.entries()].forEach(([name, { points, width, starts }], i) => {
     const off = hidden.has(name);
     const cls = ['plan-part', hit.has(name) && 'collides', selected === name && 'selected', selected && selected !== name && 'dim', off && 'off'].filter(Boolean).join(' ');
     // A part (`part` line) is selected by a tap; a recipe's only toolpath is just drawn.
@@ -912,7 +914,7 @@ function paint() {
     if (offsets.get(name)) g.setAttribute('transform', `translate(0 ${(-(offsets.get(name) || 0) * k).toFixed(1)})`);
     g.style.setProperty('--part', handlers.colorOf?.(name) ?? COLORS[i % COLORS.length]);
     const px = Math.max(1.5, width * k);
-    const halves = [1, -1].map((side) => line(points.map(([r, z]) => [X(side * r), Y(z)])));
+    const halves = starts.flatMap((from, s) => [1, -1].map((side) => line(points.slice(from, starts[s + 1]).map(([r, z]) => [X(side * r), Y(z)]))));
     if (selected === name) for (const pts of halves) node('polyline', { points: pts, 'stroke-width': px + 8, class: 'plan-halo' }, g);
     for (const pts of halves) node('polyline', { points: pts, 'stroke-width': Math.max(14, px), class: 'plan-hit' }, g);
     for (const pts of halves) node('polyline', { points: pts, 'stroke-width': px, class: 'plan-wall' }, g);
@@ -1109,8 +1111,8 @@ function paint() {
   }
 
   // The bulb into the shades or away from them (the shades then above it as it hangs). The
-  // view's `hang` (Render, "Shades hang").
-  if (handlers.fixture && handlers.onHang) {
+  // view's `hang` (Render, "Shades hang"). Not on a lamp that rests on its holder: it only goes one way.
+  if (handlers.fixture && !handlers.fixture.rests && handlers.onHang) {
     const away = !handlers.fixture.shadesBelow;
     const label = away ? 'The bulb away from the shades: turn it into them' : 'Turn the bulb away from the shades';
     const b = el('button', { type: 'button', className: 'plan-hang-btn', 'aria-pressed': String(away), 'aria-label': label, title: label, text: '⇅' });

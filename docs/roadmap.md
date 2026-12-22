@@ -14,7 +14,9 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   connector, lampshade, bend stool, vessel) plus the salt & pepper shaker, the **Lamp** (shades
   that screw into each other, and shades in between that tween one into another, log spiral shades round the bulb as
   Poul Henningsen's, walls past 90° along the surface for the robot,
-  [lamp-builder.md](lamp-builder.md)) and the **Petal** (the
+  [lamp-builder.md](lamp-builder.md)) and the **Stacking pendant** (a hanging lamp of shades that
+  screw into each other, one of them printed as often as it takes,
+  [stacking-pendant.md](stacking-pendant.md)) and the **Petal** (the
   Thread Lampshade Sketcher's pendant, printable; it opens the sketcher's settings files,
   [petal.md](petal.md)) and the **Ampersand logo** (the logo drawn in one stroke, printed as one
   continuous line, its crossings interlaced, [logo.md](logo.md)) and the **Champagne glass** (the Petal's wings closed into a glass inside a

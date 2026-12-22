@@ -77,6 +77,8 @@ mod pendant_tests;
 #[cfg(test)]
 mod spaghetti_bowl_tests;
 #[cfg(test)]
+mod stacking_pendant_tests;
+#[cfg(test)]
 mod templates_tests;
 #[cfg(test)]
 mod toolbox_tests;

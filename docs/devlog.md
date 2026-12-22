@@ -8,9 +8,19 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-21: a new template, the Stacking pendant (claude/lucid-heisenberg-865qo4)
 
-
-
+- **Stacking pendant** ([stacking-pendant.md](stacking-pendant.md)): a hanging lamp of shades that
+  screw into each other, in three prints: a cap whose disc rests on the lampholder, a connector
+  with a step in its wall (printed once for every shade but the lowest) and a closed bottom.
+  Rust tests: the necks and the walls they screw into at their radii and exactly a pitch a turn,
+  the same G-code however many shades, the hole against the holder. No approved print changed.
+- **The app**, for any recipe: a printed part shown again elsewhere (`place`) counts as that part,
+  so its colour, its toggle, the Plan, its light and the Render include every copy; the
+  simulation counts it once. A port named `holder` says where the lampholder is for a lamp that
+  rests on it instead of screwing on.
+- Open: a test print (the fit, the stop, the disc under the lamp's weight, the heat); "taken
+  apart" isn't offered for parts the recipe places itself.
 
 ## 2026-12-22: the Spaghetti bowl with every line loose (all-spaghetti)
 

@@ -276,6 +276,23 @@ test('a new shade goes on a free face, further along where one already sits', ()
   );
 });
 
+test('a part the assembly takes twice is drawn twice in the plan, each on its own', () => {
+  const result = planResult([{ name: 'ring', r: 30, z0: 0, z1: 20 }], []);
+  const once = result.paths.points.length / 3;
+  // The same print shown again 50 mm up.
+  const again = [];
+  for (let i = 0; i < once; i++) again.push(result.paths.points[3 * i], result.paths.points[3 * i + 1], result.paths.points[3 * i + 2] + 50);
+  result.paths.points.push(...again);
+  result.paths.widths.push(...result.paths.widths.slice(0, once));
+  result.paths.starts.push(2 * once);
+  result.parts.paths = [0, 0];
+  const { points, starts } = sections(result).get('ring');
+  assert.equal(starts.length, 2);
+  assert.equal(starts[0], 0);
+  assert.ok(points.slice(0, starts[1]).every(([, z]) => z <= 20));
+  assert.ok(points.slice(starts[1]).every(([, z]) => z >= 50));
+});
+
 test("a brim (a print aid) isn't in the plan, so it takes no face", () => {
   // A tube (r 30, z 0..60) printed with a brim: rings at r 36 and 42 on the bed, marked as aids.
   const result = planResult([{ name: 'tube', r: 30, z0: 0, z1: 60 }], [['tube', 'start_out', [36, 0, 1, 60, 0, 1]]]);
