@@ -30,6 +30,7 @@ pub mod kuka;
 pub mod legs;
 pub mod nodes;
 pub mod pendant;
+pub mod purge_snap;
 pub mod rings;
 pub mod scatter;
 pub mod spiral;

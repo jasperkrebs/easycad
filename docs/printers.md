@@ -123,6 +123,19 @@ What each step does on the G1:
    `M220 S100`, `M221 S100`, pressure advance from the settings with smooth time 0.5 s, fan off,
    a beep.
 
+**Snap off after the purge** (22 Dec 2026, Bruno's; `crates/core/src/purge_snap.rs`). Ginger's purge
+macro lays a line along the front from X0 to X400 (`PURGE_LENGHT`), 2 mm up, and the print's first
+travel then goes low and diagonally across the bed, dragging the string from the purge under the
+first layer. The **After the purge** settings (Print tab, the pellet printer only, with the start
+and end G-code on; all 0: as before) put moves between the unchanged start block and the print:
+**coast on** along the line without extruding (at the purge speed), **retract**, **lift slowly**,
+**wait** with the part fan full on, **snap off** to the right at the travel speed, then up to the
+**travel height** (30 mm), across, the fan off and straight down to the start, never lower than
+0.7 mm, where the retracted plastic comes out again. The moves off the line are relative, so they
+start wherever the macro ends; refused if the snap would end off the bed. To try first: coast 10,
+retract 40, lift 5, wait 15, snap 100; keep the front edge clear up to about X650. Only before the
+first copy. It can't clean plastic stuck to the outside of the nozzle: that needs a brush.
+
 The end block lifts clear of the print (never past the build height), turns the heaters and
 the fan off and the motors off. Ginger's own `END_PRINT` also sets pressure advance back to 0;
 here the next print's start block does.

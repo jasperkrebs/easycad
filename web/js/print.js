@@ -23,6 +23,8 @@ const EASYGCODE = {
   copies: { columns: 1, rows: 1, x: 200, y: 200, stagger: 0, byColumns: false, clearance: 20, primeLength: 0, primeX: 0, primeY: -100, primeFlow: 0, primeFirst: false },
   // How each print (each copy) ends (crates/core/src/finish.rs); all 0: as the recipe ends it.
   finish: { coast: 0, wipe: 0, exit: 0, rise: 0, inward: 0, retract: 0, retractSpeed: 50, lift: 0, liftSpeed: 2, wait: 0, snap: 0 },
+  // The string snapped off after the pellet printer's purge (crates/core/src/purge_snap.rs); all 0: straight to the print.
+  purgeSnap: { coast: 0, retract: 0, retractSpeed: 50, lift: 0, liftSpeed: 2, wait: 0, snap: 0, height: 30 },
   filament: { diameter: 1.75, nozzle: 205, bed: 60, fan: 100 },
   // The part fan on where the wall starts climbing off the bottom, not after the first layer
   // (EasyGCode's way, which takes the wall's first turn with it).
@@ -230,6 +232,14 @@ const FIELDS = [
   { key: 'copies.primeY', label: 'Prime line start from the copy, Y', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
   { key: 'copies.primeFlow', label: 'Prime flow (0: as the print)', unit: 'mm³/s', min: 0, max: 2000, not: 'robot' },
   { key: 'copies.primeFirst', label: 'Prime line before the first copy too', kind: 'toggle', not: 'robot' },
+  { key: 'purgeSnap.coast', label: 'After the purge: coast on (no extrusion)', unit: 'mm', min: 0, max: 1000, only: 'pellet' },
+  { key: 'purgeSnap.retract', label: 'After the purge: retract (0: none)', unit: 'mm³', min: 0, max: 1000, only: 'pellet' },
+  { key: 'purgeSnap.retractSpeed', label: 'After the purge: retract speed', unit: 'mm³/s', min: 0.1, max: 10000, only: 'pellet' },
+  { key: 'purgeSnap.lift', label: 'After the purge: then lift slowly', unit: 'mm', min: 0, max: 1000, only: 'pellet' },
+  { key: 'purgeSnap.liftSpeed', label: 'After the purge: lift speed', unit: 'mm/s', min: 0.1, max: 100, only: 'pellet' },
+  { key: 'purgeSnap.wait', label: 'After the purge: wait there (fan on)', unit: 's', min: 0, max: 600, only: 'pellet' },
+  { key: 'purgeSnap.snap', label: 'After the purge: snap off, to the right', unit: 'mm', min: 0, max: 1000, only: 'pellet' },
+  { key: 'purgeSnap.height', label: 'After the purge: travel to the print at this height', unit: 'mm', min: 1, max: 1000, only: 'pellet' },
   { key: 'finish.coast', label: 'End: coast (no extrusion) for the last', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'finish.wipe', label: 'End: wipe back along the bead', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'finish.exit', label: 'End: exit along the bead, rising', unit: 'mm', min: 0, max: 1000, not: 'robot' },

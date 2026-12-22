@@ -167,6 +167,8 @@ pub struct Profile {
     pub copies: crate::copies::Copies,
     /// How each print (each copy) ends: coast, wipe, a rising exit ([`crate::finish`]).
     pub finish: crate::finish::Finish,
+    /// The string snapped off after the pellet printer's purge ([`crate::purge_snap`]).
+    pub purge_snap: crate::purge_snap::PurgeSnap,
 }
 
 impl Profile {
@@ -213,6 +215,7 @@ impl Default for Profile {
             min_layer_slowest: 50.0,
             copies: crate::copies::Copies::default(),
             finish: crate::finish::Finish::default(),
+            purge_snap: crate::purge_snap::PurgeSnap::default(),
         }
     }
 }
@@ -531,6 +534,12 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
             }
         ));
     }
+    // Only the pellet printer's start block ends on a purge line along the front.
+    let purge_snap = Some(profile.purge_snap)
+        .filter(|s| s.active() && mode == Mode::Pellet && profile.include_start_end);
+    if let Some(s) = purge_snap.and_then(|s| s.describe()) {
+        lines.push(format!("; {s}"));
+    }
     if let Some(end) = profile.finish.describe() {
         lines.push(format!("; {end}"));
     }
@@ -631,7 +640,14 @@ fn emit(path: &Toolpath, profile: &Profile, title: &str) -> Result<Output, Strin
         }
         let cur = [p[0] + cx, p[1] + cy, p[2]];
         let travel = i == 0 || path.travel.get(i).copied().unwrap_or(false);
-        if travel {
+        if let Some(s) = purge_snap.filter(|_| i == 0) {
+            lines.extend(s.lines(profile, cur, e_factor));
+            if s.retract > 0.0 {
+                retracted = Some((s.retract, s.retract_speed));
+            }
+            last_feed = Some(travel_feed);
+            prev = Some(cur);
+        } else if travel {
             lines.push(format!(
                 "G0 X{} Y{} Z{} F{}",
                 f3(cur[0]),
@@ -920,6 +936,9 @@ fn check(path: &Toolpath, profile: &Profile) -> Result<(), String> {
     if p.mode == Mode::Pellet {
         check_pellet_heaters(&p.pellet)?;
         check_pellet_machine(&p.pellet)?;
+        if p.include_start_end {
+            p.purge_snap.check(p)?;
+        }
     }
     // The filament printer's own temperatures (the printer settings allow the same ranges).
     if p.mode == Mode::Filament

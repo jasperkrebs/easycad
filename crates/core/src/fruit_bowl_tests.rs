@@ -174,3 +174,21 @@ fn the_bowl_prints_with_tall_wide_layers() {
     let part = &p.parts[usize::from(p.part[*printing(p).last().unwrap()])];
     assert_eq!((part.width, part.layer), (12.0, 10.0));
 }
+
+/// 100 % is full on: `fan(level:)` takes 0 to 100, a `%` setting is 0 to 1 (it ran at 1 %).
+#[test]
+fn the_part_fan_runs_at_its_setting() {
+    let levels = |e: &Evaluation| -> Vec<f64> {
+        let fans = path(e).events.iter().filter_map(|ev| match ev.kind {
+            crate::toolpath::EventKind::Fan(v) => Some(v),
+            _ => None,
+        });
+        fans.collect()
+    };
+    let full = run(&[
+        ("fan", Literal::Number(100.0)),
+        ("fan_flat", Literal::Number(100.0)),
+    ]);
+    let top = levels(&full).into_iter().fold(0.0, f64::max);
+    assert!((top - 100.0).abs() < 1e-6, "{top}");
+}
