@@ -123,6 +123,19 @@ What each step does on the G1:
    `M220 S100`, `M221 S100`, pressure advance from the settings with smooth time 0.5 s, fan off,
    a beep.
 
+**Snap off after the purge** (22 Dec 2026, Bruno's; `crates/core/src/purge_snap.rs`). Ginger's purge
+macro lays a line along the front from X0 to X400 (`PURGE_LENGHT`), 2 mm up, and the print's first
+travel then goes low and diagonally across the bed, dragging the string from the purge under the
+first layer. The **After the purge** settings (Print tab, the pellet printer only, with the start
+and end G-code on; all 0: as before) put moves between the unchanged start block and the print:
+**coast on** along the line without extruding (at the purge speed), **retract**, **lift slowly**,
+**wait** with the part fan full on, **snap off** to the right at the travel speed, then up to the
+**travel height** (30 mm), across, the fan off and straight down to the start, never lower than
+0.7 mm, where the retracted plastic comes out again. The moves off the line are relative, so they
+start wherever the macro ends; refused if the snap would end off the bed. To try first: coast 10,
+retract 40, lift 5, wait 15, snap 100; keep the front edge clear up to about X650. Only before the
+first copy. It can't clean plastic stuck to the outside of the nozzle: that needs a brush.
+
 The end block lifts clear of the print (never past the build height), turns the heaters and
 the fan off and the motors off. Ginger's own `END_PRINT` also sets pressure advance back to 0;
 here the next print's start block does.
@@ -289,7 +302,7 @@ play slider replays it in order. The G-code's header describes it
 the minimum layer time still apply (each copy's layers are timed on their own). No checks
 against the gantry or toolhead yet: the layout is the user's (`crates/core/src/copies.rs`).
 
-## The end of each print (coast, wipe, a rising exit)
+## The end of each print (coast, wipe, a rising exit, or a snap)
 
 A pellet screw keeps pushing for a second or two after the G-code stops asking. A ramp down to
 nothing then ploughs the extra plastic along the rim, and a straight lift off the last bead pulls
@@ -308,10 +321,24 @@ the print ends as its recipe ends it), applied to every recipe and to each copy 
   onto the rim (or inside a vase). Then the usual: up to the travel height for the next copy, or
   the end block's lift.
 
-The wipe and the exit are travel moves (at the travel speed). The G-code header says it's on:
+- **Then lift slowly** (mm) at **lift speed** (mm/s, 2): straight up, extruding nothing, drawing
+  the plastic between the nozzle and the bead out into a thin neck. The minimum layer time
+  doesn't slow it.
+- **Wait there** (s): the neck sets long before the bead does.
+- **Snap off, onwards** (mm): level at the travel speed, straight on the way the line was going,
+  so the neck breaks and what's left of it points along the line, off the rim.
+
+The wipe, the exit and the snap are travel moves (at the travel speed). The G-code header says it's on:
 `; the end: coast 30 mm, wipe 15 mm, exit 40 mm rising 8 mm, 5 mm inward, retract 20 mm³`.
 Starting points to try on the G1: coast 20–40, wipe 10–20, exit 30–50 rising 5–10, inward a few
 mm. With copies, a test run tries one setting; compare rims run to run.
+
+For a line that stops at its full thickness (the Vessel with Flat closing turn and Ironing off):
+coast, retract, lift, wait and snap, with wipe and exit 0. To try first: coast 5, retract 40,
+lift 5 at 2 mm/s, wait 12, snap 100. The coast runs at the print's speed, so on a big slow bead
+it's long in seconds (20 mm is 7 s at 2.9 mm/s): count it from the second or two the screw keeps
+pushing. A retract over 50 mm³ may be more than Klipper's `max_extrude_only_distance` (stock: 50;
+the G1's isn't known here), which stops the print.
 
 ## Test prints at a smaller scale
 

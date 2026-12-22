@@ -22,6 +22,35 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Open: a test print (the fit, the stop, the disc under the lamp's weight, the heat); "taken
   apart" isn't offered for parts the recipe places itself.
 
+## 2026-12-22: Spaghetti bowl template (spaghetti-bowl)
+
+- New template **Spaghetti bowl** ([spaghetti-bowl.md](spaghetti-bowl.md)): half a globe with a
+  clean circle inside and a loose turn outside in every layer, one line. The outside is drawn
+  random loops (a pattern number) or falling plastic (the nozzle high above). Steps only, no
+  engine change. Rust tests.
+- Open: test prints on the G1 (5 mm nozzle): whether the falling plastic holds on to the clean
+  wall, whether the loops droop, whether the nozzle brushes the pile.
+
+## 2026-12-22: the purge's string snapped off, and the Fruit bowl's fan (purge-snap)
+
+- **After the purge** settings (Print tab, the Ginger): coast, retract, lift, wait with the fan
+  on, snap off to the right, then over to the print high instead of low across the bed, so the
+  purge's string no longer ends up under the first layer (`purge_snap.rs`). After the start
+  block, which is unchanged; all 0: the G-code is unchanged.
+- Fix: the **Fruit bowl's part fan** ran at a hundredth of its setting (100 % printed as 1 %:
+  `fan(level:)` takes 0–100, a `%` setting is 0–1). Rust test. Saved projects keep the old recipe.
+- Open: tests on the G1 of the snap after the purge.
+
+## 2026-12-22: a print can end by snapping off (end-snap)
+
+- **End** settings (Print tab, every recipe): after the coast and the retract, **then lift
+  slowly** (at a lift speed), **wait there**, **snap off, onwards** (level at the travel speed, the
+  way the line was going). For a vase whose line stops at its full thickness instead of ramping
+  down (Bruno: the ramp drooped out at its end). All 0: the G-code is unchanged. A straight lift
+  that lays nothing is left alone by the minimum layer time.
+- Open: a test on the G1 (how much to retract, how long to wait, whether the neck breaks clean);
+  its `max_extrude_only_distance`, which caps the retract.
+
 ## 2026-12-21: the Fruit bowl's fillet carries straight on from the bottom (Brunos-branch)
 
 - `vase_revolve` gets `ramp` (default true): false leaves out the ramp turn, the first turn

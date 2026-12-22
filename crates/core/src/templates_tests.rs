@@ -76,6 +76,11 @@ fn every_template_starts_on_the_bed() {
                 z <= layer + 0.01,
                 "{name}, part {k}: starts at Z{z:.3}, more than its bead's {layer} mm above the bed"
             );
+            // The Spaghetti bowl's loose loops reach out past the ones below on purpose; its own
+            // tests hold its clean circles to this.
+            if name == "spaghetti-bowl.easycad" {
+                continue;
+            }
             let lowest = idx.iter().map(|&i| p.points[i][2]).fold(f64::MAX, f64::min);
             let (beads, _) = crate::deposit::simulate(&[p], &[None], 1.0).expect("simulates");
             for &i in idx

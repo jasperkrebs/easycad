@@ -30,6 +30,7 @@ pub mod kuka;
 pub mod legs;
 pub mod nodes;
 pub mod pendant;
+pub mod purge_snap;
 pub mod rings;
 pub mod scatter;
 pub mod spiral;
@@ -73,6 +74,8 @@ mod patterns_tests;
 mod pedestal_table_tests;
 #[cfg(test)]
 mod pendant_tests;
+#[cfg(test)]
+mod spaghetti_bowl_tests;
 #[cfg(test)]
 mod stacking_pendant_tests;
 #[cfg(test)]
