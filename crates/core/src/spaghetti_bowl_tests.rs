@@ -82,3 +82,43 @@ fn the_clean_circles_rest_on_the_layer_below() {
     }
     assert!(clean > 29 * 90, "{clean}");
 }
+
+#[test]
+fn all_spaghetti_has_no_clean_circles() {
+    let all = ("inside", Literal::Text("spaghetti".into()));
+    let p = run(std::slice::from_ref(&all));
+    assert_eq!(p.travel.iter().filter(|&&t| t).count(), 1, "one line");
+    assert_eq!(p.layer_starts.len(), 37);
+    // The wall's line runs to either side of the globe (its nozzle 1.5 mm up), within the reach.
+    let off: Vec<f64> = p
+        .points
+        .iter()
+        .filter(|q| q[2] > 7.0)
+        .map(|q| q[0].hypot(q[1]) - wall(q[2] - 1.5))
+        .collect();
+    assert!(off.iter().all(|d| d.abs() < 11.0 + 0.5));
+    let share =
+        |f: &dyn Fn(f64) -> bool| off.iter().filter(|&&d| f(d)).count() as f64 / off.len() as f64;
+    assert!(share(&|d| d > 2.0) > 0.2 && share(&|d| d < -2.0) > 0.2);
+    // Its loops lie on the ones below often enough: no stretch in the air longer than 60 mm.
+    let (beads, _) = crate::deposit::simulate(&[&p], &[None], 1.0).expect("simulates");
+    let (mut span, mut longest) = (0.0_f64, 0.0_f64);
+    for i in 1..p.points.len() {
+        let (a, b) = (p.points[i - 1], p.points[i]);
+        let hangs = beads[0].flags[i] & crate::deposit::UNSUPPORTED != 0;
+        span = if hangs {
+            span + (b[0] - a[0]).hypot(b[1] - a[1])
+        } else {
+            0.0
+        };
+        longest = longest.max(span);
+    }
+    assert!(longest < 60.0, "{longest}");
+
+    // Falling: the nozzle high over the whole wall, the bottom and first turn on the bed.
+    let q = run(&[all, ("outside", Literal::Text("falling plastic".into()))]);
+    assert_eq!(q.travel.iter().filter(|&&t| t).count(), 1, "one line");
+    let end = q.points.len() - 1;
+    assert!((q.points[end][2] - 119.4).abs() < 0.01);
+    assert!((q.bead_of(end).0 - 9.0).abs() < 0.01 && (q.bead_of(1).0 - 6.0).abs() < 0.01);
+}

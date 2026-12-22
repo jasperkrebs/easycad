@@ -12,6 +12,12 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-22: the Spaghetti bowl with every line loose (all-spaghetti)
+
+- **Inside: spaghetti**: no clean circles, bottom and wall all loops, with a density setting; about
+  a quarter less plastic than with clean circles. The clean version's toolpath is unchanged. Test.
+- Open: a test print (how much the hanging stretches sag, how strong the open bottom is).
+
 ## 2026-12-22: Spaghetti bowl template (spaghetti-bowl)
 
 - New template **Spaghetti bowl** ([spaghetti-bowl.md](spaghetti-bowl.md)): half a globe with a

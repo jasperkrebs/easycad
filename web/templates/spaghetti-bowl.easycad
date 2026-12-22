@@ -2,28 +2,33 @@ easycad 0.1
 project "Spaghetti bowl"
 printer "Ginger G1"
 note "Half a globe on a flat bottom, in one line: every layer is a clean circle inside, then a loose turn outside that hangs on to it. The outside is either drawn (random loops, the same again for the same pattern number) or real (the nozzle runs high above and the plastic falls and curls by itself; the picture can only show the nozzle's line)."
+note "Inside set to spaghetti: no clean circles at all. One loose turn a layer, its loops reaching in and out of the globe, on a bottom of loops; only the tangle makes the shape."
 
 group "Shape"
 param inside_d  = 240 mm in 60..900 step 1    "Inside diameter at the rim"
 param bottom_d  = 176 mm in 20..880 step 1    "Bottom diameter (smaller: deeper, leaning more)"
 param bottom    = true                        "Closed bottom"
+param inside    = "clean circles" of ["clean circles", "spaghetti"] "Inside (spaghetti: every line loose)"
 
-group "Outside"
-param outside   = "drawn loops" of ["drawn loops", "falling plastic"] "Outside"
+group "Spaghetti"
+param outside   = "drawn loops" of ["drawn loops", "falling plastic"] "Loose lines"
 param pattern   = 1      in 1..9999 step 1    "Pattern (another number, another bowl)"  when outside = "drawn loops"
-param loops     = 14     in 3..80 step 1      "Loops round each layer (about)"  when outside = "drawn loops"
-param reach     = 26 mm  in 1..100            "How far the longest reach out"  when outside = "drawn loops"
+param loops     = 14     in 3..80 step 1      "Loops round each layer (about)"  when outside = "drawn loops" and inside = "clean circles"
+param all_loops = 20     in 3..80 step 1      "Loops in each turn (about)"  when outside = "drawn loops" and inside = "spaghetti"
+param reach     = 26 mm  in 1..100            "How far the longest reach out"  when outside = "drawn loops" and inside = "clean circles"
+param all_reach = 11 mm  in 1..60             "How far the longest reach, in and out"  when outside = "drawn loops" and inside = "spaghetti"
 param curl      = 45 %   in 0..100            "Curl over (0: waves, no loops)"  when outside = "drawn loops"
 param mess      = 70 %   in 0..100            "Randomness"  when outside = "drawn loops"
-param lifted    = 1.5 mm in 0..20 step 0.1    "Nozzle higher outside"  when outside = "drawn loops"
+param lifted    = 1.5 mm in 0..20 step 0.1    "Nozzle higher on loose lines"  when outside = "drawn loops"
 param fall      = 30 mm  in 3..100 step 1     "Falls from (nozzle above its layer)"  when outside = "falling plastic"
-param fall_out  = 6 mm   in 0..80 step 0.5    "Falls this far outside the clean wall"  when outside = "falling plastic"
-param pile      = 150 %  in 50..500           "Plastic outside (more: curls more)"  when outside = "falling plastic"
-param press     = 20 %   in 0..60             "Pressed into the clean wall (of a line)"
+param fall_out  = 6 mm   in 0..80 step 0.5    "Falls this far outside the clean wall"  when outside = "falling plastic" and inside = "clean circles"
+param pile      = 150 %  in 50..500           "Plastic (more: curls more)"  when outside = "falling plastic"
+param tight     = 125 %  in 100..200          "Density (turns per layer height; less: lighter, hangs more)"  when inside = "spaghetti"
+param press     = 20 %   in 0..60             "Pressed into the clean wall (of a line)"  when inside = "clean circles"
 
 group "Print"
-param line      = 6 mm   in 1..20 step 0.1    "Line width, inside"
-param out_line  = 6 mm   in 1..20 step 0.1    "Line width, outside"  when outside = "drawn loops"
+param line      = 6 mm   in 1..20 step 0.1    "Line width"
+param out_line  = 6 mm   in 1..20 step 0.1    "Line width, outside"  when outside = "drawn loops" and inside = "clean circles"
 param layer     = 3 mm   in 0.3..12 step 0.1  "Layer height"
 param flow      = 120    in 1..400            "Flow (mm³/s)"
 param fan       = 100 %  in 0..100            "Part fan"
@@ -35,19 +40,25 @@ param tolerance = 0.1 mm in 0.01..1           "Chord tolerance"
 R        = inside_d / 2 + line / 2
 r_b      = bottom_d / 2 |> require(less(bottom_d, inside_d - 2), "The bottom must be smaller than the rim")
 H        = sqrt(R ^ 2 - r_b ^ 2)
-n        = max(2, round(H / layer))
-dh       = n * layer
+all      = index_of(["clean circles", "spaghetti"], inside)
+lps      = pick(all, all_loops, loops)
+rch      = pick(all, all_reach, reach)
+# All spaghetti: a loose turn fills only part of its layer, so each climbs less than one, its line
+# still a whole layer thick: more turns below to lie on.
+rise     = layer / (1 + all * (tight - 1))
+n        = max(2, round(H / rise))
+dh       = n * rise
 falling  = index_of(["drawn loops", "falling plastic"], outside)
-gap      = (line + pick(falling, line, out_line)) / 2 * (1 - press)
+gap      = (1 - all) * (line + pick(falling, line, out_line)) / 2 * (1 - press)
 
 # ---- The clean circles, layer 0 to n (n + 1 of them: the last closes the rim).
 kk       = graft(series(0, 1, n + 1))
 turn_n   = max(90, ceil(180 / acos(1 - tolerance / R)))
 ring_a   = [mod(range(0, 360, turn_n + 1), 360)]
 r_k      = sqrt(R ^ 2 - (H * (1 - kk / n)) ^ 2)
-clean    = polyline(point(r_k * cos(ring_a), r_k * sin(ring_a), kk * layer))
+clean    = polyline(point(r_k * cos(ring_a), r_k * sin(ring_a), kk * rise))
 
-# ---- The loose turns, one after each circle but the last. A turn is about `loops` loops (its own
+# ---- The loose turns, one after each circle but the last. A turn is about `lps` loops (its own
 # random number of them, so they don't stack in columns); each has its own random length round the
 # bowl, reach and curl (a loop runs out and back in while it swings forward and back round the
 # bowl: far enough, and it crosses itself). Every loop starts and ends against the clean wall. The
@@ -55,51 +66,74 @@ clean    = polyline(point(r_k * cos(ring_a), r_k * sin(ring_a), kk * layer))
 # on it. The first and last few degrees (`ease`) step out from the circle and back in; before
 # stepping in the line climbs to the next layer, so the climb is never seen inside.
 ease     = pick(falling, 0.04, 0.025)
-k        = graft(series(0, 1, n))
-most     = ceil(loops * (1 + 0.3 * mess))
-lp       = graft(round(loops * (1 + 0.3 * mess * random(n, -1, 1, seed: pattern + 30000))))
+# All spaghetti: these turns are all there is (one more, the rim, which doesn't climb), each on the
+# globe itself with its loops to either side, and nothing to step out from or back to.
+loose_n  = n + all
+k        = graft(series(0, 1, loose_n))
+most     = ceil(lps * (1 + 0.3 * mess))
+lp       = graft(round(lps * (1 + 0.3 * mess * random(loose_n, -1, 1, seed: pattern + 30000))))
 m        = max(turn_n, most * 24)
 u        = [range(0, 1, m + 1)]
 j        = min(lp - 1, floor(u * lp))
 t        = u * lp - j
-total    = n * most
+total    = loose_n * most
 rnd_a    = random(total, 0, 1, seed: pattern)
 rnd_b    = random(total, -0.6, 1.4, seed: pattern + 10000)
 rnd_c    = random(total, -0.4, 0.4, seed: pattern + 20000)
 at       = k * most + j
 from_u   = (j + greater(j, 0.5) * mess * item(rnd_c, at)) / lp
 to_u     = (j + 1 + less(j, lp - 1.5) * mess * item(rnd_c, at + 1)) / lp
-drawn    = (1 - falling) * greater(k, 0.5)
+rnd_d    = random(total, -1, 1, seed: pattern + 40000)
+side     = (1 - all) + all * (2 * greater(item(rnd_d, at), 0) - 1)
+drawn    = (1 - falling) * max(all, greater(k, 0.5))
 swing    = drawn * curl / lp * (1 - mess + mess * item(rnd_b, at)) * sin(360 * t)
-out      = drawn * reach * (1 - mess * item(rnd_a, at)) * (1 - cos(360 * t)) / 2 + falling * fall_out
-climb    = smoothstep(clamp((u - 1 + 2 * ease) / ease, 0, 1))
-near     = smoothstep(clamp(u / ease, 0, 1)) * smoothstep(clamp((1 - u) / ease, 0, 1))
+out      = drawn * rch * (1 - mess * item(rnd_a, at)) * side * (1 - cos(360 * t)) / 2 + falling * (1 - all) * fall_out
+climb    = less(k, n - 0.5) * smoothstep(clamp((u - 1 + 2 * ease) / ease, 0, 1))
+near     = all + (1 - all) * smoothstep(clamp(u / ease, 0, 1)) * smoothstep(clamp((1 - u) / ease, 0, 1))
 r_at     = sqrt(R ^ 2 - (H * (1 - (k + climb) / n)) ^ 2)
 loose_r  = r_at + near * (gap + out)
 loose_a  = mod(360 * (from_u * (1 - t) + to_u * t + near * swing), 360)
-loose    = polyline(point(loose_r * cos(loose_a), loose_r * sin(loose_a), (k + climb) * layer))
+loose    = polyline(point(loose_r * cos(loose_a), loose_r * sin(loose_a), (k + climb) * rise))
 
 # ---- The bottom: a spiral from the middle out, its last turn the first clean circle.
 r_0      = item(flatten(r_k), 0)
 disc     = link_rings(reverse(rings(circle(r_0, tolerance), line)), "spiral", line)
 first    = pick(bottom, disc, item(clean, 0))
+# All spaghetti: a wide spiral out to the first loose turn, curling all the way, each loop reaching
+# out across the next turn (or the first loose one): that's what holds the bottom together.
+sp_n     = max(1, round(r_0 / (2.5 * line)))
+sp_pitch = r_0 / sp_n
+sp_loops = max(3, round(pi * r_0 * sp_n / (1.3 * sp_pitch)))
+v        = range(0, 1, sp_loops * 24 + 1)
+q        = min(sp_loops - 1, floor(v * sp_loops))
+w        = v * sp_loops - q
+rnd_e    = random(sp_loops, 0.6, 1.6, seed: pattern + 50000)
+rnd_f    = random(sp_loops, 0.25, 1.1, seed: pattern + 60000)
+sp_out   = sp_pitch * item(rnd_e, q) * (1 - cos(360 * w)) / 2
+sp_along = sp_pitch * item(rnd_f, q) * sin(mod(360 * w, 360))
+sp_r     = r_0 * sqrt(v)
+sp_a     = mod(360 * sp_n * sqrt(v), 360)
+scribble = polyline(point((sp_r + sp_out) * cos(sp_a) - sp_along * sin(sp_a), (sp_r + sp_out) * sin(sp_a) + sp_along * cos(sp_a), 0))
 
 # ---- One line: circle, loose turn, circle, loose turn … and the last circle, the rim.
 turns    = flatten([item(clean, series(1, 1, n)), loose])
 i_all    = series(1, 1, 2 * n)
 odd      = mod(i_all, 2)
 in_order = item(turns, round(odd * (n + (i_all - 1) / 2) + (1 - odd) * (i_all / 2 - 1)))
-one      = toolpath(flatten([[first], in_order]), width: line, layer: layer, flow: flow, layered: true)
+mixed    = flatten([[first], in_order])
+tangle   = pick(bottom, flatten([[scribble], loose]), loose)
+one      = toolpath(pick(all, tangle, mixed), width: line, layer: layer, flow: flow, layered: true)
 
 # ---- Outside or not, from where the line is: how far out from the clean wall at that height
 # (0 on the clean wall, 1 from where the loose line lies against it).
 wall_r   = sqrt(max(0, R ^ 2 - (H * (1 - clamp((z - layer) / dh, 0, 1))) ^ 2))
-is_out   = clamp((sqrt(x ^ 2 + y ^ 2) - wall_r - 0.05) / max(0.1, gap * 0.9), 0, 1)
-beaded   = bead(one, width: line + is_out * (pick(falling, line * pile, out_line) - line))
-# The nozzle higher outside (not on the bed).
-raised   = lift(beaded, z: is_out * clamp((z - layer) / layer, 0, 1) * pick(falling, fall, lifted))
+is_out   = pick(all, 1, clamp((sqrt(x ^ 2 + y ^ 2) - wall_r - 0.05) / max(0.1, gap * 0.9), 0, 1))
+# On the bed nothing falls: the nozzle rises, over a layer, once off it.
+off_bed  = clamp((z - layer) / layer, 0, 1)
+beaded   = bead(one, width: line + is_out * (pick(falling, line * (1 + (pile - 1) * max(1 - all, off_bed)), pick(all, line, out_line)) - line))
+raised   = lift(beaded, z: is_out * off_bed * pick(falling, fall, lifted))
 bowl     = raised |> fan(level: 100 * fan * greater(z, fan_from))
-  |> require(less(item(flatten(r_k), 1) - r_0, line / 2 + 0.001), "Just above the bottom each clean circle hangs more than half a line past the one below: a wider bottom, thinner layers or a wider line", warn: true)
+  |> require(max(all, less(item(flatten(r_k), 1) - r_0, line / 2 + 0.001)), "Just above the bottom each clean circle hangs more than half a line past the one below: a wider bottom, thinner layers or a wider line", warn: true)
 
 show bowl
 print bowl
