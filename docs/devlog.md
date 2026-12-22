@@ -12,6 +12,15 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 
 
 
+## 2026-12-22: Spaghetti bowl template (spaghetti-bowl)
+
+- New template **Spaghetti bowl** ([spaghetti-bowl.md](spaghetti-bowl.md)): half a globe with a
+  clean circle inside and a loose turn outside in every layer, one line. The outside is drawn
+  random loops (a pattern number) or falling plastic (the nozzle high above). Steps only, no
+  engine change. Rust tests.
+- Open: test prints on the G1 (5 mm nozzle): whether the falling plastic holds on to the clean
+  wall, whether the loops droop, whether the nozzle brushes the pile.
+
 ## 2026-12-22: the purge's string snapped off, and the Fruit bowl's fan (purge-snap)
 
 - **After the purge** settings (Print tab, the Ginger): coast, retract, lift, wait with the fan
