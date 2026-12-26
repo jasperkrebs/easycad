@@ -8,6 +8,17 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-26: the Coil's preview opens as drawn (coil-opens-as-drawn)
+
+- The physics releases the sections as they're drawn. It used to release wherever the turn time
+  predicted a slip, so a bead too big for the flow opened the whole coil, and a print problem looked
+  like a shape problem (the owner's Ø140 arch, twice). The bead's colours still show the prediction.
+- The editor's bottom line says what's missing: "bonded turns take 127–144 s: needs flow 271, or a
+  smaller bead".
+- An arch whose far end lies flat on the table "stands on both ends" (it said "falls over").
+- Preview only: no G-code changed.
+- Open: the 80 and 130 s limits come from a 4 × 6 bead; a thicker one stays warm longer.
+
 ## 2026-12-26: the Coil hung from two rigid ends (coil-rigid-ends)
 
 - **Mount: hang rigid**: both ends held where they are, with **Distance between the ends** and **Both

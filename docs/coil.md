@@ -137,11 +137,12 @@ truth:
     or remove sections in the **Released sections** table.
   - The bead is coloured by each height's turn time, as the template prints it (`turnTimes` in
     `coil.js`): text colour where it bonds, amber where unsure, blue where it slips, with a
-    legend; the bottom line gives the turn times and the flows they take, bonded and released.
-- **Physics,** under **Mount**: the coil as it settles once released (where the colours say it
-  slips), side on across the bend (or
-  in the cords' plane), fused turns grey and released ones blue, with the floor or the cords; its
-  readouts (tip and whether it stands, the widest gap, the weight; hanging: how far below the
+    legend; the bottom line gives the turn times and the flows they take, bonded and released, or,
+    where turns meant to bond take too long, how long and the flow that would do.
+- **Physics,** under **Mount**: the coil as it settles once released, in the sections as drawn
+  (whether the print would really bond and slip there is what the colours above say), side on
+  across the bend (or in the cords' plane), fused turns grey and released ones blue, with the floor or the cords; its
+  readouts (tip and whether it stands, on one end or, as an arch, on both, the widest gap, the weight; hanging: how far below the
   cords, the ends' tilt, the cords' pulls or the fittings' loads). It runs in the page a few
   milliseconds a frame, keeping its pose when a setting changes; **Settle again** starts it over
   from the push. The model is the sketcher's, moved to `web/js/coil-physics.js` (shared by both),
@@ -198,7 +199,7 @@ every layer prints 0.6 mm further from the one below (a turn 3.1 mm above the la
 wider side shifts the circles toward it; the ladder and the grid lift every layer of each band by
 its own amount and carry the total on through the bonded bands between; every test prints a cylinder as wide as the stem; the switch test uses the
 lamp's band settings; the sketcher only sets settings the template has. `scripts/coil.test.mjs`:
-the settings become the physics' own (released where the turn time predicts a slip), each
+the settings become the physics' own (released in the sections as drawn), each
 height's predicted turn time matches the template's, several sections release the same layers
 in the physics, the physics uses the engine's curve (corners and tangents
 included, against the engine's closed forms), the uplight tips and

@@ -11,7 +11,7 @@
 //   time): bonds up to `bond_to` seconds, slips from `slip_from`, unsure between (turnTimes);
 // - mount: the usual choice, and under it the coil as it settles once released (standing and
 //   tipping, or hanging from its cords), from coil-physics.js, with its readouts; released where
-//   the turn time is past slips-from.
+//   the sections are drawn, whether or not the print would slip there.
 // The physics only previews: it never changes the G-code. While a handle moves the engine runs at
 // preview quality; letting go is one final change.
 
@@ -86,9 +86,10 @@ function makeTimes(val) {
     const u = Math.min(1, Math.max(0, z / H));
     const r = Math.max(2, (inside(u) + outside(u)) / 2);
     const atFlow = (2 * Math.PI * r * area) / flow;
-    const t = Math.max(bonded + rel(z) * (released - bonded), atFlow);
+    const part = rel(z);
+    const t = Math.max(bonded + part * (released - bonded), atFlow);
     const state = t >= slipFrom ? 'slip' : t <= bondTo ? 'bond' : 'unsure';
-    return { t, state, flow: (2 * Math.PI * r * area) / t, r };
+    return { t, state, flow: (2 * Math.PI * r * area) / t, r, part, drawn: part > 0.5 };
   };
   return { at, H, bondTo, slipFrom };
 }
@@ -115,10 +116,10 @@ export function coilSettings(val) {
     profile2: prof('outside'),
     levelEnds: true,
     tipDir: num('bend_dir', 0),
-    // Released where the turn time predicts a slip (turnTimes).
+    // Released in the sections as drawn, whatever the print would do: the editor's colours say that.
     relFrom: 0,
     relTo: 0,
-    relAt: ((times) => (z) => times.at(z).state === 'slip')(turnTimes(val)),
+    relAt: ((times) => (z) => times.at(z).drawn)(turnTimes(val)),
     hinge: false,
     hingeW: 40,
     maxOver: 55,
@@ -189,15 +190,27 @@ function rebuiltRow(p, value, change, val) {
 /** The bead's colours for each prediction (the app's own: text, warning, accent). */
 const colours = () => ({ bond: css('--text', '#e7eaf0'), unsure: css('--warn', '#ffb454'), slip: css('--accent', '#4f9dff') });
 
-/** The editor's bottom line: the turn times and the flows they take, bonded and released. */
-function timesInfo(times) {
-  const z = [];
-  for (let k = 0; k <= 400; k++) z.push((k / 400) * times.H);
-  const all = z.map((h) => times.at(h));
-  const span = (xs) => (xs.length ? `${Math.round(Math.min(...xs))}–${Math.round(Math.max(...xs))}` : '–');
-  const bond = all.filter((a) => a.state !== 'slip');
-  const slip = all.filter((a) => a.state === 'slip');
-  return `bonded ${span(bond.map((a) => a.t))} s, ${span(bond.map((a) => a.flow))} mm³/s · released ${span(slip.map((a) => a.t))} s, ${span(slip.map((a) => a.flow))} mm³/s`;
+/**
+ * The editor's bottom line: the turn times and the flows they take, bonded and released, by the
+ * sections as drawn. Where turns meant to bond are too wide to print in time, what it takes instead.
+ */
+export function timesInfo(times) {
+  const all = [];
+  for (let k = 0; k <= 400; k++) all.push(times.at((k / 400) * times.H));
+  const span = (xs) => {
+    if (!xs.length) return '–';
+    const [a, b] = [Math.round(Math.min(...xs)), Math.round(Math.max(...xs))];
+    return a === b ? `${a}` : `${a}–${b}`;
+  };
+  // Not the layer where a section eases in or out: that one is meant to be between.
+  const bond = all.filter((a) => a.part === 0);
+  const rel = all.filter((a) => a.part === 1);
+  const slow = bond.filter((a) => a.state !== 'bond');
+  if (slow.length) {
+    const need = Math.ceil(Math.max(...slow.map((a) => (a.t * a.flow) / times.bondTo)));
+    return `bonded turns take ${span(slow.map((a) => a.t))} s: needs flow ${need}, or a smaller bead`;
+  }
+  return `bonded ${span(bond.map((a) => a.t))} s, ${span(bond.map((a) => a.flow))} mm³/s · released ${span(rel.map((a) => a.t))} s, ${span(rel.map((a) => a.flow))} mm³/s`;
 }
 
 
@@ -318,7 +331,7 @@ function physicsView(p, value, change, { val, isLamp }) {
     const kg = `${r.mass.toFixed(2)} kg`;
     if (!model.Ns) return `Nothing released · ${kg}`;
     if (!model.hang) {
-      return `Tips ${r.tip.toFixed(0)}° · ${r.stands ? 'stands' : 'falls over'} · widest gap ${r.gap.toFixed(0)} mm · ${kg}${state}`;
+      return `Tips ${r.tip.toFixed(0)}° · ${!r.stands ? 'falls over' : r.feet > 1 ? 'stands on both ends' : 'stands'} · widest gap ${r.gap.toFixed(0)} mm · ${kg}${state}`;
     }
     const ends = `ends tilt ${r.tiltA.toFixed(0)}° / ${r.tiltB.toFixed(0)}°`;
     const held = model.rigid

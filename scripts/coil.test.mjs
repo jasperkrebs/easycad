@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CoilCore, keepPose, pushTo } from '../web/js/coil-physics.js';
-import { coilSettings, isCoilProject, rowsOf, sectionsOf, turnTimes } from '../web/js/coil.js';
+import { coilSettings, isCoilProject, rowsOf, sectionsOf, timesInfo, turnTimes } from '../web/js/coil.js';
 
 const template = readFileSync(new URL('../fixtures/templates/coil.easycad', import.meta.url), 'utf8');
 
@@ -46,7 +46,7 @@ test("the template's settings become the physics' own", () => {
   assert.equal(S.H, 700);
   assert.equal(S.lh, 2.5);
   assert.equal(S.bead, 5.5);
-  // Released where the turn time predicts a slip: the default section, 575..700 mm.
+  // Released in the section as drawn: the default, 575..700 mm.
   assert.equal(S.relAt(300), false);
   assert.equal(S.relAt(600), true);
   assert.equal(S.relAt(690), true);
@@ -197,4 +197,26 @@ test('held rigid, a new angle turns both ends, and they stay the set distance ap
   }
   // From cords to rigid ends nothing is kept.
   assert.ok(!keepPose(model({ fit_angle: 0 }), model({ mount: 'hang' })));
+});
+
+test('the preview opens the sections as drawn, also where the bead is too much to bond in time', () => {
+  // The owner's arch: Ø140, a 6 × 9 bead at a flow of 80, so every turn takes about 238 s and is
+  // predicted to slip. The shape still opens only where it's drawn; the editor says what it takes.
+  const side = [[0, 65.5], [1, 65.5]];
+  const v = { ...defaults(), height: 350, inside: side, outside: side, released: [[100, 250]], layer: 6, line: 9, flow: 80, turn_bonded: 80, turn_released: 150, ballast: 0 };
+  const val = (n) => v[n];
+  const times = turnTimes(val);
+  assert.equal(times.at(50).state, 'slip');
+  assert.deepEqual([50, 175, 300].map((z) => times.at(z).drawn), [false, true, false]);
+  assert.match(timesInfo(times), /^bonded turns take 238 s: needs flow 239, or a smaller bead$/);
+  const S = coilSettings(val);
+  assert.deepEqual([50, 175, 300].map((z) => S.relAt(z)), [false, true, false]);
+  // Pushed right over, it stands as an arch on both ends; pushed a little, it springs back up.
+  const { m, r } = settle(S, 180);
+  assert.ok(m.settled && r.tip > 175, `${r.tip}°`);
+  assert.equal(r.feet, 2);
+  assert.ok(r.stands, 'stands on both ends');
+  assert.equal(settle(S, 5).r.feet, 1);
+  // Enough flow: the times again.
+  assert.match(timesInfo(turnTimes((n) => ({ ...v, flow: 240 })[n])), /^bonded 80 s/);
 });

@@ -486,7 +486,19 @@ export const CoilCore = (() => {
     let mx = 0, my = 0, mt = m.stemMass + S.ballast / 1000 + 2 * m.endM;
     if (!m.hang) for (let l = 0; l <= m.iR; l++) { mx += lay[l].mass * lay[l].e * Math.cos(m.phi); my += lay[l].mass * lay[l].e * Math.sin(m.phi); }
     for (let j = 0; j < m.Ns; j++) { mx += m.mass[j] * m.C[j * 3]; my += m.mass[j] * m.C[j * 3 + 1]; mt += m.mass[j]; }
-    const comOff = Math.hypot(mx / mt - lay[0].e * Math.cos(m.phi), my / mt - lay[0].e * Math.sin(m.phi)), base = lay[0].r + S.bead / 2;
+    const base = lay[0].r + S.bead / 2;
+    let comOff = Math.hypot(mx / mt - lay[0].e * Math.cos(m.phi), my / mt - lay[0].e * Math.sin(m.phi)), feet = 1;
+    if (!m.hang && m.Ns) {
+      // An arch: the last end turned right over and flat on the table is a second foot. Then the weight
+      // may sit anywhere between the two (off the line between them by less than a foot's radius).
+      const e = (m.Ns - 1) * 3, up = m.U[e] * m.V[e + 1] - m.U[e + 1] * m.V[e], foot = m.r[m.Ns - 1] + S.bead / 2;
+      if (up < -0.985 && m.C[e + 2] < S.lh + S.bead) {
+        const ax = lay[0].e * Math.cos(m.phi), ay = lay[0].e * Math.sin(m.phi), dx = m.C[e] - ax, dy = m.C[e + 1] - ay, px = mx / mt - ax, py = my / mt - ay;
+        const t = Math.min(1, Math.max(0, (px * dx + py * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+        const off = Math.hypot(px - t * dx, py - t * dy); feet = 2;
+        comOff = off * base / Math.min(base, foot);
+      }
+    }
     const top = m.Ns ? [m.U[(m.Ns - 1) * 3 + 2], m.V[(m.Ns - 1) * 3 + 2]] : [0, 0];
     const nz = m.Ns ? Math.sqrt(Math.max(0, 1 - top[0] ** 2 - top[1] ** 2)) : 1;
     const tip = m.Ns ? Math.acos(Math.max(-1, Math.min(1, cross([m.U[(m.Ns - 1) * 3], m.U[(m.Ns - 1) * 3 + 1], m.U[(m.Ns - 1) * 3 + 2]], [m.V[(m.Ns - 1) * 3], m.V[(m.Ns - 1) * 3 + 1], m.V[(m.Ns - 1) * 3 + 2]])[2]))) * 180 / Math.PI : 0;
@@ -517,7 +529,7 @@ export const CoilCore = (() => {
     }
     let tiltA = 0, tiltB = 0;
     if (m.hang && m.Ns) { const nA = cross(m.root.u, m.root.v), e = (m.Ns - 1) * 3, nB = cross([m.U[e], m.U[e + 1], m.U[e + 2]], [m.V[e], m.V[e + 1], m.V[e + 2]]); tiltA = Math.acos(Math.max(-1, Math.min(1, -nA[2]))) * 180 / Math.PI; tiltB = Math.acos(Math.max(-1, Math.min(1, nB[2]))) * 180 / Math.PI; }
-    return { missB, holdA, holdB, forceA, forceB, tiltA, tiltB, sag, tA, tB, leanA, leanB, slack, lift, bend, tip, mass: mt, comOff, base, stands: comOff < base, perLayer: perLayer * 180 / Math.PI, gap, low, released: lay.filter(x => x.rel).length, over: lay.filter(x => x.over).length };
+    return { missB, holdA, holdB, forceA, forceB, tiltA, tiltB, sag, tA, tB, leanA, leanB, slack, lift, bend, tip, mass: mt, comOff, feet, base, stands: comOff < base, perLayer: perLayer * 180 / Math.PI, gap, low, released: lay.filter(x => x.rel).length, over: lay.filter(x => x.over).length };
   }
   return { layers, makeModel, iterate, settle, fkAll, coil, results, radiusFn, levelSpline, tableGraph, interfaceK, turnK, beadArea };
 })();
