@@ -8,6 +8,13 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-26: copies in a zigzag (copies-alternate)
+
+- **Copies: stagger every other column only** ([printers.md](printers.md)): columns 2, 4, 6 … move by
+  the Y stagger and the rest stay, so twelve 200 mm vases fit the G1's bed where a grid takes nine.
+  Off by default; nothing changes for a saved project.
+- Open: no run of copies has a gantry or toolhead check yet; the twelve hasn't been printed.
+
 ## 2026-12-26: the Coil's physics fitted to the owner's prints (coil-physics-fit)
 
 - A released turn now also has a coil spring's own bending stiffness (it counted too little of it),

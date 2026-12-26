@@ -3,7 +3,8 @@
 //! of the copies' positions sits where the single print would), centre to centre `x` and `y`
 //! apart (negative: the first copy at the other end), each column `stagger` further in Y, so with
 //! enough stagger every copy has a band of Y to itself and the X gantry never passes over a
-//! finished one. Between copies the nozzle goes straight up to `clearance` above the tallest
+//! finished one (or `alternate`: every other column `stagger` further, a zigzag that packs round
+//! prints closer). Between copies the nozzle goes straight up to `clearance` above the tallest
 //! copy, across, and straight down to the next one's start. Each copy prints exactly as the
 //! single print does, its part fan off on its first layer and on after.
 //!
@@ -32,6 +33,8 @@ pub struct Copies {
     pub y: f64,
     /// Each column this much further along Y, mm.
     pub stagger: f64,
+    /// The stagger on every other column only: 0, 1, 0, 1 … of it (false: 0, 1, 2, 3 …).
+    pub alternate: bool,
     /// Column by column (false: row by row).
     pub by_columns: bool,
     /// Travels between copies this far above the tallest copy, mm.
@@ -55,6 +58,7 @@ impl Default for Copies {
             x: 200.0,
             y: 200.0,
             stagger: 0.0,
+            alternate: false,
             by_columns: false,
             clearance: 20.0,
             prime_length: 0.0,
@@ -108,9 +112,10 @@ impl Copies {
             }
         }
         let at = |col: usize, row: usize| {
+            let staggers = if self.alternate { col % 2 } else { col };
             [
                 col as f64 * self.x,
-                row as f64 * self.y + col as f64 * self.stagger,
+                row as f64 * self.y + staggers as f64 * self.stagger,
             ]
         };
         let mut out = Vec::with_capacity(c * r);
@@ -153,7 +158,12 @@ impl Copies {
             num(self.y)
         );
         if self.stagger != 0.0 {
-            s += &format!(", Y stagger {} mm a column", num(self.stagger));
+            let which = if self.alternate {
+                "every other column"
+            } else {
+                "a column"
+            };
+            s += &format!(", Y stagger {} mm {which}", num(self.stagger));
         }
         s += if self.by_columns {
             ", column by column"
@@ -341,6 +351,41 @@ mod tests {
         assert!(grid(30.0, 30.0).offsets().is_err());
         assert!(!grid(1.0, 1.0).active());
         assert!(grid(2.0, 1.0).active());
+    }
+
+    #[test]
+    fn alternate_staggers_every_other_column() {
+        let zigzag = Copies {
+            alternate: true,
+            ..grid(4.0, 2.0)
+        };
+        assert_eq!(
+            zigzag.offsets().unwrap(),
+            vec![
+                [-150.0, -30.0],
+                [-50.0, -20.0],
+                [50.0, -30.0],
+                [150.0, -20.0],
+                [-150.0, 20.0],
+                [-50.0, 30.0],
+                [50.0, 20.0],
+                [150.0, 30.0]
+            ]
+        );
+        assert!(
+            zigzag
+                .describe()
+                .unwrap()
+                .contains("Y stagger 10 mm every other column")
+        );
+        // Two columns zigzag either way.
+        let two = grid(2.0, 3.0);
+        let same = Copies {
+            alternate: true,
+            ..two
+        };
+        assert_eq!(same.offsets(), two.offsets());
+        assert!(two.describe().unwrap().contains("10 mm a column"));
     }
 
     #[test]

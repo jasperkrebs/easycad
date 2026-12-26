@@ -20,7 +20,7 @@ const EASYGCODE = {
   layerTimeEase: 0,
   minLayerSlowest: 50,
   // Copies on the bed, one after another (crates/core/src/copies.rs); 1 × 1: the print.
-  copies: { columns: 1, rows: 1, x: 200, y: 200, stagger: 0, byColumns: false, clearance: 20, primeLength: 0, primeX: 0, primeY: -100, primeFlow: 0, primeFirst: false },
+  copies: { columns: 1, rows: 1, x: 200, y: 200, stagger: 0, alternate: false, byColumns: false, clearance: 20, primeLength: 0, primeX: 0, primeY: -100, primeFlow: 0, primeFirst: false },
   // How each print (each copy) ends (crates/core/src/finish.rs); all 0: as the recipe ends it.
   finish: { coast: 0, wipe: 0, exit: 0, rise: 0, inward: 0, retract: 0, retractSpeed: 50, lift: 0, liftSpeed: 2, wait: 0, snap: 0 },
   // The string snapped off after the pellet printer's purge (crates/core/src/purge_snap.rs); all 0: straight to the print.
@@ -225,6 +225,7 @@ const FIELDS = [
   { key: 'copies.x', label: 'Copies: X spacing (centre to centre)', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
   { key: 'copies.y', label: 'Copies: Y spacing (centre to centre)', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
   { key: 'copies.stagger', label: 'Copies: Y stagger per column', unit: 'mm', min: -5000, max: 5000, not: 'robot' },
+  { key: 'copies.alternate', label: 'Copies: stagger every other column only (zigzag)', kind: 'toggle', not: 'robot' },
   { key: 'copies.byColumns', label: 'Copies: column by column (off: row by row)', kind: 'toggle', not: 'robot' },
   { key: 'copies.clearance', label: 'Copies: travel above the tallest', unit: 'mm', min: 0, max: 1000, not: 'robot' },
   { key: 'copies.primeLength', label: 'Prime line before each copy (0: none)', unit: 'mm', min: 0, max: 2000, not: 'robot' },
