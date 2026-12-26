@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CoilCore, pushTo } from '../web/js/coil-physics.js';
+import { CoilCore, keepPose, pushTo } from '../web/js/coil-physics.js';
 import { coilSettings, isCoilProject, rowsOf, sectionsOf, turnTimes } from '../web/js/coil.js';
 
 const template = readFileSync(new URL('../fixtures/templates/coil.easycad', import.meta.url), 'utf8');
@@ -56,10 +56,14 @@ test("the template's settings become the physics' own", () => {
   assert.deepEqual(S.profile[4], { u: 1, r: 58.5, row: [1, 58.5] });
   assert.ok(S.levelEnds);
   // Hanging: the cords, and each end's light.
-  const hang = coilSettings((n) => ({ ...v, mount: 'hang', hold: 'rigid fitting', fit_angle: 12 })[n]);
+  const hang = coilSettings((n) => ({ ...v, mount: 'hang rigid', end_distance: 340, fit_angle: 12 })[n]);
   assert.equal(hang.mount, 'hang');
   assert.equal(hang.holdEnds, 'rigid');
   assert.equal(hang.fitAngle, 12);
+  assert.equal(hang.span, 340);
+  // A project from before "hang rigid" says it with `hold`.
+  assert.equal(coilSettings((n) => ({ ...v, mount: 'hang', hold: 'rigid fitting' })[n]).holdEnds, 'rigid');
+  assert.equal(coilSettings((n) => ({ ...v, mount: 'hang' })[n]).holdEnds, 'cord');
   assert.equal(hang.lightMode, 'ends');
   assert.equal(hang.endG, 150);
   assert.equal(hang.ballast, 0);
@@ -157,4 +161,40 @@ test('the lamp can release several sections', () => {
   const lay = CoilCore.layers(S);
   const rel = (z) => lay.find((l) => l.z > z).rel;
   assert.deepEqual([150, 220, 320, 420, 550].map(rel), [false, true, false, true, false]);
+});
+
+test('held rigid, a new angle turns both ends, and they stay the set distance apart', () => {
+  // The owner's Ø140 coil: 350 mm, released in the middle.
+  const side = [[0, 65.5], [1, 65.5]];
+  const v = { ...defaults(), height: 350, inside: side, outside: side, released: [[100, 250]], layer: 6, line: 9, flow: 240, turn_bonded: 80, mount: 'hang rigid', end_distance: 400 };
+  const model = (over) => {
+    const S = coilSettings((n) => ({ ...v, ...over })[n]);
+    return CoilCore.makeModel(S, CoilCore.layers(S));
+  };
+  const first = model({ fit_angle: 0 });
+  pushTo(first, 180);
+  CoilCore.settle(first, 1500);
+  // The slider moved: the preview goes on from the pose it had.
+  const next = model({ fit_angle: 60 });
+  assert.ok(keepPose(next, first));
+  CoilCore.settle(next, 1500);
+  const r = CoilCore.results(next);
+  assert.ok(Math.abs(r.tiltA - 60) < 2 && Math.abs(r.tiltB - 60) < 2, `${r.tiltA}° and ${r.tiltB}°`);
+  const e = (next.Ns - 1) * 3;
+  assert.ok(Math.abs(next.C[e] - next.A[0] - 400) < 3, `${next.C[e] - next.A[0]} mm apart`);
+  // The same both sides: each end carries half the weight (and pulls or pushes sideways as much), the lowest turn in the middle, also held
+  // close together and at a steep angle, where it can rest two ways.
+  for (const over of [{ fit_angle: 0 }, { fit_angle: 60 }, { fit_angle: 60, end_distance: 200 }, { fit_angle: 90, end_distance: 600 }]) {
+    const m = model(over);
+    CoilCore.settle(m, 1000);
+    const q = CoilCore.results(m);
+    const at = JSON.stringify(over);
+    assert.ok(m.settled && q.missB < 0.5, `${at}: settles at its end (${q.missB} mm off)`);
+    assert.ok(Math.abs(q.forceA - q.forceB) < 0.5 && q.forceA > (q.mass * 9.81) / 2 - 0.5, `${at}: ${q.forceA} and ${q.forceB} N`);
+    let low = 0;
+    for (let j = 0; j < m.Ns; j++) if (m.C[j * 3 + 2] < m.C[low * 3 + 2]) low = j;
+    assert.ok(Math.abs(m.C[low * 3]) < 15, `${at}: lowest ${m.C[low * 3]} mm off the middle`);
+  }
+  // From cords to rigid ends nothing is kept.
+  assert.ok(!keepPose(model({ fit_angle: 0 }), model({ mount: 'hang' })));
 });

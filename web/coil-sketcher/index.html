@@ -509,10 +509,10 @@ function coilProject() {
   t = setParam(t, 'bend_dir', Math.round(S.tipDir)); t = setParam(t, 'released', `[[${r1(S.relFrom)}, ${r1(S.relTo)}]]`);
   t = setParam(t, 'layer', r1(S.lh)); t = setParam(t, 'line', r1(S.bead));
   // the physics, so the project's settings window settles the same coil
-  t = setParam(t, 'mount', S.mount === 'hang' ? '"hang"' : '"stand"'); t = setParam(t, 'stiffness', Math.min(60000, Math.max(500, Math.round(S.E)))); t = setParam(t, 'density', S.density);
+  t = setParam(t, 'mount', S.mount !== 'hang' ? '"stand"' : S.holdEnds === 'rigid' ? '"hang rigid"' : '"hang"'); t = setParam(t, 'stiffness', Math.min(60000, Math.max(500, Math.round(S.E)))); t = setParam(t, 'density', S.density);
   t = setParam(t, 'push', Math.round(S.push)); t = setParam(t, 'ballast', Math.round(S.ballast));
-  t = setParam(t, 'cord_spacing', r1(S.span)); t = setParam(t, 'hang_height', r1(S.hangZ)); t = setParam(t, 'cord_length', r1(S.cordLen));
-  t = setParam(t, 'hold', S.holdEnds === 'rigid' ? '"rigid fitting"' : '"cord"'); t = setParam(t, 'fit_angle', Math.round(S.fitAngle || 0));
+  t = setParam(t, 'cord_spacing', r1(S.span)); t = setParam(t, 'end_distance', r1(S.span)); t = setParam(t, 'hang_height', r1(S.hangZ)); t = setParam(t, 'cord_length', r1(S.cordLen));
+  t = setParam(t, 'fit_angle', Math.round(S.fitAngle || 0));
   t = setParam(t, 'light_weight', S.lightMode === 'ends' ? Math.round(S.endG) : 0); t = setParam(t, 'light_depth', r1(S.endIn));
   return t;
 }

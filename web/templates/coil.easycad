@@ -48,18 +48,18 @@ param switch_h    = 60 mm   in 5..500 step 1      "Switching section's height"  
 param tall_h      = 300 mm  in 20..1500 step 5    "Weak section's height"  when piece = "tall test"
 
 group "Physics"
-param mount        = "stand" of ["stand", "hang"]   "Mount"  when piece = "lamp"
+param mount        = "stand" of ["stand", "hang", "hang rigid"] "Mount"  when piece = "lamp"
 param stiffness    = 2500 in 500..60000 step 100   "Effective stiffness E (MPa)"  when piece = "lamp"
 param density      = 1.25  in 0.9..1.6 step 0.01    "Density (g/cm³)"  when piece = "lamp"
 param push         = 160 deg in 0..180 step 5       "Pushed over by"  when piece = "lamp" and mount = "stand"
 param ballast      = 2450  in 0..5000 step 50       "Ballast in the base (g)"  when piece = "lamp" and mount = "stand"
 param cord_spacing = 260 mm  in 40..1500 step 5     "Cord spacing"  when piece = "lamp" and mount = "hang"
-param hang_height  = 1700 mm in 300..3000 step 10   "Cords end at height"  when piece = "lamp" and mount = "hang"
+param end_distance = 260 mm  in 40..1500 step 5     "Distance between the ends"  when piece = "lamp" and mount = "hang rigid"
+param hang_height  = 1700 mm in 300..3000 step 10   "Ends hang at height"  when piece = "lamp" and mount = ["hang", "hang rigid"]
 param cord_length  = 600 mm  in 50..2000 step 10    "Cord length"  when piece = "lamp" and mount = "hang"
-param hold         = "cord" of ["cord", "rigid fitting"] "Ends held by"  when piece = "lamp" and mount = "hang"
-param fit_angle    = 0 deg   in -45..80 step 1      "Fittings angled in"  when piece = "lamp" and mount = "hang" and hold = "rigid fitting"
-param light_weight = 150     in 0..1000 step 10     "Each end's light (g)"  when piece = "lamp" and mount = "hang"
-param light_depth  = 30 mm   in 0..200 step 5       "Light sits inside the end"  when piece = "lamp" and mount = "hang"
+param fit_angle    = 0 deg   in -90..90 step 1      "Both ends angled in"  when piece = "lamp" and mount = "hang rigid"
+param light_weight = 150     in 0..1000 step 10     "Each end's light (g)"  when piece = "lamp" and mount = ["hang", "hang rigid"]
+param light_depth  = 30 mm   in 0..200 step 5       "Light sits inside the end"  when piece = "lamp" and mount = ["hang", "hang rigid"]
 
 group "Print"
 param layer = 2.5 mm in 0.3..6 step 0.1         "Layer height"

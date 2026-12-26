@@ -17,7 +17,7 @@
 
 import { el } from './dom.js';
 import { settingRow } from './settings.js';
-import { CoilCore, pushTo } from './coil-physics.js';
+import { CoilCore, keepPose, pushTo } from './coil-physics.js';
 import { button, canvas, css, profileEditor, rowsOf } from './profile-editor.js';
 
 /** The template's project name. */
@@ -102,7 +102,11 @@ const CoreGraph = (rows) => CoilCore.tableGraph(rows);
 export function coilSettings(val) {
   const num = (name, fallback) => (Number.isFinite(Number(val(name))) ? Number(val(name)) : fallback);
   const prof = (name) => rowsOf(val(name)).map((row) => ({ u: row[0], r: row[1], row }));
-  const hang = String(val('mount')) === 'hang';
+  // "hang rigid": both ends held where they are, at one angle. Projects from before 26 Dec 2026
+  // say it with a setting of its own (`hold`).
+  const mount = String(val('mount'));
+  const hang = mount === 'hang' || mount === 'hang rigid';
+  const rigid = mount === 'hang rigid' || String(val('hold')) === 'rigid fitting';
   const lightG = num('light_weight', 0);
   return {
     H: num('height', 700),
@@ -125,10 +129,10 @@ export function coilSettings(val) {
     mount: hang ? 'hang' : 'stand',
     push: num('push', 160),
     ballast: hang ? 0 : num('ballast', 0),
-    span: num('cord_spacing', 260),
+    span: mount === 'hang rigid' ? num('end_distance', 260) : num('cord_spacing', 260),
     hangZ: num('hang_height', 1700),
     cordLen: num('cord_length', 600),
-    holdEnds: String(val('hold')) === 'rigid fitting' ? 'rigid' : 'cord',
+    holdEnds: rigid ? 'rigid' : 'cord',
     fitAngle: num('fit_angle', 0),
     lightMode: hang && lightG > 0 ? 'ends' : 'none',
     endG: lightG,
@@ -226,15 +230,17 @@ function physicsView(p, value, change, { val, isLamp }) {
     const phi = model.phi;
     // A side view across the bend (the cords' plane when hanging).
     const hx = (i) => (hang ? C.pts[i * 3] : C.pts[i * 3] * Math.cos(phi) + C.pts[i * 3 + 1] * Math.sin(phi));
-    const extra = hang
-      ? [
-          [model.TA[0], model.TA[2]],
-          [model.TB[0], model.TB[2]],
-        ]
-      : [
-          [0, 0],
-          [0, S.H * 0.2],
-        ];
+    const stub = Math.max(40, model.lay[0].r);
+    const stubs = hang && model.rigid ? [-1, 1].map((side) => [(side * S.span) / 2 + side * stub * Math.sin(model.betaB), S.hangZ + stub * Math.cos(model.betaB)]) : null;
+    const cords = () => [
+      [model.TA[0], model.TA[2]],
+      [model.TB[0], model.TB[2]],
+    ];
+    const floor = () => [
+      [0, 0],
+      [0, S.H * 0.2],
+    ];
+    const extra = stubs ?? (hang ? cords() : floor());
     let x0 = Infinity;
     let x1 = -Infinity;
     let z0 = Infinity;
@@ -270,12 +276,20 @@ function physicsView(p, value, change, { val, isLamp }) {
       // The cords (or rigid fittings) from the ceiling to each end.
       const e = (model.Ns - 1) * 3;
       const endB = model.Ns ? [model.C[e], model.C[e + 2]] : [model.B[0], model.B[2]];
-      cx.moveTo(X(model.TA[0]), Y(model.TA[2]));
-      cx.lineTo(X(model.A[0]), Y(model.A[2]));
-      cx.moveTo(X(model.TB[0]), Y(model.TB[2]));
-      cx.lineTo(X(endB[0]), Y(endB[1]));
-      cx.moveTo(X(model.TA[0]) - 20, Y(model.TA[2]));
-      cx.lineTo(X(model.TB[0]) + 20, Y(model.TB[2]));
+      if (model.rigid) {
+        // Rigid: a stub out of each end along its own axis.
+        [model.A, model.B].forEach((end, i) => {
+          cx.moveTo(X(end[0]), Y(end[2]));
+          cx.lineTo(X(stubs[i][0]), Y(stubs[i][1]));
+        });
+      } else {
+        cx.moveTo(X(model.TA[0]), Y(model.TA[2]));
+        cx.lineTo(X(model.A[0]), Y(model.A[2]));
+        cx.moveTo(X(model.TB[0]), Y(model.TB[2]));
+        cx.lineTo(X(endB[0]), Y(endB[1]));
+        cx.moveTo(X(model.TA[0]) - 20, Y(model.TA[2]));
+        cx.lineTo(X(model.TB[0]) + 20, Y(model.TB[2]));
+      }
     } else {
       cx.moveTo(0, Y(0));
       cx.lineTo(w, Y(0));
@@ -310,7 +324,7 @@ function physicsView(p, value, change, { val, isLamp }) {
     const held = model.rigid
       ? `fittings take ${r.holdA.toFixed(1)} / ${r.holdB.toFixed(1)} N·m, ${r.forceA.toFixed(1)} / ${r.forceB.toFixed(1)} N`
       : `cords ${r.tA.toFixed(1)} / ${r.tB.toFixed(1)} N${r.slack ? ' (B slack)' : ''}`;
-    return `Hangs ${r.sag.toFixed(0)} mm below the cords · ${ends} · ${held} · ${kg}${state}`;
+    return `Hangs ${r.sag.toFixed(0)} mm below ${model.rigid ? 'its ends' : 'the cords'} · ${ends} · ${held} · ${kg}${state}`;
   };
 
   const show = () => {
@@ -351,13 +365,7 @@ function physicsView(p, value, change, { val, isLamp }) {
     const old = model;
     if (key !== shapeKey || !old) {
       model = CoilCore.makeModel(S, CoilCore.layers(S));
-      const warm = old && !again && push === pushed && old.Ns === model.Ns && old.iR === model.iR && old.type.join() === model.type.join() && old.hang === model.hang;
-      if (warm) {
-        if (old.hang) model.rv.set(old.rv);
-        model.th.set(old.th);
-        model.tb.set(old.tb);
-        model.ts.set(old.ts);
-      } else pushTo(model, push);
+      if (!old || again || push !== pushed || !keepPose(model, old)) pushTo(model, push);
     } else pushTo(model, push);
     shapeKey = key;
     pushed = push;

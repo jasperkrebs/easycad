@@ -33,7 +33,8 @@ Two pieces:
   coil spring's own bending stiffness, 1/(π·r·(1/GJ + 1/EI)) per turn), opening about where
   they still touch the turn below, or lifting apart. The shape is the static equilibrium of the
   springs, the weight, the lights, the cords or fittings and the floor, found by a preconditioned
-  L-BFGS on the joints' openings. The material is one effective stiffness E, fitted from a photo
+  L-BFGS on the joints' openings. (Held rigid at both ends: Newton's method in
+  the ends' plane, `planarE` in `coil-physics.js`.) The material is one effective stiffness E, fitted from a photo
   of a test print (**Material from your test print**).
 - **Readouts and warnings:** tip angle, sag, cord pulls and lean, the fittings' loads and bending
   moments, opening per layer, the widest gap, balance on the base, overhangs.
@@ -101,9 +102,10 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   bottom's outermost ring as onto the flat ring (which the bottom replaces). It makes a test a
   usable cup and gives the bed a bigger foot. 0: open, as before.
 
-- **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging:
-  `cord_spacing`, `hang_height`, `cord_length`, `hold` cord or rigid fitting, `fit_angle`,
-  `light_weight`, `light_depth`): only for the settings window's preview, never in the G-code.
+- **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging from cords
+  (`hang`): `cord_spacing`, `cord_length`; from two rigid ends (`hang rigid`): `end_distance`, from
+  middle to middle, and `fit_angle`, both ends turned in by the same angle (0 straight down, 90
+  facing each other); both: `hang_height`, `light_weight`, `light_depth`): only for the settings window's preview, never in the G-code.
 
 The sketcher's **Save for EasyCAD** fills `height`, `inside`, `outside`, `bend_dir`,
 `released` (its one band as one section), `layer`, `line` and the physics settings; the seconds
