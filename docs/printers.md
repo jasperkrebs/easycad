@@ -283,6 +283,11 @@ another in one G-code (start block once, end block once). With enough stagger ev
 band of Y to itself, so the X gantry never passes over a finished copy; two copies on a diagonal
 are 2 × 1 with the stagger the Y distance.
 
+**Stagger every other column only** (off by default) shifts columns 2, 4, 6 … by the stagger and
+leaves the others where they are, a zigzag that packs round prints closer than a grid. Every row
+of it runs across the bed in two bands, so the gantry passes over finished copies: only for prints
+lower than the gantry's underside.
+
 Between copies the nozzle goes straight up to **travel above the tallest** (mm over the copies'
 top), across, and straight down to the next copy's start. Each copy prints exactly as the single
 print does; the part fan is off for each copy's first layer and on after (a recipe with its own

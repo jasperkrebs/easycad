@@ -14,6 +14,12 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   about 139° in the owner's photo, which the model now gives. The entry below fitted 130°, an
   estimate from an earlier photo.
 - Open: the real head hangs about 15 mm lower than the model's; weigh print 36.
+## 2026-12-26: copies in a zigzag (copies-alternate)
+
+- **Copies: stagger every other column only** ([printers.md](printers.md)): columns 2, 4, 6 … move by
+  the Y stagger and the rest stay, so twelve 200 mm vases fit the G1's bed where a grid takes nine.
+  Off by default; nothing changes for a saved project.
+- Open: no run of copies has a gantry or toolhead check yet; the twelve hasn't been printed.
 
 ## 2026-12-26: the Coil's physics fitted to the owner's prints (coil-physics-fit)
 
