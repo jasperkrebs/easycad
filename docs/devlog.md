@@ -8,6 +8,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-26: the Coil's physics fitted to the owner's prints (coil-physics-fit)
+
+- A released turn now also has a coil spring's own bending stiffness (it counted too little of it),
+  and the default stiffness is 2,700 MPa (was 16,600, five times too stiff). With one number the model gives
+  print 36's resting angle (128°, about 130° on the print, from any push) and print 31's stretch.
+- Settling a standing coil no longer jumps past the pose it comes to rest in.
+- Preview only: no G-code changed. Projects saved before keep their own stiffness.
+- Open: weigh print 36; a hanging print to check the pendant; a light's weight in a standing head;
+  arches (both ends on the ground).
+
 ## 2026-12-21: a new template, the Stacking pendant (claude/lucid-heisenberg-865qo4)
 
 - **Stacking pendant** ([stacking-pendant.md](stacking-pendant.md)): a hanging lamp of shades that

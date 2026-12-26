@@ -388,7 +388,7 @@ pub fn weave(curve: &Curve, s: &Settings, max_points: usize) -> Result<Weave, St
                     let volume = laid.fill(from, p[i], zf, z, s.line / 2.0);
                     let len = (p[i][0] - from[0]).hypot(p[i][1] - from[1]);
                     // A pass's first point is where the last one ended: no move.
-                    (len > 1e-9).then(|| (volume / len / (s.line * s.layer), len))
+                    (len > 1e-9).then_some((volume / len / (s.line * s.layer), len))
                 }
             };
             pass.points.push([p[i][0], p[i][1], z - s.layer]);
