@@ -121,7 +121,7 @@ export function coilSettings(val) {
     bead: num('line', 5),
     lh: num('layer', 2.5),
     density: num('density', 1.25),
-    E: Math.max(1, num('stiffness', 16600)),
+    E: Math.max(1, num('stiffness', 2700)),
     mount: hang ? 'hang' : 'stand',
     push: num('push', 160),
     ballast: hang ? 0 : num('ballast', 0),

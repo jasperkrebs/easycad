@@ -29,7 +29,8 @@ Two pieces:
 - **Light:** one in each end (their weight counts), inside the coil at a height, or free in the
   room; turns near a light glow.
 - **Physics:** each group of turns is a rigid ring; released turns are coil springs of the bead
-  itself (axial stiffness per turn 4·G·J/(π·D³), J of the bead's rectangle), opening about where
+  itself (axial stiffness per turn 4·G·J/(π·D³), J of the bead's rectangle, and since 26 Dec 2026 a
+  coil spring's own bending stiffness, 1/(π·r·(1/GJ + 1/EI)) per turn), opening about where
   they still touch the turn below, or lifting apart. The shape is the static equilibrium of the
   springs, the weight, the lights, the cords or fittings and the floor, found by a preconditioned
   L-BFGS on the joints' openings. The material is one effective stiffness E, fitted from a photo
@@ -40,7 +41,8 @@ Two pieces:
   (OBJ curve), and **Save for EasyCAD** (a Coil project, only when served with the app).
 
 What the physics showed so far (to be checked on prints): an uplight's head stands upright or
-falls far (it can't rest half way: the turns pivot on their edge, like a stack of coins); the
+falls far (the turns pivot on their edge, like a stack of coins; near the stiffness where it would
+spring back up it does rest part way, as print 36 at about 130°); the
 pendant's sag depends mostly on the bead (a 5 × 2.5 mm bead at Ø225 stretches to the floor, an
 8 × 4 mm one hangs in a U); rigid fittings hold the ends straight, but their spacing has to match
 the U the coil makes by itself.
@@ -169,6 +171,13 @@ cylinder Ø** (`test_d`, its outside; 0: as wide as the lamp's stem, its bottom 
   same amount throughout (a lift growing a layer at a time on half a turn would climb away from
   the other half), so after its first layer only the plastic loosens it.
 - **Tall:** with the lamp's band settings, one long weak section: does it stay standing while it prints?
+
+**Fitted, 26 Dec 2026:** E = 2,700 MPa (the default). Print 36 (Ø80, 200 mm, neck released
+60–124 mm, beads measured 7 × 4 mm) rests at about 130° with its head clear of the table, and
+comes back there pushed further or lifted, so friction between the turns isn't what holds it: the
+model gives 128°. Print 31, hanging, gives about 2,650 (2,300–3,000) from its stretch per turn.
+Neither was weighed. Set the line width to the bead as measured. Print 36 is close to where a coil
+springs back up (about 2,900 in the model), so small changes in weight or turns move its angle a lot.
 
 Then measure an opened section (does it spring back or stay; its bend under its own weight) and
 fit the material in the sketcher.

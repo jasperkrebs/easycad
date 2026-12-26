@@ -132,21 +132,27 @@ export const CoilCore = (() => {
     for (let l = 1; l < L; l++) out[l].over = Math.max(Math.abs(out[l].rA - out[l - 1].rA), Math.abs(out[l].rB - out[l - 1].rB)) > S.lh * tanM + 1e-9;
     return out;
   }
-  // stiffness of one released interface against opening about the hinge, N·mm per radian.
-  // A released turn is a coil spring of the bead itself: its axial stiffness per turn is 4·G·J/(π·D³)
-  // (torsion of the bead, J for a w × h rectangle). Spread over the turn as springs q per mm of contact,
-  // the gap at angle ψ from the hinge is r·θ·(1 − cos ψ), so the torque is q·w·r³·θ·∫(1 − cos ψ)² dψ
-  // over the released arc. E is an effective modulus: fitted from a test print, it includes whatever
-  // the released layers still stick.
+  // stiffness of one released turn against opening about the edge where it still touches, N·mm per
+  // radian. A released turn is a coil spring of the bead itself (a w × h rectangle), so opening by θ
+  // does two things: it pulls the turn's middle r·θ apart, against the axial stiffness per turn
+  // GJ/(2π·r³) = 4·G·J/(π·D³) (twisting the bead), and it tilts the turn, against a coil spring's own
+  // bending stiffness per turn, 1/(π·r·(1/GJ + 1/EI)) (the bead twisted and bent in turn round the
+  // circle). E is the plastic's own: the owner's prints 31 (hanging) and 36 (its head folded over)
+  // both give about 3,000 MPa. A fused hinge (an option) opens over the released arc only, as
+  // springs spread along it.
   function turnK(S, r) {
     const G = S.E / (2 * 1.35), a = Math.max(S.bead, S.lh), b = Math.min(S.bead, S.lh), J = (1 / 3) * (1 - 0.63 * b / a) * a * b ** 3;
     return 4 * G * J / (Math.PI * (2 * r) ** 3);
   }
   function interfaceK(S, r) {
-    const half = S.hinge ? S.hingeW * Math.PI / 360 : 0; let s = 0;
+    const kA = turnK(S, r);
+    if (!S.hinge) {
+      const GJ = kA * TAU * r ** 3, EI = S.E * S.bead * S.lh ** 3 / 12;
+      return kA * r * r + 1 / (Math.PI * r * (1 / GJ + 1 / EI));
+    }
+    const half = S.hingeW * Math.PI / 360; let s = 0;
     for (let i = 0; i < 720; i++) { const p = (i + 0.5) / 720 * TAU; if (angDiff(p, 0) > half) s += (1 - Math.cos(p)) ** 2; }
-    const q = turnK(S, r) / (TAU * r * S.bead);
-    return q * S.bead * r ** 3 * s * TAU / 720;
+    return kA * r * r * s / 720;
   }
 
   // the model: everything below the first released layer is the fixed stem; above it, sim rings
@@ -209,7 +215,7 @@ export const CoilCore = (() => {
     o.c = c1; o.u = uu; o.v = vv;
   }
   // spring energy of a joint: opening θ and, on a free joint, a gap s lifting the whole turn
-  // (per released turn ½·k·(s² + 2·s·r·θ + 1.5·r²·θ²), with k the turn's axial stiffness)
+  // (per released turn ½·k·(s + r·θ)² with k the turn's axial stiffness, plus ½·kb·θ² tilting it)
   function springE(m, j, a, b, s) {
     const t = m.type[j];
     if (t === 1) return 0.5 * m.k[j] * a * a;
@@ -313,6 +319,9 @@ export const CoilCore = (() => {
     let dir = Array.from(qv, q => -q), gd = 0; for (let i = 0; i < n; i++) gd += dir[i] * g[i];
     if (!(gd < 0)) { m.mem = []; dir = Array.from(g, (q, i) => -q * Hd[i]); }
     let big = 0; V.forEach(([j, k], i) => { const cap = j >= 0 && k === 2 ? m.off[j] : 0.15; big = Math.max(big, Math.abs(dir[i]) / cap); });
+    // Standing, the whole coil turns at most about 20° a step: a longer one can jump past the pose it
+    // would come to rest in (a head folded over sprang back upright).
+    if (!m.hang) { let sa = 0, sb = 0; V.forEach(([, k], i) => { if (k === 0) sa += dir[i]; else if (k === 1) sb += dir[i]; }); big = Math.max(big, Math.hypot(sa, sb) / 0.35); }
     let st = big > 1 ? 1 / big : 1, E = E0, ok = false;
     for (let tr = 0; tr < 12; tr++) { setX(m, V, x.map((q, i) => q + st * dir[i])); E = fkAll(m); if (E < E0) { ok = true; break; } st *= 0.4; }
     if (!ok) { setX(m, V, x); fkAll(m); m.mem = []; }
