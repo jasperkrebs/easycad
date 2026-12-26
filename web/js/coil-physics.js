@@ -138,7 +138,7 @@ export const CoilCore = (() => {
   // GJ/(2π·r³) = 4·G·J/(π·D³) (twisting the bead), and it tilts the turn, against a coil spring's own
   // bending stiffness per turn, 1/(π·r·(1/GJ + 1/EI)) (the bead twisted and bent in turn round the
   // circle). E is the plastic's own: the owner's prints 31 (hanging) and 36 (its head folded over)
-  // both give about 3,000 MPa. A fused hinge (an option) opens over the released arc only, as
+  // both give about 2,700 MPa. A fused hinge (an option) opens over the released arc only, as
   // springs spread along it.
   function turnK(S, r) {
     const G = S.E / (2 * 1.35), a = Math.max(S.bead, S.lh), b = Math.min(S.bead, S.lh), J = (1 / 3) * (1 - 0.63 * b / a) * a * b ** 3;
