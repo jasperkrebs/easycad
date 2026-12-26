@@ -8,6 +8,13 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-26: the Coil's stiffness 2,500 MPa (coil-stiffness-2500)
+
+- The default is 2,500 MPa (was 2,700): print 36's head hanging free past a table's edge rests at
+  about 139° in the owner's photo, which the model now gives. The entry below fitted 130°, an
+  estimate from an earlier photo.
+- Open: the real head hangs about 15 mm lower than the model's; weigh print 36.
+
 ## 2026-12-26: the Coil's physics fitted to the owner's prints (coil-physics-fit)
 
 - A released turn now also has a coil spring's own bending stiffness (it counted too little of it),

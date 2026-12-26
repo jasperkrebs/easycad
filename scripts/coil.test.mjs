@@ -50,7 +50,7 @@ test("the template's settings become the physics' own", () => {
   assert.equal(S.relAt(300), false);
   assert.equal(S.relAt(600), true);
   assert.equal(S.relAt(690), true);
-  assert.equal(S.E, 2700);
+  assert.equal(S.E, 2500);
   assert.equal(S.mount, 'stand');
   assert.equal(S.profile.length, 5);
   assert.deepEqual(S.profile[4], { u: 1, r: 58.5, row: [1, 58.5] });
@@ -104,16 +104,16 @@ test('the slender uplight, pushed over, tips its head and still stands', () => {
   assert.ok(r.stands, 'stands on its ballast');
 });
 
-test("the owner's print 36 folds over to the angle it really rests at, from wherever it's pushed", () => {
-  // Ø80 straight, 200 mm, the neck released 60..124 mm, its beads measured 7 × 4 mm. Its head comes
-  // back to about 130°, clear of the table, pushed further or lifted (26 Dec 2026).
+test("the owner's print 36, its head hanging free past a table's edge, rests at the angle it was measured at", () => {
+  // Ø80 straight, 200 mm, the neck released 60..124 mm, its beads measured 7 × 4 mm. About 139° in
+  // the owner's photo, and it comes back there pushed further or lifted (26 Dec 2026).
   const straight = [[0, 37], [1, 37]];
   const v = { ...defaults(), height: 204, inside: straight, outside: straight, released: [[60, 122]], layer: 4, line: 7, flow: 80, turn_released: 150 };
   for (const push of [90, 120, 160, 180]) {
-    const { m, r } = settle(coilSettings((n) => v[n]), push);
+    // Lifted: the floor far below.
+    const { m, r } = settle({ ...coilSettings((n) => v[n]), lift: 300 }, push);
     assert.ok(m.settled, `settles from ${push}°`);
-    assert.ok(r.tip > 120 && r.tip < 140, `from ${push}° rests at ${r.tip}°`);
-    assert.ok(r.low > 7, `clear of the table: ${r.low} mm`);
+    assert.ok(r.tip > 134 && r.tip < 145, `from ${push}° rests at ${r.tip}°`);
   }
 });
 

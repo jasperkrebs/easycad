@@ -141,7 +141,7 @@ const SHAPES = {
 const S = { type: 'coil-sketcher', version: 1, design: 'Slender uplight', mount: 'stand', span: 260, hangZ: 1700, cordLen: 600, endG: 150, endIn: 30, holdEnds: 'cord', fitAngle: 0, H: 700, scale: 1, profile: [], maxOver: 55, relFrom: 400, relTo: 700, hingeW: 40, tipDir: 0, hinge: false,
   bead: 5, lh: 2.5, density: 1.25, E: 30000, ballast: 2500, light: 380, lightMode: 'coil', lx: 0, ly: 0, lz: 380, push: 90, stemD: 115,
   test: { D: 65, turns: 40, w: 2, h: 2, bend: 130, tilt: 0, density: 1.24 } };
-Object.assign(S, structuredClone(DESIGNS['Slender uplight']), { design: 'Slender uplight', E: 2700 });
+Object.assign(S, structuredClone(DESIGNS['Slender uplight']), { design: 'Slender uplight', E: 2500 });
 
 const FMT = { q: v => v >= 1000 ? Math.round(v) : +v.toPrecision(2) };
 const GROUPS = {
