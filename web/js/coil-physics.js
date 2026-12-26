@@ -138,7 +138,7 @@ export const CoilCore = (() => {
   // GJ/(2π·r³) = 4·G·J/(π·D³) (twisting the bead), and it tilts the turn, against a coil spring's own
   // bending stiffness per turn, 1/(π·r·(1/GJ + 1/EI)) (the bead twisted and bent in turn round the
   // circle). E is the plastic's own: the owner's prints 31 (hanging) and 36 (its head folded over)
-  // both give about 2,700 MPa. A fused hinge (an option) opens over the released arc only, as
+  // fit about 2,500 MPa. A fused hinge (an option) opens over the released arc only, as
   // springs spread along it.
   function turnK(S, r) {
     const G = S.E / (2 * 1.35), a = Math.max(S.bead, S.lh), b = Math.min(S.bead, S.lh), J = (1 / 3) * (1 - 0.63 * b / a) * a * b ** 3;
@@ -248,6 +248,7 @@ export const CoilCore = (() => {
   const fr = { c: 0, u: 0, v: 0 };
   function fkAll(m) {
     setRoot(m);
+    if (m.pl) return endE(m) + planarE(m, m.pl.x, WR, null, true);
     let c = m.root.c, u = m.root.u, v = m.root.v, tot = endE(m);
     for (let j = 0; j < m.Ns; j++) {
       adv(m, j, c, u, v, m.th[j], m.tb[j], m.ts[j], fr); c = fr.c; u = fr.u; v = fr.v;
@@ -301,9 +302,114 @@ export const CoilCore = (() => {
     });
     return { g, H };
   }
+  // ---- Held rigid at both ends: a problem in the ends' own plane, solved there by Newton's method.
+  // Chained from one end, the steps above need thousands of rounds to agree with the other end, and
+  // may stop short of it or leave the middle lopsided. Each joint here has two unknowns: how far its
+  // turn's middle is pulled apart (c) and its tilt (a, either way), with the same springs,
+  // ½·k·c² + ½·kb·a², and its two edges can't pass through the turn before (c ≥ r·|a|, a stiff
+  // contact). It starts from an even bend, so the same settings always give the same pose.
+  const KC = 30; // edges in contact, N/mm
+  function planar(m) {
+    if (m.flat !== undefined) return m.flat;
+    const sp = Math.sin(m.phi);
+    m.flat = !!m.rigid && !m.drag && m.type.every(t => t !== 1) && m.de.every(d => Math.abs(d * sp) < 1e-9) && Math.abs((m.eR - m.lay[0].e) * sp) < 1e-9;
+    return m.flat;
+  }
+  // two ways to begin: an even bend from end to end (0), or bent back down at each end first, the
+  // turns apart, hanging (1); a coil held close or at a steep angle can rest either way
+  function planarStart(m, way) {
+    const J = []; for (let j = 0; j < m.Ns; j++) if (m.type[j] === 2) J.push(j);
+    const n = J.length, x = new Float64Array(2 * n), side = Math.max(1, Math.round(n / 4)), b = m.betaB;
+    for (let i = 0; i < n; i++) {
+      const a = !way || n < 8 ? (Math.PI - 2 * b) / n : i < side || i >= n - side ? -b / side : Math.PI / (n - 2 * side);
+      x[2 * i] = a; x[2 * i + 1] = 2 * m.r[J[i]] * Math.abs(Math.sin(a / 2)) + (way ? 0.03 * m.r[J[i]] : 0.01);
+    }
+    m.pl = { J, x, lam: 1e-3, at: new Int32Array(m.Ns).fill(-1), W: 2, way };
+    J.forEach((j, i) => { m.pl.at[j] = i; });
+  }
+  // energy and its slope along every unknown: forward along the chain, then the forces back
+  function planarE(m, x, W, g, place) {
+    const { at } = m.pl, N = m.Ns, cp = Math.cos(m.phi), px = new Float64Array(N), pz = new Float64Array(N), an = new Float64Array(N), fx = new Float64Array(N), fz = new Float64Array(N), tq = new Float64Array(N);
+    let X = m.root.c[0], Z = m.root.c[2], A = -m.rv[1], E = 0;
+    const n = m.pl.J.length, gl = g ? new Float64Array(2 * n) : null;
+    for (let j = 0; j < N; j++) {
+      const i = at[j], a = i < 0 ? 0 : x[2 * i], c = i < 0 ? 0 : x[2 * i + 1], h = A + a / 2, len = m.off[j] + c, de = m.de[j] * cp;
+      const sx = Math.sin(h) * len, sz = -Math.cos(h) * len; // along the turn's axis, half turned
+      X += de * Math.cos(A) + sx; Z += de * Math.sin(A) + sz; A += a; px[j] = X; pz[j] = Z; an[j] = A;
+      if (place) { const q = j * 3; m.C[q] = X; m.C[q + 1] = m.root.c[1]; m.C[q + 2] = Z; m.U[q] = Math.cos(A); m.U[q + 1] = 0; m.U[q + 2] = Math.sin(A); m.V[q] = 0; m.V[q + 1] = -1; m.V[q + 2] = 0; }
+      if (i >= 0) {
+        const ks = m.ks[j], r = m.r[j], kb = Math.max(0, m.k[j] - ks * r * r), l = Math.min(0, c - r * a), q = Math.min(0, c + r * a);
+        E += 0.5 * (ks * c * c + kb * a * a + KC * (l * l + q * q));
+        if (gl) { gl[2 * i] = kb * a + KC * r * (q - l); gl[2 * i + 1] = ks * c + KC * (l + q); }
+      }
+      const w = m.mass[j] * G; E += w * Z; fz[j] = w;
+      // the floor, under each turn's lower edge
+      const rr = m.r[j], fl = m.S.bead / 2, sg = Math.sin(A) > 0 ? -1 : 1, low = Z + sg * rr * Math.sin(A);
+      if (low < fl) { E += WF * (fl - low) ** 2; const f = -2 * WF * (fl - low); fz[j] += f; tq[j] += f * sg * rr * Math.cos(A); }
+      if (j === N - 1) {
+        if (m.endM) { const d = m.endIn - m.S.lh / 2; E += m.endM * G * (Z + Math.cos(A) * d); fz[j] += m.endM * G; tq[j] -= m.endM * G * Math.sin(A) * d; }
+        const ex = X - m.B[0], ez = Z - m.B[2], ta = A - (Math.PI - m.betaB), WA = W * rr * rr;
+        E += W * (ex * ex + ez * ez) + WA * ta * ta; fx[j] += 2 * W * ex; fz[j] += 2 * W * ez; tq[j] += 2 * WA * ta;
+      }
+    }
+    if (g) {
+      let Fx = 0, Fz = 0, T = 0, Mo = 0;
+      for (let j = N - 1; j >= 0; j--) {
+        // moments about this turn's middle: from the next turn's, moved over
+        if (j < N - 1) Mo += Fz * (px[j + 1] - px[j]) - Fx * (pz[j + 1] - pz[j]);
+        Fx += fx[j]; Fz += fz[j]; T += tq[j];
+        const i = at[j]; if (i < 0) continue;
+        const h = an[j] - x[2 * i] / 2, len = m.off[j] + x[2 * i + 1], sx = Math.sin(h) * len, sz = -Math.cos(h) * len;
+        g[2 * i] = gl[2 * i] + T + Mo + 0.5 * (Fz * sx - Fx * sz);
+        g[2 * i + 1] = gl[2 * i + 1] + Fx * Math.sin(h) - Fz * Math.cos(h);
+      }
+    }
+    return E;
+  }
+  function planarStep(m) {
+    const p = m.pl, n = p.x.length, g0 = new Float64Array(n), E0 = planarE(m, p.x, p.W, g0);
+    if (!n) { m.settled = true; return; }
+    const H = new Float64Array(n * n), g1 = new Float64Array(n), g2 = new Float64Array(n), y = Float64Array.from(p.x);
+    for (let i = 0; i < n; i++) { const h = i % 2 ? 1e-4 : 1e-6; y[i] = p.x[i] + h; planarE(m, y, p.W, g1); y[i] = p.x[i] - h; planarE(m, y, p.W, g2); y[i] = p.x[i]; for (let k = 0; k < n; k++) H[i * n + k] = (g1[k] - g2[k]) / (2 * h); }
+    let ok = false, move = 0;
+    for (let tr = 0; tr < 25 && !ok; tr++) {
+      // (H + λ·|diagonal|)·d = −g by Cholesky; not positive or no better: more damping
+      const L = new Float64Array(n * n), d = new Float64Array(n); let pos = true;
+      for (let i = 0; i < n && pos; i++) for (let k = 0; k <= i; k++) {
+        let s = (H[i * n + k] + H[k * n + i]) / 2; if (i === k) s += p.lam * (Math.abs(s) + 1e-6);
+        for (let q = 0; q < k; q++) s -= L[i * n + q] * L[k * n + q];
+        if (i === k) { if (!(s > 0)) { pos = false; break; } L[i * n + i] = Math.sqrt(s); } else L[i * n + k] = s / L[k * n + k];
+      }
+      if (pos) {
+        for (let i = 0; i < n; i++) { let s = -g0[i]; for (let q = 0; q < i; q++) s -= L[i * n + q] * d[q]; d[i] = s / L[i * n + i]; }
+        for (let i = n - 1; i >= 0; i--) { let s = d[i]; for (let q = i + 1; q < n; q++) s -= L[q * n + i] * d[q]; d[i] = s / L[i * n + i]; }
+        let big = 0; for (let i = 0; i < n; i += 2) big = Math.max(big, Math.abs(d[i]) / 0.1, Math.abs(d[i + 1]) / 15);
+        const st = big > 1 ? 1 / big : 1; for (let i = 0; i < n; i++) y[i] = p.x[i] + st * d[i];
+        if (planarE(m, y, p.W, null) <= E0 + 1e-9 * Math.abs(E0)) { ok = true; move = 0; for (let i = 0; i < n; i++) move = Math.max(move, Math.abs(y[i] - p.x[i]) * (i % 2 ? 1 : 50)); p.x.set(y); p.lam = Math.max(1e-9, p.lam * 0.3); }
+      }
+      if (!ok) p.lam = Math.max(1e-6, p.lam * 5);
+    }
+    // the ends' tie starts soft, so the coil finds its way to the far end, and ends stiff
+    if (p.W < WR) { if (!ok || move < 0.5) { p.W = Math.min(WR, p.W * 4); p.lam = Math.max(p.lam, 1e-4); if (p.lam > 1e3) p.lam = 1e-2; } }
+    else if (!ok || move < 1e-4) m.settled = true;
+  }
+  function planarIterate(m) {
+    if (!m.pl) planarStart(m, 0);
+    planarStep(m); m.iters++;
+    if (m.settled) {
+      // the lower of the two poses is where it comes to rest
+      const E = planarE(m, m.pl.x, WR, null);
+      if (!m.pl.way) { m.first = { x: m.pl.x, E }; planarStart(m, 1); m.settled = false; }
+      else if (m.first.E <= E) m.pl.x = m.first.x;
+    }
+    m.pl.J.forEach((j, i) => { const a = m.pl.x[2 * i]; m.th[j] = a; m.tb[j] = 0; m.ts[j] = Math.max(0, m.pl.x[2 * i + 1] - 2 * m.r[j] * Math.abs(Math.sin(a / 2))); });
+    return fkAll(m);
+  }
+
   // one step: quasi-Newton (L-BFGS, scaled by the curvature along each unknown), with a line search
   function iterate(m) {
     if (!m.Ns) { m.settled = true; return 0; }
+    if (planar(m)) return planarIterate(m);
     const V = m.unk || (m.unk = unknowns(m)), E0 = fkAll(m), x = getX(m, V), { g, H } = slopes(m, V, E0), n = V.length;
     const Hd = Float64Array.from(H, (q, i) => 1 / Math.max(q, 1e-9));
     m.mem = m.mem || [];
@@ -444,4 +550,21 @@ export function pushTo(m, deg) {
   m.px = null;
   m.quiet = 0;
   m.fails = 0;
+}
+
+/**
+ * Gives a rebuilt model the pose of the one before it, so a changed setting settles from where the
+ * coil was. False (nothing kept) when the two don't have the same joints or aren't held alike.
+ * @param {any} m the new model
+ * @param {any} old the model before it
+ */
+export function keepPose(m, old) {
+  if (old.Ns !== m.Ns || old.iR !== m.iR || old.type.join() !== m.type.join() || old.hang !== m.hang || !!old.rigid !== !!m.rigid) return false;
+  // The first end's tilt and its cord's swing. Held rigid, its tilt is the setting's own: kept from
+  // before, a new angle would turn only the other end.
+  if (m.hang && !m.rigid) m.rv.set(old.rv);
+  m.th.set(old.th);
+  m.tb.set(old.tb);
+  m.ts.set(old.ts);
+  return true;
 }

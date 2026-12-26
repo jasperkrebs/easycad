@@ -8,6 +8,26 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-26: the Coil hung from two rigid ends (coil-rigid-ends)
+
+- **Mount: hang rigid**: both ends held where they are, with **Distance between the ends** and **Both
+  ends angled in** (−90…90°). It replaces "Ends held by: rigid fitting"; projects saved before
+  still open as they were.
+- Fixed: changing the angle turned only the second end in the preview, as the first kept its old
+  tilt.
+- Held at both ends, the coil is solved in the ends' own plane by Newton's method (two unknowns a
+  turn, two starting poses, the lower kept): under 0.3 s and the same both sides, where the steps
+  chained from one end took ten seconds and could stop lopsided or short of the far end.
+- Preview only: no G-code changed.
+- Open: a hanging print to check it against.
+
+## 2026-12-26: the Coil's stiffness 2,500 MPa (coil-stiffness-2500)
+
+- The default is 2,500 MPa (was 2,700): print 36's head hanging free past a table's edge rests at
+  about 139° in the owner's photo, which the model now gives. The entry below fitted 130°, an
+  estimate from an earlier photo.
+- Open: the real head hangs about 15 mm lower than the model's; weigh print 36.
+
 ## 2026-12-26: copies in a zigzag (copies-alternate)
 
 - **Copies: stagger every other column only** ([printers.md](printers.md)): columns 2, 4, 6 … move by

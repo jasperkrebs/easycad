@@ -33,7 +33,8 @@ Two pieces:
   coil spring's own bending stiffness, 1/(π·r·(1/GJ + 1/EI)) per turn), opening about where
   they still touch the turn below, or lifting apart. The shape is the static equilibrium of the
   springs, the weight, the lights, the cords or fittings and the floor, found by a preconditioned
-  L-BFGS on the joints' openings. The material is one effective stiffness E, fitted from a photo
+  L-BFGS on the joints' openings. (Held rigid at both ends: Newton's method in
+  the ends' plane, `planarE` in `coil-physics.js`.) The material is one effective stiffness E, fitted from a photo
   of a test print (**Material from your test print**).
 - **Readouts and warnings:** tip angle, sag, cord pulls and lean, the fittings' loads and bending
   moments, opening per layer, the widest gap, balance on the base, overhangs.
@@ -42,7 +43,7 @@ Two pieces:
 
 What the physics showed so far (to be checked on prints): an uplight's head stands upright or
 falls far (the turns pivot on their edge, like a stack of coins; near the stiffness where it would
-spring back up it does rest part way, as print 36 at about 130°); the
+spring back up it does rest part way, as print 36 would with its head hanging free); the
 pendant's sag depends mostly on the bead (a 5 × 2.5 mm bead at Ø225 stretches to the floor, an
 8 × 4 mm one hangs in a U); rigid fittings hold the ends straight, but their spacing has to match
 the U the coil makes by itself.
@@ -101,9 +102,10 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   bottom's outermost ring as onto the flat ring (which the bottom replaces). It makes a test a
   usable cup and gives the bed a bigger foot. 0: open, as before.
 
-- **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging:
-  `cord_spacing`, `hang_height`, `cord_length`, `hold` cord or rigid fitting, `fit_angle`,
-  `light_weight`, `light_depth`): only for the settings window's preview, never in the G-code.
+- **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging from cords
+  (`hang`): `cord_spacing`, `cord_length`; from two rigid ends (`hang rigid`): `end_distance`, from
+  middle to middle, and `fit_angle`, both ends turned in by the same angle (0 straight down, 90
+  facing each other); both: `hang_height`, `light_weight`, `light_depth`): only for the settings window's preview, never in the G-code.
 
 The sketcher's **Save for EasyCAD** fills `height`, `inside`, `outside`, `bend_dir`,
 `released` (its one band as one section), `layer`, `line` and the physics settings; the seconds
@@ -172,12 +174,13 @@ cylinder Ø** (`test_d`, its outside; 0: as wide as the lamp's stem, its bottom 
   the other half), so after its first layer only the plastic loosens it.
 - **Tall:** with the lamp's band settings, one long weak section: does it stay standing while it prints?
 
-**Fitted, 26 Dec 2026:** E = 2,700 MPa (the default). Print 36 (Ø80, 200 mm, neck released
-60–124 mm, beads measured 7 × 4 mm) rests at about 130° with its head clear of the table, and
-comes back there pushed further or lifted, so friction between the turns isn't what holds it: the
-model gives 128°. Print 31, hanging, gives about 2,650 (2,300–3,000) from its stretch per turn.
-Neither was weighed. Set the line width to the bead as measured. Print 36 is close to where a coil
-springs back up (about 2,900 in the model), so small changes in weight or turns move its angle a lot.
+**Fitted, 26 Dec 2026:** E = 2,500 MPa (the default). Print 36 (Ø80, 200 mm, neck released
+60–124 mm, beads measured 7 × 4 mm), its head hanging free past a table's edge, rests at about 139°
+(measured in a photo, ±3°) and comes back there pushed further or lifted, so friction between the
+turns isn't what holds it. The model gives 139° (153° at 2,200, 144° at 2,400, 128° at 2,700). Print
+31, hanging, gives about 2,650 (2,300–3,000) from its stretch per turn. Neither was weighed. The
+real head hangs about 15 mm lower than the model's: on a flat table it just rests there, where the
+model's stays about 10 mm clear. Set the line width to the bead as measured.
 
 Then measure an opened section (does it spring back or stay; its bend under its own weight) and
 fit the material in the sketcher.
