@@ -220,3 +220,67 @@ test('the preview opens the sections as drawn, also where the bead is too much t
   // Enough flow: the times again.
   assert.match(timesInfo(turnTimes((n) => ({ ...v, flow: 240 })[n])), /^bonded 80 s/);
 });
+
+test('hung from one cord in the middle, both halves fan down the same, level under the cord', () => {
+  // The owner's sketch (26 Dec 2026): a bonded middle lying on its side, a fan at each end.
+  const side = [[0, 66.5], [1, 66.5]];
+  const v = { ...defaults(), height: 320, inside: side, outside: side, released: [[8, 40], [280, 312]], layer: 4, line: 7, flow: 150, turn_bonded: 68, turn_released: 150, mount: 'hang middle', light_weight: 60, light_depth: 5 };
+  const model = (over = {}) => {
+    const S = coilSettings((n) => ({ ...v, ...over })[n]);
+    const m = CoilCore.makeModel(S, CoilCore.layers(S));
+    pushTo(m, 180);
+    CoilCore.settle(m, 3000);
+    return { m, r: CoilCore.results(m) };
+  };
+  const { m, r } = model();
+  assert.ok(m.settled, 'settles');
+  assert.ok(Math.abs(r.ends[0] - r.ends[1]) < 0.5 && r.ends[0] > 75 && r.ends[0] < 105, `ends ${r.ends}°`);
+  assert.ok(Math.abs(r.tilt) < 0.2, `tilts ${r.tilt}°`);
+  // Its weight: every turn once, and a light in each end.
+  const mass = CoilCore.layers(m.S).reduce((sum, q) => sum + q.mass, 0) + 0.12;
+  assert.ok(Math.abs(r.mass - mass) < 1e-9, `${r.mass} kg`);
+  // The spiral stays one unbroken curve: no step longer than a turn's own and the widest gap's.
+  const C = CoilCore.coil(m, 24, false);
+  for (let i = 1; i < C.n; i++) {
+    const d = Math.hypot(...[0, 1, 2].map((w) => C.pts[i * 3 + w] - C.pts[(i - 1) * 3 + w]));
+    assert.ok(d < 25, `a jump of ${d} mm at ${i}`);
+  }
+  // The outside of the bend is up, under the cord: the bead's edge touches it.
+  const mid = CoilCore.coil(m, 24, false).pts;
+  let top = -Infinity;
+  for (let i = Math.round(m.cut) * 24; i < (m.cut + 1) * 24; i++) top = Math.max(top, mid[i * 3 + 2]);
+  assert.ok(Math.abs(top + 3.5 - m.S.hangZ) < 0.5, `${top}`);
+  // Without the cord along the inside the turns come apart as they hang: a longer lamp.
+  const loose = model({ inner_cord: false }).r;
+  assert.ok(loose.sag > r.sag + 20, `${loose.sag} and ${r.sag} mm`);
+  // Held off its middle the heavy side goes down (the printed top's, held nearer the bed).
+  const off = model({ cord_at: 0.45 });
+  assert.ok(off.m.settled && off.r.tilt > 3, `tilts ${off.r.tilt}°`);
+  assert.ok(Math.abs(model({ cord_at: 0.55 }).r.tilt + off.r.tilt) < 0.5, 'the same the other way');
+  // Nothing released, or only one end: still an answer.
+  assert.ok(model({ released: [] }).m.settled);
+  const one = model({ released: [[280, 312]] }).r;
+  assert.ok(one.ends[0] > 60 && one.ends[1] < 30, `ends ${one.ends}°`);
+  // The bend's direction on the bed changes nothing in how it hangs.
+  assert.ok(Math.abs(model({ bend_dir: 90 }).r.width - r.width) < 2);
+});
+
+test('hung from the middle, the slopes the solver uses are the energy\'s own', () => {
+  // One half's energy falls at every step until it rests, with a wide outside and a light in the end.
+  const v = { ...defaults(), height: 300, inside: [[0, 50], [1, 60]], outside: [[0, 70], [1, 80]], released: [[10, 60], [240, 290]], layer: 4, line: 7, mount: 'hang middle' };
+  const S = coilSettings((n) => v[n]);
+  const m = CoilCore.makeModel(S, CoilCore.layers(S));
+  CoilCore.settle(m, 3000);
+  assert.ok(m.settled);
+  const E0 = CoilCore.fkAll(m);
+  for (const h of m.halves) {
+    for (let i = 0; i < h.pl.x.length; i++) {
+      for (const d of [1e-3, -1e-3]) {
+        const step = i % 2 ? d * 10 : d;
+        h.pl.x[i] += step;
+        assert.ok(CoilCore.fkAll(m) > E0 - 1e-6, `lower with unknown ${i} moved ${step}`);
+        h.pl.x[i] -= step;
+      }
+    }
+  }
+});

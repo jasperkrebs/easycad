@@ -10,7 +10,7 @@
 //   draggable (`released`); the bead coloured by each height's turn time (the lamp releases by
 //   time): bonds up to `bond_to` seconds, slips from `slip_from`, unsure between (turnTimes);
 // - mount: the usual choice, and under it the coil as it settles once released (standing and
-//   tipping, or hanging from its cords), from coil-physics.js, with its readouts; released where
+//   tipping, or hanging from its cords, its rigid ends or one cord in the middle), from coil-physics.js, with its readouts; released where
 //   the sections are drawn, whether or not the print would slip there.
 // The physics only previews: it never changes the G-code. While a handle moves the engine runs at
 // preview quality; letting go is one final change.
@@ -107,6 +107,8 @@ export function coilSettings(val) {
   // say it with a setting of its own (`hold`).
   const mount = String(val('mount'));
   const hang = mount === 'hang' || mount === 'hang rigid';
+  // One cord in the middle, both ends free and drooping.
+  const middle = mount === 'hang middle';
   const rigid = mount === 'hang rigid' || String(val('hold')) === 'rigid fitting';
   const lightG = num('light_weight', 0);
   return {
@@ -127,15 +129,17 @@ export function coilSettings(val) {
     lh: num('layer', 2.5),
     density: num('density', 1.25),
     E: Math.max(1, num('stiffness', 2500)),
-    mount: hang ? 'hang' : 'stand',
+    mount: middle ? 'middle' : hang ? 'hang' : 'stand',
+    cordAt: num('cord_at', 0.5),
+    innerCord: val('inner_cord') !== false,
     push: num('push', 160),
-    ballast: hang ? 0 : num('ballast', 0),
+    ballast: hang || middle ? 0 : num('ballast', 0),
     span: mount === 'hang rigid' ? num('end_distance', 260) : num('cord_spacing', 260),
     hangZ: num('hang_height', 1700),
     cordLen: num('cord_length', 600),
     holdEnds: rigid ? 'rigid' : 'cord',
     fitAngle: num('fit_angle', 0),
-    lightMode: hang && lightG > 0 ? 'ends' : 'none',
+    lightMode: (hang || middle) && lightG > 0 ? 'ends' : 'none',
     endG: lightG,
     endIn: num('light_depth', 30),
     light: 0,
@@ -239,10 +243,11 @@ function physicsView(p, value, change, { val, isLamp }) {
     if (!model) return;
     const S = model.S;
     const hang = model.hang;
+    const middle = model.middle;
     const C = CoilCore.coil(model, 24, false);
     const phi = model.phi;
     // A side view across the bend (the cords' plane when hanging).
-    const hx = (i) => (hang ? C.pts[i * 3] : C.pts[i * 3] * Math.cos(phi) + C.pts[i * 3 + 1] * Math.sin(phi));
+    const hx = (i) => (hang || middle ? C.pts[i * 3] : C.pts[i * 3] * Math.cos(phi) + C.pts[i * 3 + 1] * Math.sin(phi));
     const stub = Math.max(40, model.lay[0].r);
     const stubs = hang && model.rigid ? [-1, 1].map((side) => [(side * S.span) / 2 + side * stub * Math.sin(model.betaB), S.hangZ + stub * Math.cos(model.betaB)]) : null;
     const cords = () => [
@@ -253,7 +258,9 @@ function physicsView(p, value, change, { val, isLamp }) {
       [0, 0],
       [0, S.H * 0.2],
     ];
-    const extra = stubs ?? (hang ? cords() : floor());
+    // One cord: as much of it as the coil is wide in the middle, not all the way to the ceiling.
+    const cord = middle ? [[model.P[0], model.P[2]], [model.P[0], model.P[2] + Math.min(S.cordLen, 2 * model.lay[model.cut].r)]] : null;
+    const extra = stubs ?? cord ?? (hang ? cords() : floor());
     let x0 = Infinity;
     let x1 = -Infinity;
     let z0 = Infinity;
@@ -272,7 +279,7 @@ function physicsView(p, value, change, { val, isLamp }) {
       z0 = Math.min(z0, z);
       z1 = Math.max(z1, z);
     }
-    if (!hang) z0 = Math.min(z0, 0);
+    if (!hang && !middle) z0 = Math.min(z0, 0);
     const pad = 16;
     const s = Math.min((w - 2 * pad) / Math.max(1, x1 - x0), (h - 2 * pad) / Math.max(1, z1 - z0));
     const ox = w / 2 - ((x0 + x1) / 2) * s;
@@ -285,7 +292,10 @@ function physicsView(p, value, change, { val, isLamp }) {
     cx.strokeStyle = muted;
     cx.lineWidth = 1;
     cx.beginPath();
-    if (hang) {
+    if (cord) {
+      cx.moveTo(X(cord[0][0]), Y(cord[0][1]));
+      cx.lineTo(X(cord[1][0]), Y(cord[1][1]));
+    } else if (hang) {
       // The cords (or rigid fittings) from the ceiling to each end.
       const e = (model.Ns - 1) * 3;
       const endB = model.Ns ? [model.C[e], model.C[e + 2]] : [model.B[0], model.B[2]];
@@ -330,6 +340,11 @@ function physicsView(p, value, change, { val, isLamp }) {
     const state = model.settled ? '' : steps >= MAX_STEPS ? ' · not settled' : ' · settling…';
     const kg = `${r.mass.toFixed(2)} kg`;
     if (!model.Ns) return `Nothing released · ${kg}`;
+    if (model.middle) {
+      const [a, b] = r.ends.map((q) => q.toFixed(0));
+      const level = Math.abs(r.tilt) < 0.5 ? 'hangs level' : `tilts ${Math.abs(r.tilt).toFixed(0)}°`;
+      return `Ends turn down ${a === b ? `${a}°` : `${b}° / ${a}°`} · ${level} · ${r.width.toFixed(0)} mm wide, ${r.sag.toFixed(0)} mm tall · widest gap ${r.gap.toFixed(0)} mm · ${kg}${state}`;
+    }
     if (!model.hang) {
       return `Tips ${r.tip.toFixed(0)}° · ${!r.stands ? 'falls over' : r.feet > 1 ? 'stands on both ends' : 'stands'} · widest gap ${r.gap.toFixed(0)} mm · ${kg}${state}`;
     }
@@ -373,7 +388,7 @@ function physicsView(p, value, change, { val, isLamp }) {
     if (!isLamp()) return;
     const S = coilSettings(val);
     const key = JSON.stringify({ ...S, push: 0 });
-    const push = S.mount === 'hang' ? 180 : S.push;
+    const push = S.mount !== 'stand' ? 180 : S.push;
     if (key === shapeKey && push === pushed && !again) return;
     const old = model;
     if (key !== shapeKey || !old) {

@@ -8,6 +8,17 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-26: the Coil hung from one cord in its middle (coil-hang-middle)
+
+- **Mount: hang middle** (the owner's sketch): the bonded middle lies on its side under one cord and
+  both halves droop into fans, their ends free. **Cord holds it at** moves the cord along the coil;
+  off balance the lamp tilts, and the readout says how much.
+- **Cord along the inside** (on): keeps the inner edges together, so the turns fan. Off, the released
+  turns stretch like a hanging spring; no size tried gives the sketch that way.
+- Each half is solved with the Newton's method the rigid ends use: a few milliseconds.
+- Preview only: no G-code changed.
+- Open: turns sliding past each other isn't in the model; no print of this kind yet to check it.
+
 ## 2026-12-26: the Coil's preview opens as drawn (coil-opens-as-drawn)
 
 - The physics releases the sections as they're drawn. It used to release wherever the turn time

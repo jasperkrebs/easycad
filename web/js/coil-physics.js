@@ -2,6 +2,7 @@
 // settles under its own weight, standing (the uplight tips over) or hanging from two cords (the
 // pendant's U). Shared by the Coil Sketcher (web/coil-sketcher/) and the Coil project's settings
 // window (coil.js). No DOM, no three.js: plain numbers in, plain numbers out.
+// Or hung from one cord in its middle, both ends free.
 //
 // Released layers: between S.relFrom and S.relTo, or where S.relAt(z) says (the Coil project's
 // predicted slips, any number of sections).
@@ -158,6 +159,7 @@ export const CoilCore = (() => {
   // the model: everything below the first released layer is the fixed stem; above it, sim rings
   // (groups of layers) joined by hinges whose opening angles are the unknowns
   function makeModel(S, lay) {
+    if (S.mount === 'middle') return middleModel(S, lay);
     const L = lay.length, f = lay.findIndex(x => x.rel), iR = f < 0 ? L - 1 : f - 1, n = L - 1 - iR, Ns = Math.min(n, 60);
     const m = { S, lay, iR, Ns, a: [], b: [], r: [], mass: [], off: [], k: [], ks: [], type: [], hinge: [], nHinge: [], phi: S.tipDir * Math.PI / 180 };
     for (let j = 0; j < Ns; j++) {
@@ -247,6 +249,7 @@ export const CoilCore = (() => {
   }
   const fr = { c: 0, u: 0, v: 0 };
   function fkAll(m) {
+    if (m.middle) return fkAll(m.halves[0]) + fkAll(m.halves[1]);
     setRoot(m);
     if (m.pl) return endE(m) + planarE(m, m.pl.x, WR, null, true);
     let c = m.root.c, u = m.root.u, v = m.root.v, tot = endE(m);
@@ -329,18 +332,21 @@ export const CoilCore = (() => {
   }
   // energy and its slope along every unknown: forward along the chain, then the forces back
   function planarE(m, x, W, g, place) {
-    const { at } = m.pl, N = m.Ns, cp = Math.cos(m.phi), px = new Float64Array(N), pz = new Float64Array(N), an = new Float64Array(N), fx = new Float64Array(N), fz = new Float64Array(N), tq = new Float64Array(N);
+    // a half hung from the middle may have its bend's inside the other way round (m.flip)
+    const { at } = m.pl, N = m.Ns, fl0 = m.flip || 1, cp = Math.cos(m.phi) * fl0, px = new Float64Array(N), pz = new Float64Array(N), an = new Float64Array(N), fx = new Float64Array(N), fz = new Float64Array(N), tq = new Float64Array(N);
     let X = m.root.c[0], Z = m.root.c[2], A = -m.rv[1], E = 0;
     const n = m.pl.J.length, gl = g ? new Float64Array(2 * n) : null;
     for (let j = 0; j < N; j++) {
       const i = at[j], a = i < 0 ? 0 : x[2 * i], c = i < 0 ? 0 : x[2 * i + 1], h = A + a / 2, len = m.off[j] + c, de = m.de[j] * cp;
       const sx = Math.sin(h) * len, sz = -Math.cos(h) * len; // along the turn's axis, half turned
       X += de * Math.cos(A) + sx; Z += de * Math.sin(A) + sz; A += a; px[j] = X; pz[j] = Z; an[j] = A;
-      if (place) { const q = j * 3; m.C[q] = X; m.C[q + 1] = m.root.c[1]; m.C[q + 2] = Z; m.U[q] = Math.cos(A); m.U[q + 1] = 0; m.U[q + 2] = Math.sin(A); m.V[q] = 0; m.V[q + 1] = -1; m.V[q + 2] = 0; }
+      if (place) { const q = j * 3; m.C[q] = X; m.C[q + 1] = m.root.c[1]; m.C[q + 2] = Z; m.U[q] = fl0 * Math.cos(A); m.U[q + 1] = 0; m.U[q + 2] = fl0 * Math.sin(A); m.V[q] = 0; m.V[q + 1] = -fl0; m.V[q + 2] = 0; }
       if (i >= 0) {
         const ks = m.ks[j], r = m.r[j], kb = Math.max(0, m.k[j] - ks * r * r), l = Math.min(0, c - r * a), q = Math.min(0, c + r * a);
         E += 0.5 * (ks * c * c + kb * a * a + KC * (l * l + q * q));
-        if (gl) { gl[2 * i] = kb * a + KC * r * (q - l); gl[2 * i + 1] = ks * c + KC * (l + q); }
+        // a cord along the bend's inside keeps those edges together: the turns fan, and can't stretch
+        const cs = m.innerCord ? m.side : 0, go = cs ? Math.max(0, c + cs * r * a) : 0; E += 0.5 * KC * go * go;
+        if (gl) { gl[2 * i] = kb * a + KC * r * (q - l + cs * go); gl[2 * i + 1] = ks * c + KC * (l + q + go); }
       }
       const w = m.mass[j] * G; E += w * Z; fz[j] = w;
       // the floor, under each turn's lower edge
@@ -348,6 +354,7 @@ export const CoilCore = (() => {
       if (low < fl) { E += WF * (fl - low) ** 2; const f = -2 * WF * (fl - low); fz[j] += f; tq[j] += f * sg * rr * Math.cos(A); }
       if (j === N - 1) {
         if (m.endM) { const d = m.endIn - m.S.lh / 2; E += m.endM * G * (Z + Math.cos(A) * d); fz[j] += m.endM * G; tq[j] -= m.endM * G * Math.sin(A) * d; }
+        if (m.free) continue; // nothing holds this end
         const ex = X - m.B[0], ez = Z - m.B[2], ta = A - (Math.PI - m.betaB), WA = W * rr * rr;
         E += W * (ex * ex + ez * ez) + WA * ta * ta; fx[j] += 2 * W * ex; fz[j] += 2 * W * ez; tq[j] += 2 * WA * ta;
       }
@@ -406,8 +413,86 @@ export const CoilCore = (() => {
     return fkAll(m);
   }
 
+  // ---- Hung from one cord in the middle: the turns round the cord lie on their side, and each half
+  // reaches out from there and droops, its end free. Each half is a model of its own, solved in the
+  // vertical plane along the coil by the same Newton's method, the bend's inside facing down. The
+  // cord holds the coil's top edge, so the whole tilts until its weight is right under it.
+  function middleModel(S, lay) {
+    const L = lay.length, at = Math.max(0, Math.min(1, S.cordAt ?? 0.5)) * (L - 1), cut = Math.round(at);
+    const m = { S, lay, middle: true, cut, aside: (at - cut) * S.lh, phi: S.tipDir * Math.PI / 180, tilt: 0, turns: 0, settled: false, iters: 0, endM: S.lightMode === 'ends' ? (S.endG || 0) / 1000 : 0 };
+    const HS = { ...S, mount: 'stand', tipDir: 0, baseTilt: 0, lift: 0 };
+    // a layer's `rel` is its joint to the layer below; towards the bed that's the layer above's
+    const up = lay.slice(cut).map((q, i) => ({ ...q, rel: i > 0 && q.rel }));
+    const down = lay.slice(0, cut + 1).map((q, i) => ({ ...q, rel: i < cut && lay[i + 1].rel, mass: i === cut ? 0 : q.mass })).reverse();
+    // side 1 the printed top, side -1 the bed's end
+    m.halves = [[up, 1], [down, -1]].map(([l, side]) => { const h = makeModel(HS, l); h.free = true; h.flat = true; h.side = side; h.innerCord = !!S.innerCord; h.flip = -side; h.rv = new Float64Array(5); return h; });
+    m.Ns = m.halves[0].Ns + m.halves[1].Ns;
+    placeMiddle(m);
+    for (const h of m.halves) startHalf(h);
+    fkAll(m);
+    return m;
+  }
+  /** Each half's root (its last turn still fused to the middle), for the lamp's tilt. */
+  function placeMiddle(m) {
+    const t = m.tilt, up = [Math.sin(t), 0, Math.cos(t)], q = m.lay[m.cut], d = q.rB + m.S.bead / 2 - q.e;
+    m.P = [0, 0, m.S.hangZ];
+    // (the cord sits where it's set, also between two turns)
+    m.mid = [0, 1, 2].map(w => m.P[w] - up[w] * d - [Math.cos(t), 0, -Math.sin(t)][w] * m.aside);
+    for (const h of m.halves) {
+      const ax = [h.side * Math.cos(t), 0, -h.side * Math.sin(t)], u = up.map(v => -v || 0), e = h.eR - q.e, off = h.iR * m.S.lh;
+      h.rv[1] = t - h.side * Math.PI / 2;
+      h.root = { c: [0, 1, 2].map(w => m.mid[w] + ax[w] * off + u[w] * e), u, v: [0, h.side, 0] };
+    }
+  }
+  /** Begins a half bent evenly down, its end facing the floor. */
+  function startHalf(h) {
+    h.betaB = 0; planarStart(h, 0); h.pl.W = WR; h.settled = false;
+    const n = h.pl.J.length;
+    h.pl.J.forEach((j, i) => { const a = -h.side * Math.PI / 2 / n; h.pl.x[2 * i] = a; h.pl.x[2 * i + 1] = 2 * h.r[j] * Math.abs(Math.sin(a / 2)) + 0.01; });
+  }
+  /** Where a half's weight sits: [mass, mass · x, mass · z], its fused turns and light included. */
+  function halfWeight(h) {
+    let M = 0, X = 0, Z = 0; const add = (w, c) => { M += w; X += w * c[0]; Z += w * c[2]; }, R = h.root, n = cross(R.u, R.v);
+    for (let l = 0; l <= h.iR; l++) { const s = (l - h.iR) * h.S.lh, e = h.lay[l].e - h.eR; add(h.lay[l].mass, [0, 1, 2].map(w => R.c[w] + n[w] * s + R.u[w] * e)); }
+    for (let j = 0; j < h.Ns; j++) add(h.mass[j], [h.C[j * 3], 0, h.C[j * 3 + 2]]);
+    if (h.endM) { const F = endFrame(h), d = h.endIn; add(h.endM, F.c.map((c, w) => c - F.n[w] * d)); }
+    return [M, X, Z];
+  }
+  function endFrame(h) {
+    if (!h.Ns) return { c: h.root.c, n: cross(h.root.u, h.root.v) };
+    const e = (h.Ns - 1) * 3; return { c: [h.C[e], h.C[e + 1], h.C[e + 2]], n: cross([h.U[e], h.U[e + 1], h.U[e + 2]], [h.V[e], h.V[e + 1], h.V[e + 2]]) };
+  }
+  function middleWeight(m) { const a = halfWeight(m.halves[0]), b = halfWeight(m.halves[1]), M = a[0] + b[0]; return { mass: M, x: (a[1] + b[1]) / M, z: (a[2] + b[2]) / M }; }
+  function middleIterate(m) {
+    m.iters++;
+    for (const h of m.halves) if (!h.settled) {
+      planarStep(h);
+      h.pl.J.forEach((j, i) => { const a = h.pl.x[2 * i]; h.th[j] = a; h.ts[j] = Math.max(0, h.pl.x[2 * i + 1] - 2 * h.r[j] * Math.abs(Math.sin(a / 2))); });
+    }
+    fkAll(m);
+    if (m.halves.every(h => h.settled)) {
+      // both at rest: turn the whole until its weight is under the cord, and let them settle again
+      const w = middleWeight(m), d = Math.atan2(w.x, Math.max(1, m.P[2] - w.z));
+      if (Math.abs(d) < 5e-4 || m.turns >= 40) { m.settled = true; return 0; }
+      m.tilt += Math.max(-0.3, Math.min(0.3, d)); m.turns++;
+      placeMiddle(m); for (const h of m.halves) { h.settled = false; h.pl.lam = 1e-3; }
+      fkAll(m);
+    }
+    return 0;
+  }
+  function middleResults(m) {
+    const w = middleWeight(m), deg = 180 / Math.PI, ends = m.halves.map(h => Math.asin(Math.max(-1, Math.min(1, -endFrame(h).n[2]))) * deg + 0);
+    // past straight down an end faces back in under the lamp
+    m.halves.forEach((h, i) => { if (endFrame(h).n[0] * h.side < 0) ends[i] = 180 - ends[i]; });
+    let gap = 0; for (const h of m.halves) for (let j = 0; j < h.Ns; j++) if (h.nHinge[j]) gap = Math.max(gap, (2 * h.r[j] * Math.abs(h.th[j]) + h.ts[j]) / h.nHinge[j]);
+    const C = coil(m, 24, false), half = m.S.bead / 2; let x0 = Infinity, x1 = -Infinity, low = Infinity;
+    for (let i = 0; i < C.n; i++) { x0 = Math.min(x0, C.pts[i * 3]); x1 = Math.max(x1, C.pts[i * 3]); low = Math.min(low, C.pts[i * 3 + 2]); }
+    return { mass: w.mass, tilt: m.tilt * deg, ends, gap, width: x1 - x0 + 2 * half, sag: m.P[2] - low + half, low: low - half, released: m.lay.filter(q => q.rel).length, over: m.lay.filter(q => q.over).length };
+  }
+
   // one step: quasi-Newton (L-BFGS, scaled by the curvature along each unknown), with a line search
   function iterate(m) {
+    if (m.middle) return middleIterate(m);
     if (!m.Ns) { m.settled = true; return 0; }
     if (planar(m)) return planarIterate(m);
     const V = m.unk || (m.unk = unknowns(m)), E0 = fkAll(m), x = getX(m, V), { g, H } = slopes(m, V, E0), n = V.length;
@@ -445,6 +530,10 @@ export const CoilCore = (() => {
   // printed spiral stays one unbroken curve however the rings have moved.
   function frameAt(m, p) {
     const lh = m.S.lh;
+    if (m.middle) {
+      if (p >= m.cut) return frameAt(m.halves[0], p - m.cut);
+      const F = frameAt(m.halves[1], m.cut - p); return { c: F.c, u: F.u, v: F.v.map(q => -q) };
+    }
     if (!m.Ns || p <= m.iR) {
       const R = m.root, n = cross(R.u, R.v), e = (p - m.iR) * lh, L = m.lay, i = Math.max(0, Math.min(L.length - 1, Math.floor(p))), f = Math.max(0, Math.min(1, p - i)), i2 = Math.min(L.length - 1, i + 1);
       const sh = L[i].e * (1 - f) + L[i2].e * f - m.eR, cb = Math.cos(m.phi) * sh, sb = Math.sin(m.phi) * sh;
@@ -475,13 +564,14 @@ export const CoilCore = (() => {
         const zp = (l + 0.5 + f) * m.S.lh, inBand = l > 0 && (m.S.relAt ? m.S.relAt(zp) : zp >= m.S.relFrom && zp <= m.S.relTo);
         rel[k] = inBand && (!m.S.hinge || angDiff(ps, m.phi) > half) ? 1 : 0;
         if (printed) { const e0 = lay[l].e, e = e0 + ((l + 1 < L ? lay[l + 1].e : e0) - e0) * f; pts[k * 3] = e * Math.cos(m.phi) + r * Math.cos(ps); pts[k * 3 + 1] = e * Math.sin(m.phi) + r * Math.sin(ps); pts[k * 3 + 2] = (l + 1 + f) * m.S.lh; continue; }
-        const F = frameAt(m, l + f), cs = Math.cos(ps) * r, sn = Math.sin(ps) * r;
+        const F = frameAt(m, l + f), pa = m.middle ? ps - m.phi : ps, cs = Math.cos(pa) * r, sn = Math.sin(pa) * r;
         for (let w = 0; w < 3; w++) pts[k * 3 + w] = F.c[w] + cs * F.u[w] + sn * F.v[w];
       }
     }
     return { pts, rel, n: k };
   }
   function results(m) {
+    if (m.middle) return middleResults(m);
     const lay = m.lay, S = m.S;
     let mx = 0, my = 0, mt = m.stemMass + S.ballast / 1000 + 2 * m.endM;
     if (!m.hang) for (let l = 0; l <= m.iR; l++) { mx += lay[l].mass * lay[l].e * Math.cos(m.phi); my += lay[l].mass * lay[l].e * Math.sin(m.phi); }
@@ -541,6 +631,8 @@ export const CoilCore = (() => {
  * @param {number} deg
  */
 export function pushTo(m, deg) {
+  // Hung from the middle there's nothing to push: it starts drooping, and rests one way.
+  if (m.middle) return;
   let n = 0;
   for (let j = 0; j < m.Ns; j++) if (m.hinge[j]) n++;
   const th = n ? (deg * Math.PI) / 180 / n : 0;
@@ -571,6 +663,7 @@ export function pushTo(m, deg) {
  * @param {any} old the model before it
  */
 export function keepPose(m, old) {
+  if (m.middle || old.middle) return false;
   if (old.Ns !== m.Ns || old.iR !== m.iR || old.type.join() !== m.type.join() || old.hang !== m.hang || !!old.rigid !== !!m.rigid) return false;
   // The first end's tilt and its cord's swing. Held rigid, its tilt is the setting's own: kept from
   // before, a new angle would turn only the other end.
