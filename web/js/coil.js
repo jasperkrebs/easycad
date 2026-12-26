@@ -130,7 +130,8 @@ export function coilSettings(val) {
     density: num('density', 1.25),
     E: Math.max(1, num('stiffness', 2500)),
     mount: middle ? 'middle' : hang ? 'hang' : 'stand',
-    cordAt: num('cord_at', 0.5),
+    // A percentage is held as it's shown: 50 is the middle.
+    cordAt: num('cord_at', 50) / 100,
     innerCord: val('inner_cord') !== false,
     push: num('push', 160),
     ballast: hang || middle ? 0 : num('ballast', 0),

@@ -9,15 +9,15 @@ import { coilSettings, isCoilProject, rowsOf, sectionsOf, timesInfo, turnTimes }
 
 const template = readFileSync(new URL('../fixtures/templates/coil.easycad', import.meta.url), 'utf8');
 
-/** The template's own settings, as the app would hold them (lists as rows, % as fractions). */
+/** The template's own settings, as the app would hold them (lists as rows, 50 % as 50). */
 function defaults() {
   /** @type {Record<string, any>} */
   const v = {};
   for (const line of template.split('\n')) {
-    const m = line.match(/^param\s+(\w+)\s*=\s*(\[\[.*?\]\]|"[^"]*"|-?[\d.]+|true|false)\s*(%?)/);
+    const m = line.match(/^param\s+(\w+)\s*=\s*(\[\[.*?\]\]|"[^"]*"|-?[\d.]+|true|false)/);
     if (!m) continue;
     const raw = m[2];
-    v[m[1]] = raw.startsWith('[') ? JSON.parse(raw) : raw.startsWith('"') ? raw.slice(1, -1) : raw === 'true' ? true : raw === 'false' ? false : Number(raw) * (m[3] ? 0.01 : 1);
+    v[m[1]] = raw.startsWith('[') ? JSON.parse(raw) : raw.startsWith('"') ? raw.slice(1, -1) : raw === 'true' ? true : raw === 'false' ? false : Number(raw);
   }
   return v;
 }
@@ -236,6 +236,9 @@ test('hung from one cord in the middle, both halves fan down the same, level und
   assert.ok(m.settled, 'settles');
   assert.ok(Math.abs(r.ends[0] - r.ends[1]) < 0.5 && r.ends[0] > 75 && r.ends[0] < 105, `ends ${r.ends}°`);
   assert.ok(Math.abs(r.tilt) < 0.2, `tilts ${r.tilt}°`);
+  // Under the cord: the middle of the printed height, as the setting's 50 % says.
+  assert.equal(v.cord_at, 50);
+  assert.ok(Math.abs(m.cut - m.lay.length / 2) <= 1, `held at turn ${m.cut} of ${m.lay.length}`);
   // Its weight: every turn once, and a light in each end.
   const mass = CoilCore.layers(m.S).reduce((sum, q) => sum + q.mass, 0) + 0.12;
   assert.ok(Math.abs(r.mass - mass) < 1e-9, `${r.mass} kg`);
@@ -254,9 +257,9 @@ test('hung from one cord in the middle, both halves fan down the same, level und
   const loose = model({ inner_cord: false }).r;
   assert.ok(loose.sag > r.sag + 20, `${loose.sag} and ${r.sag} mm`);
   // Held off its middle the heavy side goes down (the printed top's, held nearer the bed).
-  const off = model({ cord_at: 0.45 });
+  const off = model({ cord_at: 45 });
   assert.ok(off.m.settled && off.r.tilt > 3, `tilts ${off.r.tilt}°`);
-  assert.ok(Math.abs(model({ cord_at: 0.55 }).r.tilt + off.r.tilt) < 0.5, 'the same the other way');
+  assert.ok(Math.abs(model({ cord_at: 55 }).r.tilt + off.r.tilt) < 0.5, 'the same the other way');
   // Nothing released, or only one end: still an answer.
   assert.ok(model({ released: [] }).m.settled);
   const one = model({ released: [[280, 312]] }).r;

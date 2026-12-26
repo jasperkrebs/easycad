@@ -8,6 +8,11 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-26: the Coil's middle cord sits in the middle (coil-middle-cord)
+
+- Fixed: hang middle held the coil by its top end. The app holds a percentage as it's shown (50), and
+  the preview read it as a share (0.5). The tests' settings now hold percentages as the app does.
+
 ## 2026-12-26: the Coil hung from one cord in its middle (coil-hang-middle)
 
 - **Mount: hang middle** (the owner's sketch): the bonded middle lies on its side under one cord and
