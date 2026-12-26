@@ -34,7 +34,8 @@ Two pieces:
   they still touch the turn below, or lifting apart. The shape is the static equilibrium of the
   springs, the weight, the lights, the cords or fittings and the floor, found by a preconditioned
   L-BFGS on the joints' openings. (Held rigid at both ends: Newton's method in
-  the ends' plane, `planarE` in `coil-physics.js`.) The material is one effective stiffness E, fitted from a photo
+  the ends' plane, `planarE` in `coil-physics.js`; hung from the middle, the same for each half with
+  its end free, the whole tilted until its weight is under the cord, `middleModel`.) The material is one effective stiffness E, fitted from a photo
   of a test print (**Material from your test print**).
 - **Readouts and warnings:** tip angle, sag, cord pulls and lean, the fittings' loads and bending
   moments, opening per layer, the widest gap, balance on the base, overhangs.
@@ -46,7 +47,10 @@ falls far (the turns pivot on their edge, like a stack of coins; near the stiffn
 spring back up it does rest part way, as print 36 would with its head hanging free); the
 pendant's sag depends mostly on the bead (a 5 × 2.5 mm bead at Ø225 stretches to the floor, an
 8 × 4 mm one hangs in a U); rigid fittings hold the ends straight, but their spacing has to match
-the U the coil makes by itself.
+the U the coil makes by itself. Hung from the middle with nothing along the inside, no bead tried
+(4 × 7 to 6 × 9 mm, Ø81–140) fans to 90° without stretching: few turns barely open, more hang like
+a spring. With a cord along the inside 7 turns a side do it (Ø140, 4 × 7 mm, 60 g in each end).
+Turns can also slide past each other, which the model leaves out, so a real one hangs a little lower.
 
 ## The Coil template
 
@@ -105,7 +109,10 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
 - **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging from cords
   (`hang`): `cord_spacing`, `cord_length`; from two rigid ends (`hang rigid`): `end_distance`, from
   middle to middle, and `fit_angle`, both ends turned in by the same angle (0 straight down, 90
-  facing each other); both: `hang_height`, `light_weight`, `light_depth`): only for the settings window's preview, never in the G-code.
+  facing each other); from one cord in the middle (`hang middle`): `cord_at`, where along the printed
+  height it holds the coil's top edge, and `inner_cord`, a cord along the bend's inside that keeps
+  those edges together, so the released turns fan instead of stretching; all three: `hang_height`,
+  `light_weight` (each end's), `light_depth`): only for the settings window's preview, never in the G-code.
 
 The sketcher's **Save for EasyCAD** fills `height`, `inside`, `outside`, `bend_dir`,
 `released` (its one band as one section), `layer`, `line` and the physics settings; the seconds
@@ -141,9 +148,10 @@ truth:
     where turns meant to bond take too long, how long and the flow that would do.
 - **Physics,** under **Mount**: the coil as it settles once released, in the sections as drawn
   (whether the print would really bond and slip there is what the colours above say), side on
-  across the bend (or in the cords' plane), fused turns grey and released ones blue, with the floor or the cords; its
+  across the bend (or in the cords' plane), fused turns grey and released ones blue, with the floor or the cord(s); its
   readouts (tip and whether it stands, on one end or, as an arch, on both, the widest gap, the weight; hanging: how far below the
-  cords, the ends' tilt, the cords' pulls or the fittings' loads). It runs in the page a few
+  cords, the ends' tilt, the cords' pulls or the fittings' loads; from the middle: how far each end turns
+  down from level, whether the lamp hangs level, its width and height). It runs in the page a few
   milliseconds a frame, keeping its pose when a setting changes; **Settle again** starts it over
   from the push. The model is the sketcher's, moved to `web/js/coil-physics.js` (shared by both),
   reading the shape through the engine's smooth curve.
