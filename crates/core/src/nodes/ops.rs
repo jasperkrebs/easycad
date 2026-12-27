@@ -182,7 +182,21 @@ pub(super) fn interlock(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
 /// `place`: a part where it goes in an assembly. A toolpath keeps its points (it prints where
 /// it is) and is only shown there; anything else is moved there.
 pub(super) fn place(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
-    let x = Xform::placed(a.num(1)?, a.flag(2)?);
+    let mut x = Xform::placed(a.num(1)?, a.flag(2)?);
+    let (dx, dy, tilt, turn) = (a.num(3)?, a.num(4)?, a.num(5)?, a.num(6)?);
+    if tilt != 0.0 {
+        // About the part's own middle line on the bed, before it's lifted.
+        let lift = Xform::translate(0.0, 0.0, a.num(1)?);
+        let over = Xform::placed(0.0, a.flag(2)?);
+        let lean = Xform::rotate_axis(tilt, [1.0, 0.0, 0.0], [0.0; 3]).ok_or("bad tilt")?;
+        x = lift.after(&lean.after(&over));
+    }
+    if turn != 0.0 {
+        x = Xform::rotate_z(turn).after(&x);
+    }
+    if dx != 0.0 || dy != 0.0 {
+        x = Xform::translate(dx, dy, 0.0).after(&x);
+    }
     match a.get(0)? {
         Value::Toolpath(p) => {
             let mut placed = (**p).clone();
@@ -208,6 +222,13 @@ pub(super) fn transform(
             ctx.spend(s.point_count())?;
             Ok(Value::Surface(Rc::new(s.transformed(x))))
         }
+        Value::Sheet(s) => {
+            ctx.spend(100 * s.face_count())?;
+            Ok(Value::Sheet(Rc::new(s.transformed(x)?)))
+        }
+        Value::Toolpath(p) if p.fold.is_some() => Err(
+            "this toolpath is folded: move or turn it (and its sheet) before `fold`, or put the folded one somewhere with `place`".into(),
+        ),
         Value::Toolpath(p) => {
             ctx.spend(p.points.len())?;
             Ok(Value::Toolpath(Rc::new(p.transformed(x, z_scale)?)))
@@ -218,7 +239,7 @@ pub(super) fn transform(
             .map(Value::Plane)
             .ok_or_else(|| "this transform flattens the plane".into()),
         other => Err(format!(
-            "works on curves, surfaces, toolpaths, points and planes, got {}",
+            "works on curves, surfaces, toolpaths, sheets, points and planes, got {}",
             other.kind()
         )),
     }

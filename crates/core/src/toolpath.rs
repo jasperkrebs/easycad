@@ -19,8 +19,10 @@ use crate::bead::bead_area;
 use crate::curve::Curve;
 use crate::field::Field;
 use crate::geom::{Bounds, P2, P3, Xform, dist3, lerp3, signed_area_xy, signed_distance_near};
+use crate::sheet::Folded;
 use crate::surface::Surface;
 use serde::Serialize;
+use std::rc::Rc;
 
 /// PLA, for the mass estimate.
 const PLA_DENSITY_G_PER_MM3: f64 = 1.24e-3;
@@ -148,6 +150,9 @@ pub struct Toolpath {
     /// Where it's shown, when that isn't where it prints (`place`: a part in its place in an
     /// assembly). The G-code and every check use the points as they are.
     pub view: Option<Xform>,
+    /// Shown folded up with the sheet it lies on (`fold`), before `view`. Only the 3D view reads
+    /// it, as `view`; steps that move or rebuild the toolpath drop it, so `fold` comes last.
+    pub fold: Option<Rc<Folded>>,
     /// The nozzle's direction at each point (a unit vector from the nozzle tip into the tool:
     /// straight up is upright), for a robot arm that tilts the nozzle (`tilt`). Empty: upright
     /// everywhere (a Cartesian printer's). Steps that add points after `tilt` add upright ones;
@@ -281,6 +286,7 @@ impl Toolpath {
             samples_per_turn: 0,
             layers: 1,
             view: None,
+            fold: None,
             axis: Vec::new(),
         }
     }
@@ -470,10 +476,40 @@ impl Toolpath {
         self.speed.get(i).copied().unwrap_or(1.0)
     }
 
+    /// How the 3D view moves what's round point `i`: folded with its sheet (`fold`), then put in
+    /// its place (`place`). `None`: shown as it prints.
+    pub fn shown_frame(&self, i: usize) -> Option<Xform> {
+        let folded = self.fold.as_ref().and_then(|f| {
+            let p = self.points.get(i)?;
+            Some(f.frame([p[0], p[1]]))
+        });
+        match (&self.view, folded) {
+            (Some(v), Some(f)) => Some(v.after(&f)),
+            (Some(v), None) => Some(*v),
+            (None, f) => f,
+        }
+    }
+
+    /// The points where the 3D view shows them.
+    pub fn shown(&self) -> std::borrow::Cow<'_, [P3]> {
+        match (&self.view, &self.fold) {
+            (None, None) => std::borrow::Cow::Borrowed(&self.points),
+            (Some(v), None) => self.points.iter().map(|p| v.apply(*p)).collect(),
+            _ => self
+                .points
+                .iter()
+                .enumerate()
+                .map(|(i, p)| self.shown_frame(i).map_or(*p, |x| x.apply(*p)))
+                .collect(),
+        }
+    }
+
     /// Whether this is `print` shown once more somewhere else: the same moves, placed (`place`)
     /// in another spot of an assembly that takes the part more than once.
     pub fn is_copy_of(&self, print: &Toolpath) -> bool {
-        self.view.is_some() && self.points == print.points && self.travel == print.travel
+        (self.view.is_some() || self.fold.is_some())
+            && self.points == print.points
+            && self.travel == print.travel
     }
 
     /// Whether move `i` is a print aid (a brim, a skirt: `aid`).
@@ -534,6 +570,7 @@ impl Toolpath {
                 .iter()
                 .map(|v| crate::geom::unit3(x.apply_vector(*v)).unwrap_or([0.0, 0.0, 1.0]))
                 .collect(),
+            fold: None,
             ..self.clone()
         })
     }
@@ -600,6 +637,7 @@ impl Toolpath {
             height: times(&self.height),
             parts,
             speed,
+            fold: None,
             ..self.clone()
         })
     }

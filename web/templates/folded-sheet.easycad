@@ -1,0 +1,82 @@
+easycad 0.1
+project "Folded sheet"
+printer "Ginger G1"
+note "A start for anything folded: a flat base with folds on each side, as many as you like, each a row: [length, angle]. Angles are positive up, negative down, 0 straight on. Designed folded, printed flat, thinner along the bends."
+
+group "Base"
+param width = 240 mm in 10..1500 "Width (snaps to whole lines)"
+param depth = 160 mm in 10..1500 "Depth (snaps to whole lines)"
+
+group "Sides"
+param right = [[72, 90], [24, 90]] "Right: [length, angle] per fold, from the base out"
+param left = [[72, 90], [24, 90]] "Left: [length, angle] per fold"
+param back = [[72, 90]] "Back: [length, angle] per fold"
+param front = [[72, 90]] "Front: [length, angle] per fold"
+
+group "Corners"
+param tabs = true "Tabs from front and back onto the sides"
+param tab_width = 48 mm in 1..500 "Tab width (snaps to an even number of lines)"  when tabs
+param tab_length = 48 mm in 1..500 "Tab length"  when tabs
+param tab_gap = 0 mm in 0..20 step 0.1 "Space between tab and side"  when tabs
+param bolt = 0 mm in 0..50 "Bolt holes in the joints (0: none)"  when tabs
+
+group "Sheet"
+param fold_thickness = 0 mm in 0..30 "Thickness the folds are worked out for (0: as printed)"
+param bend_radius = 2 mm in 0..50 "Inside radius of the bends"
+param k_factor = 0.5 in 0..1 step 0.01 "K-factor (where a bend keeps its length, from its inside)"
+
+group "Bend lines"
+param hinge = 40 % in 5..100 "Thickness on the bend"
+param hinge_reach = 12.5 mm in 0..100 "Back to full thickness, from the bend"
+param hinge_level = 0 mm in 0..50 "Evenly thin, from the bend"
+
+group "Print"
+param line = 6 mm in 0.4..20 "Line width"
+param layer = 3 mm in 0.1..10 "Layer height"
+param layers = 1 in 1..20 step 1 "Sheet layers"
+param flow = 125 in 1..400 "Flow (mm³/s)"
+param same_speed = true "Same speed through the bends (off: same flow)"
+param extra = 30 % in 0..100 "Extra plastic where it's thinnest"
+param seam = "zipper" of ["zipper", "staircase", "closed"] "Rings"
+param turn = 0 in -180..180 step 1 "Turned on the bed (°)"
+
+group "Show"
+param folded = 100 % in 0..100 "Folded (it prints flat)"
+
+# The sheet: the base, then each side's folds in a chain ([] adds none).
+T = pick(fold_thickness, fold_thickness, layers * layer)
+base = sheet(rectangle(snap(width, 2 * line), snap(depth, 2 * line)), T, radius: bend_radius, k: k_factor, line: line)
+sides = base
+  |> flange("base", "right", sample(y, right), sample(x, right), name: "right")
+  |> flange("base", "left", sample(y, left), sample(x, left), name: "left")
+  |> flange("base", "back", sample(y, back), sample(x, back), name: "back")
+  |> flange("base", "front", sample(y, front), sample(x, front), name: "front")
+
+# Tabs round the corners, flat on the outside of the walls beside them.
+tabbed = pick(tabs, pick(count(back), ["back"], []), [])
+tabbed_too = pick(tabs, pick(count(front), ["front"], []), [])
+box = sides
+  |> flange("back", ["left", "right"], pick(count(tabbed), 90, []), tab_length, width: tab_width, before: T + tab_gap, round: tab_width / 2, name: "back tab", joint: true)
+  |> flange("front", ["left", "right"], pick(count(tabbed_too), 90, []), tab_length, width: tab_width, before: T + tab_gap, round: tab_width / 2, name: "front tab", joint: true)
+
+# Flat on the bed, filled with its own offset lines, thinner along the bends.
+s = rotate(box, turn)
+holes = pick(bolt, joints(s, flat: true, diameter: max(bolt, 0.1)), [])
+thickness = layer * hinge(s, thin: hinge, reach: hinge_reach, level: hinge_level)
+lines = fill(flatten([[flat(s)], holes]), line, seam, seam: 90 + turn)
+  |> subdivide(clamp((nearest(bend_lines(s)) - hinge_level) / 4, line / 8, line))
+more = 1 + extra * smoothstep((1 - thickness / layer) / max(1 - hinge, 0.001))
+section = thickness * (line - thickness + pi / 4 * thickness)
+full = layer * (line - layer + pi / 4 * layer)
+one = toolpath(move(lines, z: thickness - layer), width: line, layer: layer, flow: flow)
+  |> bead(layer: thickness)
+  |> adjust(speed: pick(same_speed, section / full, 1 / more), extrude: more)
+flat_path = join(lift(one, thickness * series(0, 1, layers)), clear: 2 * layer)
+
+shape = fold(s, folded)
+path = fold(flat_path, folded, sheet: s)
+marks = joints(s, folded)
+
+show shape, marks
+print path
+export shape as "folded-sheet.step"

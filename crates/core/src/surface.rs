@@ -798,6 +798,19 @@ impl Surface {
                 mesh.positions.extend(rim);
                 mesh.positions.extend(center.map(|c| c as f32));
                 let mid = start + m as u32;
+                // A cap its middle can't see all of (an L, a sheet with strips on it): cut into
+                // triangles between its own corners instead of a fan.
+                if let Some(ears) = ears_unless_fan(&mesh.positions[start as usize * 3..], m) {
+                    for [a, b, c] in ears {
+                        let (a, b, c) = (start + a, start + b, start + c);
+                        if top == outward {
+                            mesh.indices.extend([a, b, c]);
+                        } else {
+                            mesh.indices.extend([a, c, b]);
+                        }
+                    }
+                    continue;
+                }
                 for j in 0..m {
                     let (p, q) = (start + j as u32, start + ((j + 1) % m) as u32);
                     if top == outward {
@@ -808,14 +821,101 @@ impl Surface {
                 }
             }
         }
-        // A looped solid faces outward whichever way it was turned: its volume is positive.
-        if self.looped && signed_volume(&mesh) < 0.0 {
+        // A solid faces outward whichever way it was turned (a slab on its side has no area in
+        // plan to go by): its volume is positive.
+        if self.closed && (self.looped || self.capped) && signed_volume(&mesh) < 0.0 {
             for t in mesh.indices.chunks_exact_mut(3) {
                 t.swap(1, 2);
             }
         }
         mesh
     }
+}
+
+/// The triangles (by corner) that fill a flat rim of `m` points, its middle right after it, when
+/// a fan from that middle would run outside it; `None` when the fan will do.
+fn ears_unless_fan(positions: &[f32], m: usize) -> Option<Vec<[u32; 3]>> {
+    let p: Vec<P3> = positions
+        .chunks_exact(3)
+        .map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])])
+        .collect();
+    let mid = *p.get(m)?;
+    let rim = p.get(..m)?;
+    let side = |j: usize| (sub3(rim[j], mid), sub3(rim[(j + 1) % m], mid));
+    // The rim's own plane: twice its area, as a vector.
+    let up = (0..m).fold([0.0; 3], |n, j| {
+        let (a, b) = side(j);
+        add3(n, cross3(a, b))
+    });
+    let up = unit3(up)?;
+    let size = (0..m).map(|j| norm3(side(j).0)).fold(0.0, f64::max);
+    let seen = |j: usize| {
+        let (a, b) = side(j);
+        dot3(cross3(a, b), up) >= -1e-6 * size * size
+    };
+    if m < 4 || (0..m).all(seen) {
+        return None;
+    }
+    // In the plane, counter-clockwise, where ears are cut off one after another.
+    let across = unit3(cross3(
+        if up[2].abs() < 0.9 {
+            [0.0, 0.0, 1.0]
+        } else {
+            [1.0, 0.0, 0.0]
+        },
+        up,
+    ))?;
+    let over = cross3(up, across);
+    let flat: Vec<P2> = rim
+        .iter()
+        .map(|q| {
+            let d = sub3(*q, mid);
+            [dot3(d, across), dot3(d, over)]
+        })
+        .collect();
+    let turn = |a: P2, b: P2, c: P2| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    let mut left: Vec<usize> = (0..m).collect();
+    let mut out = Vec::with_capacity(m - 2);
+    while left.len() > 3 {
+        let n = left.len();
+        let ear = (0..n).find(|&k| {
+            let (i, j, l) = (left[(k + n - 1) % n], left[k], left[(k + 1) % n]);
+            let (a, b, c) = (flat[i], flat[j], flat[l]);
+            turn(a, b, c) > 0.0
+                && !left.iter().any(|&q| {
+                    let p = flat[q];
+                    q != i
+                        && q != j
+                        && q != l
+                        && p != a
+                        && p != b
+                        && p != c
+                        && turn(a, b, p) >= 0.0
+                        && turn(b, c, p) >= 0.0
+                        && turn(c, a, p) >= 0.0
+                })
+        });
+        // None left (corners in a line, a rim touching itself): the flattest corner goes.
+        let k = ear.unwrap_or_else(|| {
+            let area = |k: usize| {
+                turn(
+                    flat[left[(k + n - 1) % n]],
+                    flat[left[k]],
+                    flat[left[(k + 1) % n]],
+                )
+                .abs()
+            };
+            (0..n)
+                .min_by(|a, b| area(*a).total_cmp(&area(*b)))
+                .unwrap_or(0)
+        });
+        out.push([left[(k + n - 1) % n], left[k], left[(k + 1) % n]].map(|i| i as u32));
+        left.remove(k);
+    }
+    if let [a, b, c] = left[..] {
+        out.push([a, b, c].map(|i| i as u32));
+    }
+    Some(out)
 }
 
 /// What `contour` and `vase_spiral` say about a solid wall.
@@ -1319,6 +1419,53 @@ mod tests {
         assert!(mesh.indices.iter().all(|&i| i < verts));
         // 5 rings × 32 quads × 2 + 2 caps × 32 triangles
         assert_eq!(mesh.indices.len() / 3, 4 * 32 * 2 + 2 * 32);
+    }
+
+    #[test]
+    fn an_l_shaped_cap_stays_inside_its_rim() {
+        // A long thin L: the middle of its corners is outside it.
+        let l = [
+            [0.0, 0.0],
+            [40.0, 0.0],
+            [40.0, 4.0],
+            [4.0, 4.0],
+            [4.0, 40.0],
+            [0.0, 40.0],
+        ];
+        for stand in [0.0, 90.0, 180.0] {
+            for ccw in [true, false] {
+                let turn = Xform::rotate_axis(stand, [1.0, 0.0, 0.0], [0.0; 3]).unwrap();
+                let ring = |z: f64| -> Vec<P3> {
+                    let mut r: Vec<P3> = l.iter().map(|p| turn.apply([p[0], p[1], z])).collect();
+                    if !ccw {
+                        r.reverse();
+                    }
+                    r
+                };
+                let slab = Surface {
+                    sections: vec![ring(0.0), ring(2.0)],
+                    closed: true,
+                    capped: true,
+                    straight: true,
+                    looped: false,
+                    revolution: None,
+                };
+                let mesh = slab.mesh(1);
+                assert!((signed_volume(&mesh) - 2.0 * 304.0).abs() < 1e-3);
+                // The caps' triangles add up to the L's area, so none lies outside it.
+                let area: f64 = mesh.indices[6 * 2 * 3..]
+                    .chunks_exact(3)
+                    .map(|t| {
+                        let p = |i: u32| {
+                            let k = i as usize * 3;
+                            [0, 1, 2].map(|c| f64::from(mesh.positions[k + c]))
+                        };
+                        norm3(cross3(sub3(p(t[1]), p(t[0])), sub3(p(t[2]), p(t[0])))) / 2.0
+                    })
+                    .sum();
+                assert!((area - 2.0 * 304.0).abs() < 1e-3, "{area}");
+            }
+        }
     }
 
     #[test]

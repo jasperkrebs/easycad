@@ -27,6 +27,10 @@ archives ([October](devlog-2026-10.md), [November 1–14](devlog-2026-11.md)).
   (EasyGCode's, simpler: hooks on the front, two hanging pockets, [coat-hanger.md](coat-hanger.md))
   and the **Pedestal table** (a printed foot and top mount joining a wooden top and post, shown
   assembled, [pedestal-table.md](pedestal-table.md)).
+- **Folding sheets** ([folding-sheets.md](folding-sheets.md)): sheet metal, printed. A part is
+  designed folded, prints flat filled with offset lines, thinner along the bends, and folds up when
+  they're reheated; the views show it folded, by any amount. Templates: the **Fold stool** (the
+  owner's, from one sheet) and the **Folded sheet** (a table of folds per side, to start from).
 - **G-code** for the G1 and the P1P with EasyGCode's start/end blocks; the EasyGCode projects
   golden-tested command for command; speeds as volumetric flow; bed, height and heater checks.
 - **A robot program** (KUKA KRL) for the SPHR handover's KR50 pellet cell, the nozzle along the
@@ -96,6 +100,9 @@ so in the dev log); when something new comes up, add it here, not only in the de
   light crossing them (a thin film: the tint is from the beads' own depth); the 3D view and Plan
   show the project as it prints, the render as it hangs. The holder and bulb sizes want checking
   against datasheets.
+- **Folding sheets** ([folding-sheets.md](folding-sheets.md#7-not-there-yet)): bends along a line
+  drawn across a face, corner reliefs, slots; joints found between two pieces; several pieces laid
+  out on one bed; whole layers left out at a bend; DXF in and out.
 - **Code health:** `viewport.js` (1,400 lines) and `app.js` (1,600) want splitting.
 - **The robot (KUKA KR50):** not yet run on the controller (it must compile: `C_SPL` between
   SPLINE blocks, 1000 segments a block); reach and joint limits are checked in the writer
@@ -154,6 +161,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
 - **Pedestal table** ([pedestal-table.md](pedestal-table.md)): a first version since 28 Nov for
   the owner to click through; the defaults (heights, arm lengths, holes) are guesses to print and
   correct.
+- **Fold stool and Folded sheet** ([folding-sheets.md](folding-sheets.md)): a test print from
+  EasyCAD on the G1; the bends' thickness and reach, and the K-factor, measured on a folded strip.
 - **Tube with wings** ([tube-with-wings.md](tube-with-wings.md)), in the Lampshade and the Lamp:
   print it (the crease where a wing starts; "same layer length" within 4 %).
 - **Overhang compensation: layer height only.** The owner uses only "layer height"; width

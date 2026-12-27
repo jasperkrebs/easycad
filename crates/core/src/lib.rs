@@ -21,6 +21,7 @@ pub mod deposit;
 pub mod eval;
 pub mod field;
 pub mod files;
+pub mod fill;
 pub mod finish;
 pub mod gcode;
 pub mod geom;
@@ -31,8 +32,10 @@ pub mod legs;
 pub mod nodes;
 pub mod pendant;
 pub mod purge_snap;
+pub mod region;
 pub mod rings;
 pub mod scatter;
+pub mod sheet;
 pub mod spiral;
 pub mod step;
 pub mod stl;
@@ -60,6 +63,8 @@ mod coat_hanger_tests;
 mod coil_tests;
 #[cfg(test)]
 mod eval_tests;
+#[cfg(test)]
+mod folding_tests;
 #[cfg(test)]
 mod fruit_bowl_tests;
 #[cfg(test)]
