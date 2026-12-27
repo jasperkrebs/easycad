@@ -2140,6 +2140,28 @@ pub static NODES: &[Node] = &[
         run: Run::Op(printing::lift),
     },
     Node {
+        name: "nudge",
+        group: "Toolpaths",
+        inputs: &[
+            req("path", "Toolpath", ""),
+            opt(
+                "x",
+                NUM,
+                0.0,
+                "mm along X (-100 to 100); a field is read at each point",
+            ),
+            opt(
+                "y",
+                NUM,
+                0.0,
+                "mm along Y (-100 to 100); a field is read at each point",
+            ),
+        ],
+        output: "Toolpath",
+        doc: "Every point moved sideways by `x` and `y` (fields are read at each point, where it was), its height and the plastic per mm as they were: a line swung in or out at one place of one turn, where a spiral through curves can only change from turn to turn (the coil lamp's bumps: in toward the axis, with `adjust` making the bead wider there). Keep it under about half a line, or the bead loses the layer below.",
+        run: Run::Op(printing::nudge),
+    },
+    Node {
         name: "accelerate",
         group: "Toolpaths",
         inputs: &[

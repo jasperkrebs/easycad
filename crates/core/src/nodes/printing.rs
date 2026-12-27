@@ -155,6 +155,14 @@ pub(super) fn lift(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     Ok(Value::Toolpath(Rc::new(out)))
 }
 
+pub(super) fn nudge(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
+    let path = a.toolpath(0)?;
+    ctx.spend(path.points.len())?;
+    let (x, y) = (a.field(1)?, a.field(2)?);
+    let out = toolpath_ops::nudge(path, &x, &y)?;
+    Ok(Value::Toolpath(Rc::new(out)))
+}
+
 pub(super) fn brim(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let path = a.toolpath(0)?;
     let spec = toolpath_ops::BrimSpec {
