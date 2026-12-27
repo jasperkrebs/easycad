@@ -44,11 +44,13 @@ const CAP = 4;
  * @param {Float32Array} colors
  * @param {Float32Array | null} [ups] each point's up direction (x, y, z), the beads' sections
  *   standing along it; straight up when not given
- * @param {{ kinds?: boolean, cover?: { aboveAt: Float32Array, belowAt: Float32Array } }} [options]
+ * @param {{ kinds?: boolean, cover?: { aboveAt: Float32Array, belowAt: Float32Array }, frames?: Float32Array | null }} [options]
  *   kinds: also say, for each triangle, which face of the bead it's on (0 a round side, 1 the
  *   flat top, 2 the flat bottom) and at which point (the render tells the faces where turns
  *   touch from the outside); cover (wall.js `touching`): split the flat faces where the beads
- *   above and below stop covering them, 1 and 2 only the covered parts
+ *   above and below stop covering them, 1 and 2 only the covered parts; frames: 12 numbers per
+ *   point (a matrix by rows, then a move) that take what's round it where it's shown (a folded
+ *   sheet: `points` are as it prints)
  */
 export function beadGeometry(points, widths, heights, colors, ups = null, options = {}) {
   const n = points.length / 3;
@@ -145,6 +147,7 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
       }
       col.push(colors[3 * ci], colors[3 * ci + 1], colors[3 * ci + 2]);
     }
+    if (options.frames) for (let k = pos.length - 3 * ringSize; k < pos.length; k += 3) framed(options.frames, i, pos, k);
     if (joined) {
       const [p, q] = [ringSize * (rings - 1), ringSize * rings];
       for (let c = 0; c < ringSize; c++) {
@@ -264,6 +267,13 @@ export function beadGeometry(points, widths, heights, colors, ups = null, option
   g.setIndex(new THREE.BufferAttribute(rings * ringSize > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
   g.computeVertexNormals();
   return { geometry: g, upTo, kinds: options.kinds ? new Uint8Array(kinds) : null, at: options.kinds ? new Uint32Array(triPoint) : null };
+}
+
+/** Moves the point at `xyz[at]` as point `i`'s frame says (12 numbers each: `beadGeometry`). */
+export function framed(frames, i, xyz, at = 0) {
+  const f = 12 * i;
+  const [x, y, z] = [xyz[at], xyz[at + 1], xyz[at + 2]];
+  for (let r = 0; r < 3; r++) xyz[at + r] = frames[f + 3 * r] * x + frames[f + 3 * r + 1] * y + frames[f + 3 * r + 2] * z + frames[f + 9 + r];
 }
 
 /** How long the view waits for the browser to give a lost GPU context back (ms). */
@@ -533,7 +543,8 @@ export function createViewport(canvas, hooks = {}) {
   /** The value move `i` of a toolpath is coloured by (null: a travel, drawn grey). */
   function valueAt(data, i) {
     const travel = data.widths && !(data.widths[i] > 0);
-    if (colorMode === 'height') return data.points[3 * i + 2];
+    // (A folded sheet's as it prints: thinner along its bends.)
+    if (colorMode === 'height') return (data.flat || data.points)[3 * i + 2];
     if (travel) return null;
     if (colorMode === 'squish') return data.simWidths && data.widths[i] > 0 ? data.simWidths[i] / data.widths[i] : null;
     const list = { speed: data.speeds, flow: data.flows, width: data.widths, layer: data.heights, simWidth: data.simWidths }[colorMode];
@@ -697,10 +708,14 @@ export function createViewport(canvas, hooks = {}) {
       const data = line.userData;
       if (!data.widths || !data.heights) continue;
       const sizes = beadSizes(data);
-      const { geometry, upTo } = beadGeometry(data.points, sizes.widths, sizes.heights, pathColors(data), upsFor(data));
+      // A folded sheet's beads are swept as they print, then folded (but for the prints overview).
+      const { geometry, upTo } = data.flat
+        ? beadGeometry(data.flat, sizes.widths, sizes.heights, pathColors(data), null, { frames: layout ? null : data.frames })
+        : beadGeometry(data.points, sizes.widths, sizes.heights, pathColors(data), upsFor(data));
       const mesh = new THREE.Mesh(geometry, colorMode === 'custom' ? partBeadMaterial(data.part) : beadMaterial);
       mesh.userData.part = data.part;
       mesh.userData.view = data.view;
+      mesh.userData.flat = Boolean(data.flat);
       mesh.userData.from = data.from;
       mesh.userData.upTo = upTo;
       mesh.visible = !hiddenParts.has(data.part);
@@ -806,7 +821,16 @@ export function createViewport(canvas, hooks = {}) {
             headBead.geometry.dispose();
             const ups = upsFor(data);
             const headUps = ups ? new Float32Array([...ups.subarray(3 * i + 3, 3 * i + 6), ...ups.subarray(3 * i + 3, 3 * i + 6)]) : null;
-            headBead.geometry = beadGeometry(ends, new Float32Array([0, w]), new Float32Array([0, sizes.heights[i + 1]]), new Float32Array([...c1, ...c1]), headUps).geometry;
+            let [from, frames] = [ends, /** @type {Float32Array | null} */ (null)];
+            if (data.flat) {
+              // The move as it prints, folded the way it is where it starts.
+              const q = data.flat;
+              from = new Float32Array([0, 1, 2, 3, 4, 5].map((k) => q[3 * i + k]));
+              for (let k = 3; k < 6; k++) from[k] = from[k - 3] + (from[k] - from[k - 3]) * f;
+              const own = data.frames.subarray(12 * i, 12 * i + 12);
+              frames = new Float32Array([...own, ...own]);
+            }
+            headBead.geometry = beadGeometry(from, new Float32Array([0, w]), new Float32Array([0, sizes.heights[i + 1]]), new Float32Array([...c1, ...c1]), frames ? null : headUps, { frames }).geometry;
             headBead.visible = mode !== 'shape';
           }
         } else {
@@ -827,8 +851,11 @@ export function createViewport(canvas, hooks = {}) {
       const at = last.at || [data.points[3 * i], data.points[3 * i + 1], data.points[3 * i + 2]];
       nozzle.position.set(at[0], at[1], at[2]);
       // Tilted along the wall, the bead's outline with it (it's the nozzle's child).
-      const ups = upsFor(data);
-      if (ups) nozzle.quaternion.setFromUnitVectors(Z_UP, new THREE.Vector3(ups[3 * i], ups[3 * i + 1], ups[3 * i + 2]));
+      const ups = data.frames ? null : upsFor(data);
+      if (data.frames) {
+        const f = data.frames.subarray(12 * i, 12 * i + 12);
+        nozzle.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(f[0], f[1], f[2], 0, f[3], f[4], f[5], 0, f[6], f[7], f[8], 0, 0, 0, 0, 1));
+      } else if (ups) nozzle.quaternion.setFromUnitVectors(Z_UP, new THREE.Vector3(ups[3 * i], ups[3 * i + 1], ups[3 * i + 2]));
       else nozzle.quaternion.identity();
       placeBeadEdge(data, i, size);
     }
@@ -846,7 +873,7 @@ export function createViewport(canvas, hooks = {}) {
     const h = sizes.heights ? sizes.heights[i] : 0;
     beadEdge.visible = w > 0 && h > 0;
     if (!beadEdge.visible) return;
-    const p = data.points;
+    const p = data.flat || data.points;
     const j = i > 0 ? i - 1 : Math.min(i + 1, p.length / 3 - 1);
     let dx = p[3 * i] - p[3 * j];
     let dy = p[3 * i + 1] - p[3 * j + 1];
@@ -928,7 +955,8 @@ export function createViewport(canvas, hooks = {}) {
           // Undo the placement, then off to its plate.
           const v = child.userData.view || views.get(part);
           const placed = new THREE.Matrix4();
-          if (v) placed.set(v[0], v[1], v[2], v[9], v[3], v[4], v[5], v[10], v[6], v[7], v[8], v[11], 0, 0, 0, 1);
+          // (A folded print's lines and beads are drawn flat already.)
+          if (v && !child.userData.flat) placed.set(v[0], v[1], v[2], v[9], v[3], v[4], v[5], v[10], v[6], v[7], v[8], v[11], 0, 0, 0, 1);
           const k = Math.max(0, order.indexOf(part));
           child.matrixAutoUpdate = false;
           child.matrix.makeTranslation(plateX(k), 0, 0).multiply(placed.invert());
@@ -1174,11 +1202,13 @@ export function createViewport(canvas, hooks = {}) {
       clear(paths);
       const { widths, heights, speeds, flows, simWidths, simHeights, simFlags, ups, views } = /** @type {any} */ (result.paths);
       totalPoints = 0;
+      const { flat, frames } = /** @type {any} */ (result.paths);
       eachPolyline(result.paths, (points, i, from) => {
         const g = new LineGeometry();
-        g.setPositions(points);
-        const line = new Line2(g, lineMaterial);
         const n = points.length / 3;
+        const asPrinted = flat ? flat.subarray(3 * from, 3 * (from + n)) : undefined;
+        g.setPositions(layout && asPrinted ? asPrinted : points);
+        const line = new Line2(g, lineMaterial);
         const slice = (list) => (list ? list.subarray(from, from + n) : undefined);
         line.userData = {
           points,
@@ -1191,6 +1221,9 @@ export function createViewport(canvas, hooks = {}) {
           simFlags: slice(simFlags),
           ups: ups ? ups.subarray(3 * from, 3 * (from + n)) : undefined,
           view: views ? views.subarray(12 * i, 12 * i + 12) : undefined,
+          // A folded sheet: its points as they print, and each one's frame (`beadGeometry`).
+          flat: asPrinted,
+          frames: frames ? frames.subarray(12 * from, 12 * (from + n)) : undefined,
           part: parts.paths[i] ?? -1,
           from: totalPoints,
         };
@@ -1489,12 +1522,19 @@ export function createViewport(canvas, hooks = {}) {
      * @param {{ bed: number[], center: number[] } | null} next
      */
     setLayout(next) {
+      const was = Boolean(layout);
       layout = next ? { bed: next.bed, center: next.center, gap: Math.max(20, next.bed[0] * 0.08) } : null;
+      // Folded sheets lie flat on their beds: other points, not just another place.
+      const folds = paths.children.filter((l) => l.userData.flat);
+      if (folds.length && was !== Boolean(layout)) {
+        for (const line of folds) /** @type {any} */ (line).geometry.setPositions(layout ? line.userData.flat : line.userData.points);
+        if (showBeads) buildBeads();
+      }
       applyMotion();
       applyMode();
       if (layout) {
         const n = new Set(paths.children.map((l) => l.userData.part)).size || 1;
-        const top = lastBounds ? lastBounds.max[2] - lastBounds.min[2] : 100;
+        const top = folds.length ? 0 : lastBounds ? lastBounds.max[2] - lastBounds.min[2] : 100;
         fit({ min: [-layout.center[0], -layout.center[1], 0], max: [plateX(n - 1) + layout.bed[0] - layout.center[0], layout.bed[1] - layout.center[1], top] });
       } else fit(lastBounds);
     },

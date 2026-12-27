@@ -275,15 +275,7 @@ fn to_js(source: &str, e: &Evaluation, wall: bool) -> Result<Object, JsError> {
     let curves = polylines(e.drawing.curves.iter().map(Vec::as_slice))?;
     set(&out, "curves", &curves)?;
     // Placed parts where they're shown (the G-code keeps them where they print).
-    let shown: Vec<std::borrow::Cow<[P3]>> = e
-        .drawing
-        .paths
-        .iter()
-        .map(|p| match &p.view {
-            Some(x) => std::borrow::Cow::Owned(p.points.iter().map(|q| x.apply(*q)).collect()),
-            None => std::borrow::Cow::Borrowed(p.points.as_slice()),
-        })
-        .collect();
+    let shown: Vec<std::borrow::Cow<[P3]>> = e.drawing.paths.iter().map(|p| p.shown()).collect();
     let paths = polylines(shown.iter().map(|p| p.as_ref()))?;
     // Each toolpath's placement (12 numbers: the matrix by rows, then the move; none: as it
     // prints), so the view can lay the parts out as they print too.
@@ -300,6 +292,28 @@ fn to_js(source: &str, e: &Evaluation, wall: bool) -> Result<Object, JsError> {
         })
         .collect();
     set(&paths, "views", &Float32Array::from(views.as_slice()))?;
+    // A folded sheet's toolpath: every point as it prints too, and the 12 numbers that take what's
+    // round it to where it's shown, so its beads fold with it (only when there is one).
+    if e.drawing.paths.iter().any(|p| p.fold.is_some()) {
+        let flat = e.drawing.paths.iter().flat_map(|p| &p.points);
+        let flat: Vec<f32> = flat.flat_map(|p| p.map(|c| c as f32)).collect();
+        set(&paths, "flat", &Float32Array::from(flat.as_slice()))?;
+        let same = easycad_core::geom::Xform::translate(0.0, 0.0, 0.0);
+        let frames: Vec<f32> = e
+            .drawing
+            .paths
+            .iter()
+            .flat_map(|p| {
+                (0..p.points.len()).flat_map(move |i| {
+                    p.shown_frame(i)
+                        .unwrap_or(same)
+                        .to_array()
+                        .map(|c| c as f32)
+                })
+            })
+            .collect();
+        set(&paths, "frames", &Float32Array::from(frames.as_slice()))?;
+    }
     let [widths, heights, speeds, flows] = beads(&e.drawing);
     set(&paths, "widths", &widths)?;
     set(&paths, "heights", &heights)?;
@@ -332,9 +346,13 @@ fn to_js(source: &str, e: &Evaluation, wall: bool) -> Result<Object, JsError> {
                     Some(a) => a.to_vec(),
                     None => easycad_core::wall::up_the_wall(p),
                 };
-                match &p.view {
-                    Some(x) => ups.into_iter().map(|v| x.apply_vector(v)).collect(),
-                    None => ups,
+                match (&p.view, &p.fold) {
+                    (None, None) => ups,
+                    _ => ups
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, v)| p.shown_frame(i).map_or(v, |x| x.apply_vector(v)))
+                        .collect::<Vec<_>>(),
                 }
             })
             .flat_map(|v| v.map(|c| c as f32))

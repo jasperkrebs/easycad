@@ -89,7 +89,7 @@ export class NoGraphicsError extends Error {
 /**
  * @typedef {{ color: string, opacity: number, material?: any }} Look
  * @typedef {{
- *   paths: { points: Float32Array, widths: Float32Array, heights: Float32Array, ups: Float32Array | null, part: number }[],
+ *   paths: { points: Float32Array, widths: Float32Array, heights: Float32Array, ups: Float32Array | null, frames?: Float32Array, part: number }[],
  *   looks: Look[],
  *   fixture: ReturnType<typeof import('./fixture.js').fixtureOf>,
  * }} Snapshot
@@ -993,7 +993,7 @@ export function createRenderer(canvas, hooks = {}) {
         // only as far as the next covers them (on a sloping wall each turn sits partly beside
         // the last: the rest of the face is outside, a face like the beads' round ones).
         const { above, below, aboveAt, belowAt } = touching(p.points, p.widths, p.heights, p.ups);
-        const { geometry, kinds, at } = beadGeometry(p.points, p.widths, p.heights, white, p.ups, { kinds: true, cover: { aboveAt, belowAt } });
+        const { geometry, kinds, at } = beadGeometry(p.points, p.widths, p.heights, white, p.ups, { kinds: true, cover: { aboveAt, belowAt }, frames: p.frames });
         // The bead sweep winds its faces inward; the path tracer reads in and out from them.
         const index = geometry.getIndex();
         if (!index || !index.count) {

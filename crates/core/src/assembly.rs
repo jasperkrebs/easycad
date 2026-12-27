@@ -52,10 +52,7 @@ fn beads(p: &Toolpath) -> Vec<Bead> {
     let at = |i: usize, h: f64| {
         let q = p.points[i];
         let mid = [q[0], q[1], q[2] - h / 2.0];
-        match &p.view {
-            Some(x) => x.apply(mid),
-            None => mid,
-        }
+        p.shown_frame(i).map_or(mid, |x| x.apply(mid))
     };
     (1..p.points.len())
         .filter(|&i| !p.travel.get(i).copied().unwrap_or(false) && !p.is_aid(i))

@@ -12,6 +12,8 @@ become toolpaths, toolpaths become G-code for your printer.
 > - **Templates:** every EasyGCode project (the lampshade, bend stool, thread connector and
 >   spiral disc with EasyGCode's exact G-code; the vessel), the salt & pepper shaker, and the
 >   **Lamp**: shades that screw into each other ([docs/lamp-builder.md](docs/lamp-builder.md)).
+> - **Folding sheets:** design a part folded, as sheet metal; it prints flat, thinner along the
+>   bends, and folds up when they're reheated ([docs/folding-sheets.md](docs/folding-sheets.md)).
 > - **G-code** for the G1 and the P1P, speeds as volumetric flow, golden-tested against
 >   EasyGCode ([docs/printers.md](docs/printers.md)); **STL** and **STEP** exports.
 > - **The views:** shape and toolpath, the Plan (tap a part to reach its settings), the prints

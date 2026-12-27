@@ -1577,11 +1577,12 @@ async function setPartValues(name, values) {
 // ---- The prints overview: every part laid as it prints, each on its own bed (like a slicer's
 // plates); per part, which way up it prints and its G-code.
 
-/** Shows the Prints button (for a project of several parts) and, while it's on, the plates. */
+/** Shows the Prints button (for a project of several parts, or a folded sheet) and, while it's on, the plates. */
 function renderPrintsView(result) {
   const prints = printsOf(result);
   const button = $('viewPrints');
-  button.hidden = prints.length < 2;
+  // Also for one folded sheet: flat on its bed.
+  button.hidden = prints.length < 2 && !result.paths?.frames;
   const on = !button.hidden && button.getAttribute('aria-pressed') === 'true';
   $('printsStrip').hidden = !on;
   if (!on) return;
@@ -1843,7 +1844,7 @@ function renderLooks(result) {
  * looks and the fittings.
  */
 function renderSnapshot(result, ctx = null) {
-  const { points, starts, widths, heights, ups, aids } = result.paths;
+  const { points, starts, widths, heights, ups, aids, flat, frames } = result.paths;
   const owner = result.parts?.paths || [];
   const prints = printsOf(result);
   const hidden = ctx ? new Set(ctx.hidden) : hiddenParts;
@@ -1874,7 +1875,25 @@ function renderSnapshot(result, ctx = null) {
       move(pts, m.angle, m.dz, true);
       if (up) move(up, m.angle, 0, false);
     }
-    paths.push({ points: pts, widths: w, heights: h, ups: up, part });
+    if (!frames) {
+      paths.push({ points: pts, widths: w, heights: h, ups: up, part });
+      continue;
+    }
+    // A folded sheet: its beads as they print, and the frames that fold them (turned and
+    // lifted with the part).
+    const own = frames.slice(12 * a, 12 * b);
+    if (m && (m.angle || m.dz)) {
+      const [c, s] = [Math.cos((m.angle * Math.PI) / 180), Math.sin((m.angle * Math.PI) / 180)];
+      for (let f = 0; f < own.length; f += 12) {
+        for (const [x, y] of [[0, 3], [1, 4], [2, 5], [9, 10]]) {
+          const [p, q] = [own[f + x], own[f + y]];
+          own[f + x] = c * p - s * q;
+          own[f + y] = s * p + c * q;
+        }
+        own[f + 11] += m.dz;
+      }
+    }
+    paths.push({ points: flat.slice(3 * a, 3 * b), widths: w, heights: h, ups: null, frames: own, part });
   }
   const looks = ctx ? prints.map((p, i) => partLook({ parts: {}, ...ctx.colors }, p.name, i)) : renderLooks(result);
   return { paths, looks, fixture: fixtureFor(result, ctx) };

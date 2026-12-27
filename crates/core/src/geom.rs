@@ -172,6 +172,20 @@ impl Xform {
         ]
     }
 
+    /// This transform after `first`: `x.after(&y).apply(p)` is `x.apply(y.apply(p))`.
+    pub fn after(&self, first: &Xform) -> Xform {
+        let mut m = [[0.0; 3]; 3];
+        for (i, row) in m.iter_mut().enumerate() {
+            for (j, v) in row.iter_mut().enumerate() {
+                *v = (0..3).map(|k| self.m[i][k] * first.m[k][j]).sum();
+            }
+        }
+        Xform {
+            m,
+            t: self.apply(first.t),
+        }
+    }
+
     pub fn apply(&self, p: P3) -> P3 {
         let m = &self.m;
         [

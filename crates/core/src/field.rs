@@ -39,6 +39,8 @@ enum Kind {
     Coord(usize),
     /// Distance in the XY plane to a curve; negative inside a closed curve.
     Distance(Rc<CurveDistance>),
+    /// Distance in the XY plane to the closest of several curves.
+    Nearest(Rc<Nearest>),
     /// How far a wall leans out from vertical, in degrees, at the point.
     Lean(Rc<WallLean>),
     Binary(BinOp, Rc<Field>, Rc<Field>),
@@ -77,6 +79,14 @@ impl Field {
     pub fn distance(curve: &Curve) -> Field {
         Field {
             kind: Kind::Distance(Rc::new(CurveDistance::new(curve))),
+            depth: 1,
+        }
+    }
+
+    /// Distance to the closest of several curves (none: very far everywhere).
+    pub fn nearest(curves: &[&Curve]) -> Field {
+        Field {
+            kind: Kind::Nearest(Rc::new(Nearest::new(curves))),
             depth: 1,
         }
     }
@@ -136,6 +146,7 @@ impl Field {
             Kind::Const(v) => *v,
             Kind::Coord(axis) => p.get(*axis).copied().unwrap_or(0.0),
             Kind::Distance(d) => d.at([p[0], p[1]]),
+            Kind::Nearest(n) => n.at([p[0], p[1]]),
             Kind::Lean(w) => w.at(p),
             Kind::Binary(op, a, b) => {
                 let (x, y) = (a.at(p), b.at(p));
@@ -461,6 +472,54 @@ pub struct CurveDistance {
 
 const CHUNK: usize = 16;
 
+/// Distance to the closest of several curves. A sheet's bend lines are read several times at
+/// every point of a toolpath: the open curves' segments are compared by squared distance, with
+/// one root at the end.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Nearest {
+    /// Start, direction, 1 / length² (0 for a point).
+    segments: Vec<[f64; 5]>,
+    /// Closed curves and circles, whose inside counts.
+    closed: Vec<CurveDistance>,
+}
+
+impl Nearest {
+    fn new(curves: &[&Curve]) -> Self {
+        let mut segments = Vec::new();
+        let mut closed = Vec::new();
+        for c in curves {
+            if c.closed || c.circle.is_some() {
+                closed.push(CurveDistance::new(c));
+                continue;
+            }
+            if let [only] = c.points.as_slice() {
+                segments.push([only[0], only[1], 0.0, 0.0, 0.0]);
+            }
+            for s in c.points.windows(2) {
+                let (dx, dy) = (s[1][0] - s[0][0], s[1][1] - s[0][1]);
+                let len2 = dx * dx + dy * dy;
+                let per = if len2 > 0.0 { 1.0 / len2 } else { 0.0 };
+                segments.push([s[0][0], s[0][1], dx, dy, per]);
+            }
+        }
+        Nearest { segments, closed }
+    }
+
+    fn at(&self, p: [f64; 2]) -> f64 {
+        let mut best = 1e18_f64;
+        for [ax, ay, dx, dy, per] in &self.segments {
+            let (x, y) = (p[0] - ax, p[1] - ay);
+            let t = ((x * dx + y * dy) * per).clamp(0.0, 1.0);
+            let (x, y) = (x - t * dx, y - t * dy);
+            best = best.min(x * x + y * y);
+        }
+        self.closed
+            .iter()
+            .map(|c| c.at(p))
+            .fold(best.sqrt(), f64::min)
+    }
+}
+
 impl CurveDistance {
     fn new(curve: &Curve) -> Self {
         let mut points: Vec<[f64; 2]> = curve.points.iter().map(|p| [p[0], p[1]]).collect();
@@ -661,6 +720,26 @@ mod tests {
 
     fn rc(f: Field) -> Rc<Field> {
         Rc::new(f)
+    }
+
+    #[test]
+    fn the_nearest_of_several_is_the_smallest_distance() {
+        let line = Curve::new(vec![[0.0; 3], [10.0, 0.0, 0.0], [10.0, 8.0, 0.0]], false);
+        let far = Curve::new(vec![[30.0, 5.0, 0.0], [30.0, 5.0, 0.0]], false);
+        let square = Curve::polygon(4, 5.0);
+        let all = [&line, &far, &square];
+        let field = Field::nearest(&all);
+        for k in 0..400 {
+            let a = f64::from(k);
+            let p = [25.0 * (a * 0.7).sin() + 8.0, 20.0 * (a * 1.3).cos(), 3.0];
+            let want = all
+                .iter()
+                .map(|c| Field::distance(c).at(p))
+                .fold(f64::INFINITY, f64::min);
+            assert!((field.at(p) - want).abs() < 1e-12, "{p:?}");
+        }
+        assert!(field.at([0.0; 3]) < 0.0);
+        assert!(Field::nearest(&[]).at([0.0; 3]) > 1e8);
     }
 
     #[test]

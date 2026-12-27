@@ -3,6 +3,7 @@
 use crate::curve::Curve;
 use crate::field::Field;
 use crate::geom::{P3, Plane};
+use crate::sheet::Sheet;
 use crate::surface::Surface;
 use crate::toolpath::Toolpath;
 use easycad_lang::format_number;
@@ -21,6 +22,8 @@ pub enum Value {
     Curve(Rc<Curve>),
     Surface(Rc<Surface>),
     Toolpath(Rc<Toolpath>),
+    /// A flat sheet with its flanges and bends (see [`crate::sheet`]).
+    Sheet(Rc<Sheet>),
     /// A number that varies over space (see [`crate::field`]).
     Field(Rc<Field>),
     /// A point, or a vector (a direction and length: the arrow from the origin to the point).
@@ -65,6 +68,7 @@ impl Value {
             Value::Surface(s) if s.capped || s.looped => "a solid",
             Value::Surface(_) => "a surface",
             Value::Toolpath(_) => "a toolpath",
+            Value::Sheet(_) => "a sheet",
             Value::Field(_) => "a field",
             Value::Point(_) => "a point",
             Value::Plane(_) => "a plane",
@@ -81,6 +85,7 @@ impl Value {
             Value::Surface(s) if s.capped || s.looped => "solids",
             Value::Surface(_) => "surfaces",
             Value::Toolpath(_) => "toolpaths",
+            Value::Sheet(_) => "sheets",
             Value::Field(_) => "fields",
             Value::Point(_) => "points",
             Value::Plane(_) => "planes",
@@ -150,6 +155,13 @@ impl Value {
             Value::Toolpath(p) => {
                 format!("toolpath · {} layers · {} points", p.layers, p.points.len())
             }
+            Value::Sheet(s) => {
+                format!(
+                    "sheet · {} faces · {} bends",
+                    s.face_count(),
+                    s.bend_count()
+                )
+            }
             Value::Field(_) => "field (a number that varies over space)".into(),
             Value::Point(p) => format!("point {}", xyz(*p)),
             Value::Plane(p) => format!("plane · origin {} · normal {}", xyz(p.origin), xyz(p.z)),
@@ -166,6 +178,7 @@ impl Value {
             Value::Curve(c) => pts(&c.points),
             Value::Surface(s) => s.sections.iter().all(|sec| pts(sec)),
             Value::Toolpath(p) => pts(&p.points),
+            Value::Sheet(s) => s.is_finite(),
             // Checked where the field is used, point by point.
             Value::Field(_) => true,
             Value::Point(p) => p.iter().all(|v| v.is_finite()),
