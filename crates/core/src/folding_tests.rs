@@ -312,3 +312,62 @@ fn folded_values_say_what_they_are() {
     );
     assert_eq!(Value::Number(1.0).kind(), "a number");
 }
+
+#[test]
+fn a_settings_ends_leave_a_stool_that_works() {
+    // Each took something with it before: the wraps, the braces or the tie had no room.
+    for (values, says) in [
+        (&[("height", "187")][..], "No room for the tie"),
+        (
+            &[("height", "80"), ("apron", "30")],
+            "No room for the braces",
+        ),
+        (&[("strip", "85.8")], "No room for wraps"),
+        (&[("gap", "0"), ("size", "200")], "No room for wraps"),
+        (&[("corner_at", "65")], "No corner tabs"),
+    ] {
+        let e = run(&with(STOOL, values));
+        assert!(!e.prints.is_empty(), "{values:?}");
+        let said: Vec<_> = e.diagnostics.iter().map(|d| d.message.clone()).collect();
+        assert!(
+            said.iter().any(|m| m.contains(says)),
+            "{values:?}: {said:?}"
+        );
+    }
+    // The bends' radius makes its own room between the arms.
+    assert!(run(&with(STOOL, &[("gap", "0")])).diagnostics.is_empty());
+    let e = evaluate(&with(STOOL, &[("line", "4")]), Quality::Final);
+    let said = e.errors().next().unwrap().message.clone();
+    assert!(said.contains("narrower than it's high"), "{said}");
+}
+
+#[test]
+fn the_stools_line_is_the_same_at_any_angle() {
+    // Turned by 180° its strips' sides once closed up to within rounding, and the fill was lost.
+    let length = |turn: &str| {
+        let e = run(&with(STOOL, &[("turn", turn), ("ribs", "false")]));
+        let p = Rc::clone(&e.prints[0].path);
+        sheet_moves(&p).iter().map(|m| m.1).sum::<f64>()
+    };
+    let flat = length("0");
+    assert!((length("180") - flat).abs() < 5.0);
+    assert!((length("-101") - flat).abs() < 5.0);
+}
+
+#[test]
+fn tabs_go_where_there_are_walls() {
+    // Two folds at the back: one bend per tab all the same. No left wall: no tab towards it.
+    let src = with(
+        FOLDED,
+        &[
+            ("back", "[[72, 90], [24, 90]]"),
+            ("left", "[]"),
+            ("tab_width", "200"),
+        ],
+    );
+    let e = run(&src);
+    assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+    // Right 2, back 2, front 1, a tab each from the back and the front.
+    assert_eq!(curves(&src, "bend_lines(s)").len(), 7);
+    assert_eq!(e.drawing.curves.len(), 2);
+}

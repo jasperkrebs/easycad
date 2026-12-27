@@ -254,7 +254,8 @@ pub(super) fn joints(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let found = Folded::new(sheet, 1.0).joints();
     let mm = |v: f64| format_number((v * 10.0).round() / 10.0);
     let t = sheet.thickness;
-    for j in &found {
+    // (On the flat pattern they're the same joints: said once, with the folded ones.)
+    for j in found.iter().filter(|_| !on_flat) {
         match &j.on {
             None => ctx.warn(format!(
                 "`{}` ends without a face to join: nothing lies alongside its end when it's folded",

@@ -114,8 +114,12 @@ default is "tab", as in the photo and the folded solid: 36 bends.
 - **3 mm and 5 mm:** the folds are worked out for a 3 mm sheet and it prints 5 mm thick, so where a
   tab laps onto a leg there's 2 mm less room than the plastic takes. **Thickness the folds are
   worked out for** at 0 uses the printed thickness.
-- **The braces** overlap their neighbours by 1.6 mm in the drawing. **Their bend's distance from the
-  middle** at 6.6 mm instead of 5 makes them flush.
+- **The braces** overlap where they cross by 1.6 mm in the drawing (**Space where they cross in the
+  middle** is -1.59 mm). At 0 they're flush.
+- **Any size:** each tab, brace and wrap takes the room it needs. On a stool too short, or strips too
+  wide, the wraps become plain tabs and the tie, then the braces, are left out, with a warning.
+- **The bed:** the default is 999 mm corner to corner on the G1's 1000, turned 45°. Anything bigger
+  leaves the bed, and the app says so.
 - Temperatures and purge are the app's printer settings, not the recipe's. The owner's G-code had
   zones 215/225/235 °C, bed 0, fan 0, purge 500/400/7000, pressure advance 0.2.
 
@@ -126,3 +130,5 @@ default is "tab", as in the photo and the folded solid: 36 bends.
 - Joints between two pieces found by themselves; several pieces laid out on one bed.
 - Thinning on the bed side; whole layers left out at a bend instead of thinner ones.
 - DXF in and out.
+- The STEP export is a solid per panel and per bend (97 for the stool), in flat facets: one body
+  with round bends would open better in other CAD.

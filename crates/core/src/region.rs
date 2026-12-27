@@ -177,10 +177,33 @@ pub fn clean(loops: &[Vec<P2>], level: i32) -> Result<Vec<Vec<P2>>, String> {
     if loops.iter().flatten().flatten().any(|v| !v.is_finite()) {
         return Err("this outline has a point that isn't a number".into());
     }
+    // Sides that lie on one another to within rounding (a strip closing up exactly) can come out
+    // wrong at one angle. A boundary that's right goes on from every point it comes to: when it
+    // doesn't, the same loops are looked at turned.
+    let mut best: Option<(usize, Vec<Vec<P2>>)> = None;
+    for angle in [0.0, 0.37, 1.13, 1.91, 2.57, 0.71] {
+        let (sin, cos) = f64::sin_cos(angle);
+        let (loose, found) = outlined(loops, level, [cos, sin]);
+        if loose == 0 {
+            return Ok(found);
+        }
+        if best.as_ref().is_none_or(|b| loose < b.0) {
+            best = Some((loose, found));
+        }
+    }
+    Ok(best.map(|b| b.1).unwrap_or_default())
+}
+
+/// [`clean`], looked at turned by the angle with this cosine and sine; and how many points its
+/// boundary doesn't go on from.
+fn outlined(loops: &[Vec<P2>], level: i32, [cos, sin]: P2) -> (usize, Vec<Vec<P2>>) {
     let mut nodes = Nodes::default();
     let mut sides = Vec::new();
     for l in loops {
-        let ids: Vec<usize> = l.iter().map(|p| nodes.add(*p)).collect();
+        let ids: Vec<usize> = l
+            .iter()
+            .map(|p| nodes.add([p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos]))
+            .collect();
         for (a, b) in ids.iter().zip(ids.iter().cycle().skip(1)) {
             if a != b {
                 sides.push(Side {
@@ -220,7 +243,19 @@ pub fn clean(loops: &[Vec<P2>], level: i32) -> Result<Vec<Vec<P2>>, String> {
         .map(|((a, b), net)| (a, b, net))
         .collect();
     let kept = boundary(&nodes.at, &pieces, level);
-    Ok(trace(&nodes.at, &kept))
+    let mut flow = vec![0_i32; nodes.at.len()];
+    for &(a, b) in &kept {
+        flow[a] += 1;
+        flow[b] -= 1;
+    }
+    let loose = flow.iter().filter(|f| **f != 0).count();
+    let mut found = trace(&nodes.at, &kept);
+    if sin != 0.0 {
+        for p in found.iter_mut().flatten() {
+            *p = [p[0] * cos + p[1] * sin, p[1] * cos - p[0] * sin];
+        }
+    }
+    (loose, found)
 }
 
 /// The pieces with the region on one side only, each running with the region on its left.

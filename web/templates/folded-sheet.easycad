@@ -52,16 +52,25 @@ sides = base
   |> flange("base", "back", sample(y, back), sample(x, back), name: "back")
   |> flange("base", "front", sample(y, front), sample(x, front), name: "front")
 
-# Tabs round the corners, flat on the outside of the walls beside them.
-tabbed = pick(tabs, pick(count(back), ["back"], []), [])
-tabbed_too = pick(tabs, pick(count(front), ["front"], []), [])
+# Tabs round the corners, flat on the outside of the walls beside them: from the back and the
+# front, towards the sides that have a wall. (No angles: no flange. The front's right is the
+# sheet's left.)
+walls = [count(sample(x, right)), count(sample(x, left))]
+back_wall = item(flatten([sample(x, back), [2 * line]]), 0)
+front_wall = item(flatten([sample(x, front), [2 * line]]), 0)
+to_right = pick(item(walls, 0), ["right"], [])
+to_left = pick(item(walls, 1), ["left"], [])
+back_to = flatten([to_right, to_left])
+front_to = flatten([pick(item(walls, 0), ["left"], []), pick(item(walls, 1), ["right"], [])])
+tabbed = pick(tabs, min(1, item(walls, 0) + item(walls, 1)), 0)
+wide = 2 * line * max(1, floor(min(tab_width, [back_wall, front_wall]) / (2 * line) + 0.001))
 box = sides
-  |> flange("back", ["left", "right"], pick(count(tabbed), 90, []), tab_length, width: tab_width, before: T + tab_gap, round: tab_width / 2, name: "back tab", joint: true)
-  |> flange("front", ["left", "right"], pick(count(tabbed_too), 90, []), tab_length, width: tab_width, before: T + tab_gap, round: tab_width / 2, name: "front tab", joint: true)
+  |> flange("back", pick(count(back_to), back_to, ["left"]), pick(tabbed * count(sample(x, back)), 90, []), max(tab_length, item(wide, 0) / 2 + line), width: item(wide, 0), before: T + tab_gap, round: item(wide, 0) / 2, name: "back tab", joint: true)
+  |> flange("front", pick(count(front_to), front_to, ["left"]), pick(tabbed * count(sample(x, front)), 90, []), max(tab_length, item(wide, 1) / 2 + line), width: item(wide, 1), before: T + tab_gap, round: item(wide, 1) / 2, name: "front tab", joint: true)
 
 # Flat on the bed, filled with its own offset lines, thinner along the bends.
-s = rotate(box, turn)
-holes = pick(bolt, joints(s, flat: true, diameter: max(bolt, 0.1)), [])
+s = rotate(box, turn) |> require(greater(line, layer - 0.001), "A line can't be narrower than it's high: a wider line or a lower layer")
+holes = pick(bolt, joints(s, flat: true, diameter: clamp(bolt, 0.1, max(item(wide, 0) - 2 * line, 0.1))), [])
 thickness = layer * hinge(s, thin: hinge, reach: hinge_reach, level: hinge_level)
 lines = fill(flatten([[flat(s)], holes]), line, seam, seam: 90 + turn)
   |> subdivide(clamp((nearest(bend_lines(s)) - hinge_level) / 4, line / 8, line))

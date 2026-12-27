@@ -1436,7 +1436,7 @@ pub static NODES: &[Node] = &[
                 "flat",
                 "Bool",
                 0.0,
-                "true: on the flat pattern, both places that meet (marks, or holes with `skip`)",
+                "true: on the flat pattern, both places that meet (bolt holes: `fill` them with the outline), without the checks",
             ),
             opt(
                 "diameter",
