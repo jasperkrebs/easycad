@@ -104,8 +104,9 @@ so in the dev log); when something new comes up, add it here, not only in the de
   drawn across a face, corner reliefs, slots; joints found between two pieces; several pieces laid
   out on one bed; whole layers left out at a bend; DXF in and out; the STEP export as one
   body with round bends.
-- **The request test** (`scripts/request-test.cjs`) fails on `main` since before 27 Dec: the chat
-  never shows "Send to be built" for the stand-in's proposal.
+- **Two tests fail on `main`** (27 Dec, in a cloud session): `scripts/request-test.cjs` (the chat
+  never shows "Send to be built" for the stand-in's proposal) and `scripts/render-test.cjs` (the
+  picture isn't held through a drag; perhaps only on a software GPU).
 - **Code health:** `viewport.js` (1,400 lines) and `app.js` (1,600) want splitting.
 - **The robot (KUKA KR50):** not yet run on the controller (it must compile: `C_SPL` between
   SPLINE blocks, 1000 segments a block); reach and joint limits are checked in the writer
