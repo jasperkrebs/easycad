@@ -8,6 +8,11 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-27: the Fold stool's halfway tie wraps (claude/eloquent-carson-kr9ly1)
+
+- **Tie halfway down** is "wrap" by default (the owner's wish), like the feet: the flat pattern and
+  the G-code that printed. "tab" and "none" are still there.
+
 ## 2026-12-27: folding sheets, and the Fold stool (claude/eloquent-carson-kr9ly1)
 
 - **Sheet metal inside EasyCAD** ([folding-sheets.md](folding-sheets.md)): `sheet` and `flange`

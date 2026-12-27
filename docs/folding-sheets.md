@@ -106,8 +106,8 @@ printed. The template builds the same stool from its settings and imports nothin
 | Plastic | 1,790,821 mm³ | the same within 0.03 % |
 | Folded | 423 mm high, 319.2 mm across the foot wraps | the same |
 
-That comparison is with **Tie halfway down** on "wrap", as in the flat pattern and the G-code. The
-default is "tab", as in the photo and the folded solid: 36 bends.
+**Tie halfway down** wraps round the next leg as the feet do, as in the flat pattern and the G-code.
+On "tab" it's a plain tab, as in the photo and the folded solid: 36 bends.
 
 - **The bends:** 2 mm thick on the line, 5 mm from 12.5 mm away. Up to 30 % extra plastic where the
   bead is thin (from height ÷ width 0.83 down to 0.33), as the Grasshopper definition does.

@@ -59,10 +59,12 @@ fn sheet_moves(p: &Toolpath) -> Vec<(usize, f64)> {
 
 #[test]
 fn the_stools_flat_pattern_is_the_drawings() {
-    // The drawing has the wrap halfway down too; the stool as built has a plain tab there.
-    let src = with(STOOL, &[("tie", "\"wrap\"")]);
-    let bends = curves(&src, "bend_lines(s)");
+    let src = STOOL;
+    let bends = curves(src, "bend_lines(s)");
     assert_eq!(bends.len(), 44);
+    // As first built: a plain tab halfway down instead of a wrap.
+    let tab = with(STOOL, &[("tie", "\"tab\"")]);
+    assert_eq!(curves(&tab, "bend_lines(s)").len(), 36);
     // The seat's fold and the wraps' bends, one of each four, as drawn.
     for want in [
         [[2.8026, -214.9346], [214.9346, -2.8026]],
@@ -81,7 +83,7 @@ fn the_stools_flat_pattern_is_the_drawings() {
             .fold(f64::INFINITY, f64::min);
         assert!(off < 0.05, "{want:?} is {off} off");
     }
-    let flat = curves(&src, "flat(s)");
+    let flat = curves(src, "flat(s)");
     assert_eq!(flat.len(), 1);
     let area = region::area(&flat[0]);
     assert!((area - 447_983.4).abs() < 60.0, "{area}");
@@ -104,13 +106,14 @@ fn the_stool_folds_to_its_size() {
     assert!((reach - 159.59).abs() < 1e-3, "{reach}");
     // Every joint meets something, none badly.
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
-    // 4 corners × (corner tab, brace, its tab, tie, wrap's end and its pass over the next leg).
-    assert_eq!(e.drawing.curves.len(), 24);
+    // 4 corners × (corner tab, brace, its tab; the tie's and the foot's wraps, each its end and
+    // its pass over the next leg).
+    assert_eq!(e.drawing.curves.len(), 28);
 }
 
 #[test]
 fn the_stools_line_is_the_one_that_printed() {
-    let e = run(&with(STOOL, &[("tie", "\"wrap\"")]));
+    let e = run(STOOL);
     let p = &e.prints[0].path;
     let moves = sheet_moves(p);
     // One line, 74 717 mm long in plan in the G-code, from the middle of the seat out.
