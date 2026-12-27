@@ -44,6 +44,7 @@ param tolerance = 0.1 mm   in 0.01..1         "Chord tolerance"
 group "Start"
 param bottom    = "open" of ["open", "fillet"] "Bottom"
 param fillet    = 10 mm    in 1..100 step 0.5 "Fillet height (bottom into wall)"  when bottom = "fillet"
+param hole      = 0 mm     in 0..200 step 1   "Hole in the middle (0: closed)"  when bottom = "fillet"
 param start     = "flat ring" of ["flat ring", "ramp"] "First layer"  when bottom = "open"
 param first_h   = 2.5 mm   in 0.5..12 step 0.1 "First layer height"
 param first_extrusion = 100 % in 50..200      "First layer extrusion"
@@ -135,7 +136,15 @@ ring_end = clamp((mod(atan2(y, x) / 360 + 1, 1) - 1 + line / (6.2832 * r0)) * 6.
 ring     = toolpath([circle(r0, tolerance)], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion * (1 - ring_end))
 # The fillet's bottom: a spiral from the middle out to where the fillet starts (r0, the wall's
 # first circle), first_h thick on the bed, ending on its seam (+X), where the wall starts.
-disc     = link_rings(reverse(rings(circle(r0, tolerance), line)), "spiral", line)
+full     = link_rings(reverse(rings(circle(r0, tolerance), line)), "spiral", line)
+# A hole in the middle (a pendant's cord): the spiral starts further out, half a line outside the
+# hole, at most a turn inside its edge. Where that is along it: the length of a spiral of one line
+# a turn, out to r (its pitch over 2 pi, sp_b), from its outer end.
+hole_r   = min((hole + line) / 2, max(line / 2, r0 - line))
+sp_b     = line / (2 * pi)
+sp_out   = (r0 * sqrt(r0 ^ 2 + sp_b ^ 2) / sp_b + sp_b * ln((r0 + sqrt(r0 ^ 2 + sp_b ^ 2)) / sp_b)) / 2
+sp_in    = (hole_r * sqrt(hole_r ^ 2 + sp_b ^ 2) / sp_b + sp_b * ln((hole_r + sqrt(hole_r ^ 2 + sp_b ^ 2)) / sp_b)) / 2
+disc     = pick(greater(hole, 0), subcurve(full, clamp(1 - (sp_out - sp_in) / length(full), 0, 0.999), 1), full)
 bottom_sp = toolpath([disc], width: line, layer: first_h, flow: flow) |> adjust(extrude: first_extrusion)
 # Each part printed on from the last (`link`): the step between them printed, not travelled.
 path     = pick(is_fil, join([bottom_sp, rimmed], link: true), pick(flat_ring, join([ring, rimmed], link: true), rimmed))
@@ -146,6 +155,7 @@ lean_h   = graph(seg_mid, seg_l, z - z0)
 flat_h   = smoothstep(clamp((abs(lean_h) - flat_from) / max(1, 90 - flat_from), 0, 1))
 fanned   = path |> fan(level: 100 * greater(z, fan_from) * (fan + flat_h * (fan_flat - fan)))
   |> require(less(steepest, max_overhang + 0.001), "The wall leans past the warning in places (red in the editor): its turns overhang far; check the compensation, or try slicing along the surface", warn: true)
+  |> require(1 - is_fil * greater(hole, 0) * greater((hole + line) / 2, r0 - line + 0.001), "The hole is as wide as the bottom: it's kept a turn smaller", warn: true)
   |> require(less(item(bounds(pr), 1) * 2 + line, 1000), "Wider than the Ginger's bed", warn: true)
 
 # The brim, round the first turn and printed before it: the pellet extruder gets going on it.

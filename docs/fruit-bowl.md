@@ -52,6 +52,11 @@ The profile (`profile`) is drawn in the settings window with the Coil's drawing 
   the middle of the bottom to the rim, no travel, as the Vessel's G-code. Within the fillet the
   drawn profile is replaced (the default foot's flare at the base is lost; a smaller fillet
   keeps more of it), and its lean isn't counted for the overhang warning.
+- **Hole in the middle** of the filleted bottom (`hole`, mm across, 0: closed; since 27 Dec 2026):
+  for a pendant's cord. The bottom's spiral starts further out, half a line outside the hole;
+  the rest is the same line. The start is the hole's narrowest place: a turn later the spiral is a
+  line further out. At most as wide as leaves one turn of bottom. Beads that print wider than the
+  line setting make the hole smaller.
 - **Scallops** (since 21 Dec 2026, off by default): the wall's turns from `scallop_from` (mm; 0
   the whole wall above its first turn or the fillet) push out in U-shaped scallops (`scallops` round the wall, `scallop_reach` out,
   `scallop_shape` the U), printed in the air so they droop as they cool, with `scallop_gap` mm
