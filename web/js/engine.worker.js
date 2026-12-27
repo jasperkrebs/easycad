@@ -31,6 +31,7 @@ function answer(msg) {
     const ms = performance.now() - t0;
     const arrays = [r.mesh.positions, r.mesh.indices, r.curves.points, r.curves.starts, r.paths.points, r.paths.starts];
     if (r.paths.widths) arrays.push(r.paths.widths, r.paths.heights, r.paths.speeds, r.paths.flows);
+    if (r.paths.frames) arrays.push(r.paths.flat, r.paths.frames);
     if (r.paths.simWidths) arrays.push(r.paths.simWidths, r.paths.simHeights, r.paths.simFlags);
     return { result: { ...r, ms }, transfer: arrays.map((a) => a.buffer) };
   }

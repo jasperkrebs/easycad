@@ -16,6 +16,8 @@
     {"id":"coat-hanger","name":"Coat hanger"},
     {"id":"pedestal-table","name":"Pedestal table"},
     {"id":"bend-stool","name":"Bend stool"},
+    {"id":"fold-stool","name":"Fold stool"},
+    {"id":"folded-sheet","name":"Folded sheet"},
     {"id":"thread-connector","name":"Thread connector"},
     {"id":"spiral-disc","name":"Spiral disc"}
   ],

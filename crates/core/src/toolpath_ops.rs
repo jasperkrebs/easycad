@@ -761,7 +761,8 @@ pub fn skip(
 /// The printed beads as solids, for an export (STL, STEP) or a look: each unbroken run of
 /// printing moves is one tube with flat ends, its cross-section the bead's (its width × its
 /// layer height, rounded at the sides, its top at the nozzle), turned along the path and mitred
-/// at corners. Where the toolpath is shown somewhere else (`place`), the beads are put there.
+/// at corners. Where the toolpath is shown somewhere else (`place`, `fold`), the beads are put
+/// there.
 pub fn beads(path: &Toolpath, max_points: usize) -> Result<Vec<Surface>, String> {
     // The section: a rounded rectangle round its middle, `s` across, `u` up, corners as wide as
     // the bead allows (a stadium); always 12 points (two may meet), anticlockwise seen along
@@ -826,6 +827,7 @@ pub fn beads(path: &Toolpath, max_points: usize) -> Result<Vec<Surface>, String>
                 (None, None) => ([1.0, 0.0, 0.0], 1.0),
             };
             let c = at(k);
+            let frame = path.shown_frame(pts[k]);
             let section: Vec<P3> = shape(w, h)
                 .iter()
                 .map(|[sx, uy]| {
@@ -835,7 +837,7 @@ pub fn beads(path: &Toolpath, max_points: usize) -> Result<Vec<Surface>, String>
                         // Never below the bed (the start ramp's first moves).
                         (c[2] - h / 2.0 + uy).max(0.0),
                     ];
-                    path.view.as_ref().map_or(p, |x| x.apply(p))
+                    frame.map_or(p, |x| x.apply(p))
                 })
                 .collect();
             sections.push(section);

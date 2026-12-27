@@ -18,6 +18,20 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Off by default: the G-code is as before. Rust and node tests.
 - Open: a print on the G1: whether the cord holds, and whether the first open turn sticks at them.
 
+## 2026-12-27: folding sheets, and the Fold stool (claude/eloquent-carson-kr9ly1)
+
+- **Sheet metal inside EasyCAD** ([folding-sheets.md](folding-sheets.md)): `sheet` and `flange`
+  design a part folded; `flat`, `bend_lines`, `hinge`, `fill`, `fold` and `joints` print it flat,
+  thinner along the bends, and show it folded. Also `nearest`, `subdivide`, `snap`, and `place` with
+  `x`, `y`, `tilt`, `turn`.
+- **Fold stool** template: the owner's stool from its settings alone. Against their SolidWorks and
+  Grasshopper files: flat pattern within 0.1 mm, 44 bends within 0.011 mm, plastic within 0.03 %.
+- **Folded sheet** template: a base with a table of folds per side, corner tabs, bolt holes.
+- The 3D view, playback and render show the folded print; the Prints view and the G-code are flat.
+- Solids' flat ends are cut into triangles that keep to the outline (a fan from the middle left it
+  on forked shapes), and their faces point out. `show` of an empty list draws nothing, no warning.
+- Open: no print from EasyCAD yet; see the roadmap for what the steps can't do.
+
 ## 2026-12-27: a hole in the Fruit bowl's bottom (bowl-hole)
 
 - **Hole in the middle** (mm, with the filleted bottom): the bottom's spiral starts further out, for

@@ -5,6 +5,7 @@
 use crate::field::Field;
 use crate::geom::{Bounds, P3, add3, scale3, sub3};
 use crate::nodes::{self, Node};
+use crate::sheet::Folded;
 use crate::surface::Mesh;
 use crate::toolpath::{Toolpath, ToolpathStats};
 use crate::value::Value;
@@ -297,14 +298,15 @@ impl Evaluation {
                     *q = new.clone();
                 } else if q.is_copy_of(&print.path) {
                     // Shown again elsewhere: the same moves, still in its own place.
-                    let view = q.view;
+                    let (view, fold) = (q.view, q.fold.clone());
                     *q = Rc::new(Toolpath {
                         view,
+                        fold,
                         ..new.as_ref().clone()
                     });
                 }
             }
-            self.drawing.bounds.union(&Bounds::of(&new.points));
+            self.drawing.bounds.union(&Bounds::of(&new.shown()));
             print.stats = new.stats();
             print.path = new;
         }
@@ -1012,7 +1014,10 @@ impl<'a> Runner<'a> {
                         .or(of_part);
                         match self.lookup(name, *span) {
                             Ok(v) => {
-                                if !self.draw(&v) {
+                                // (An empty list is nothing by choice: marks switched off, a
+                                // sheet without joints.)
+                                let empty = matches!(&v, Value::List(l) if l.items.is_empty());
+                                if !self.draw(&v) && !empty {
                                     let msg = format!(
                                         "`{name}` is {}; there's nothing to draw",
                                         v.kind()
@@ -1243,6 +1248,14 @@ impl<'a> Runner<'a> {
             Value::Curve(c) => c.points.len() + 1,
             Value::Surface(s) => s.point_count() * if fine { 2 } else { 1 },
             Value::Toolpath(p) => p.points.len(),
+            // A sheet: folded up.
+            Value::Sheet(s) => {
+                let mut any = false;
+                for solid in Folded::new(s, 1.0).solids() {
+                    any |= self.draw(&Value::Surface(Rc::new(solid)));
+                }
+                return any;
+            }
             Value::List(l) => {
                 let mut any = false;
                 for item in &l.items {
@@ -1288,14 +1301,8 @@ impl<'a> Runner<'a> {
             }
             // The same toolpath can be both shown and printed: draw it once.
             Value::Toolpath(p) if !drawing.paths.iter().any(|q| Rc::ptr_eq(q, p)) => {
-                match &p.view {
-                    // A placed part: where it's shown.
-                    Some(x) => {
-                        let shown: Vec<P3> = p.points.iter().map(|q| x.apply(*q)).collect();
-                        drawing.bounds.union(&Bounds::of(&shown));
-                    }
-                    None => drawing.bounds.union(&Bounds::of(&p.points)),
-                }
+                // A placed or folded part: where it's shown.
+                drawing.bounds.union(&Bounds::of(&p.shown()));
                 drawing.paths.push(p.clone());
                 drawing.path_parts.push(owner);
             }
@@ -1415,6 +1422,7 @@ fn drawable(v: &Value) -> bool {
         Value::Curve(_)
         | Value::Surface(_)
         | Value::Toolpath(_)
+        | Value::Sheet(_)
         | Value::Point(_)
         | Value::Plane(_) => true,
         Value::List(l) => l.items.iter().any(drawable),

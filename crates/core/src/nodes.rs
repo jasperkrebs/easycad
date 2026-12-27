@@ -7,12 +7,14 @@ use crate::curve::Curve;
 use crate::eval::Ctx;
 use crate::field::{self, Field, MathFn};
 use crate::geom::{P3, Plane};
+use crate::sheet::Sheet;
 use crate::surface::Surface;
 use crate::toolpath::Toolpath;
 use crate::value::Value;
 use std::rc::Rc;
 
 mod curve_tools;
+mod folding;
 mod ops;
 mod printing;
 mod toolbox;
@@ -105,6 +107,18 @@ const fn all(name: &'static str, kind: &'static str, doc: &'static str) -> Input
         kind,
         access: Access::List,
         default: None,
+        point: None,
+        doc,
+    }
+}
+
+/// A list input with a number as its default.
+const fn all_opt(name: &'static str, kind: &'static str, default: f64, doc: &'static str) -> Input {
+    Input {
+        name,
+        kind,
+        access: Access::List,
+        default: Some(default),
         point: None,
         doc,
     }
@@ -449,6 +463,25 @@ pub static NODES: &[Node] = &[
         run: Run::Math(|a| Ok(arg(a, 0).round())),
     },
     Node {
+        name: "snap",
+        group: "Numbers & lists",
+        inputs: &[
+            req("x", NUM, ""),
+            req("to", NUM, "the size of one (0: leaves `x` as it is)"),
+            opt("least", NUM, 1.0, "at least this many"),
+        ],
+        output: NUM,
+        doc: "The nearest whole number of `to`s: `snap(width, 2 * line)` is a width that an even number of lines fills, `snap(height, layer)` a height of whole layers.",
+        run: Run::Math(|a| {
+            let (x, to) = (arg(a, 0), arg(a, 1));
+            Ok(if to > 0.0 {
+                to * (x / to).round().max(arg(a, 2))
+            } else {
+                x
+            })
+        }),
+    },
+    Node {
         name: "floor",
         group: "Numbers & lists",
         inputs: &[req("x", NUM, "")],
@@ -599,6 +632,14 @@ pub static NODES: &[Node] = &[
         output: "Field",
         doc: "A field: how far each point is from the curve, in mm (in plan view; negative inside a closed curve), or from a point. Exact for circles.",
         run: Run::Op(distance),
+    },
+    Node {
+        name: "nearest",
+        group: "Fields",
+        inputs: &[all("curves", "List<Curve>", "")],
+        output: "Field",
+        doc: "A field: how far each point is from the closest of several curves, in mm (in plan view; negative inside a closed one). `distance` measures from one.",
+        run: Run::Op(folding::nearest),
     },
     Node {
         name: "fade",
@@ -1030,6 +1071,21 @@ pub static NODES: &[Node] = &[
         run: Run::Op(toolbox::resample),
     },
     Node {
+        name: "subdivide",
+        group: "Curves",
+        inputs: &[
+            req("curve", "Curve", ""),
+            req(
+                "length",
+                "Length | Field",
+                "the most between one point and the next; a field is read along the way",
+            ),
+        ],
+        output: "Curve",
+        doc: "The same curve with points added along its straight sides, its corners kept (`resample` spaces points evenly and cuts them): so what moves or prints it by a field can follow. `subdivide(c, clamp(nearest(lines) / 4, 0.8, 6))` is fine near some lines and coarse away from them. (Grasshopper: Divide Length, with the corners)",
+        run: Run::Op(folding::subdivide),
+    },
+    Node {
         name: "fillet",
         group: "Curves",
         inputs: &[
@@ -1157,6 +1213,241 @@ pub static NODES: &[Node] = &[
         output: "Curve",
         doc: "The rings joined into one continuous line, as EasyGCode joins them: a staircase (each ring stops a line width short and steps across), a zipper (each ring cut open at a slot and run the other way) or a spiral (each ring blending into the next, opening out of the middle). The seam is on the ray from the centre through the largest ring's first point.",
         run: Run::Op(printing::link_rings),
+    },
+    // ------------------------------------------------------------------ folding sheets
+    Node {
+        name: "sheet",
+        group: "Folding sheets",
+        inputs: &[
+            req("outline", "Curve", "the base: a closed curve on the bed"),
+            req(
+                "thickness",
+                "Length",
+                "how thick the sheet is where the folds are worked out",
+            ),
+            opt("radius", "Length", 1.0, "inside radius of the bends"),
+            opt(
+                "k",
+                "Number",
+                0.5,
+                "where a bend neither stretches nor shrinks, from its inside (0) to its outside (1): sheet metal's K-factor",
+            ),
+            opt(
+                "line",
+                "Length",
+                0.0,
+                "the line width it prints with: every flange's `width` snaps to an even number of them (at least 2), so rings fill it with no gap; 0: any width",
+            ),
+            opt(
+                "name",
+                "Text",
+                0.0,
+                "the base's name for `flange` (\"base\")",
+            ),
+        ],
+        output: "Sheet",
+        doc: "A folding sheet, as sheet metal in CAD: a flat base to put flanges on (`flange`), designed folded and printed flat. It lies on the bed as its flat pattern: `flat` is its outline, `bend_lines` where it folds, `fold` shows it folded. The bed side is the outside of a bend: positive angles fold up. `move` (x, y) and `rotate` place it on the bed.",
+        run: Run::Op(folding::sheet),
+    },
+    Node {
+        name: "flange",
+        group: "Folding sheets",
+        inputs: &[
+            req("sheet", "Sheet", ""),
+            req(
+                "on",
+                "Text",
+                "the name of the face it goes on; every face with that name gets one",
+            ),
+            all(
+                "side",
+                "List",
+                "which sides: on a flange \"end\", \"left\", \"right\" (seen from its bend, top side up); on the base \"right\", \"back\", \"left\", \"front\" or directions in degrees (0 is +X)",
+            ),
+            all(
+                "angle",
+                "Angle",
+                "how far it folds, -180 to 180: positive up, 0 straight on without a bend; a list folds again and again, each piece on the end of the last",
+            ),
+            all(
+                "length",
+                "Length",
+                "flat length after the bend; a list with a list of angles; an empty list adds nothing",
+            ),
+            opt("width", "Length", 0.0, "0: the whole side"),
+            opt(
+                "align",
+                "Text",
+                0.0,
+                "where along the side: \"middle\" (default), \"start\" or \"end\" (left to right looking outward; on a flange's left and right sides from its bend outward)",
+            ),
+            opt(
+                "at",
+                "Length",
+                0.0,
+                "moved along the side from there (from \"end\": back from it)",
+            ),
+            opt(
+                "before",
+                "Length",
+                0.0,
+                "flat sheet between the side and the first bend",
+            ),
+            all_opt(
+                "round",
+                "Length | [left, right]",
+                0.0,
+                "corner radius at its end; half the width is a round end",
+            ),
+            opt(
+                "name",
+                "Text",
+                0.0,
+                "to put more on it (a list's second piece is \"name 2\", …)",
+            ),
+            opt(
+                "joint",
+                "Bool",
+                0.0,
+                "its end is joined to the face it lies on when folded: `joints` finds and checks it (and any piece of a chain that lies on a face on the way)",
+            ),
+        ],
+        output: "Sheet",
+        doc: "Puts a flange on a side of a sheet: a bend, then a flat piece. Each bend takes (radius + k · thickness) · angle of the flat sheet. To lie flush against a face whose near side is D beyond the edge, bend 90° with `before: D - radius`. Faces with the same name are handled together, so four legs are one line: `|> flange(\"seat\", [0, 90, 180, 270], 90, 200, name: \"leg\")`, and what goes on \"leg\" goes on all four.",
+        run: Run::Op(folding::flange),
+    },
+    Node {
+        name: "flat",
+        group: "Folding sheets",
+        inputs: &[req("sheet", "Sheet", "")],
+        output: "Curve",
+        doc: "The sheet's flat pattern: the outline to print (a list with its holes, if it has any). Says which pieces lie over each other when they do.",
+        run: Run::Op(folding::flat),
+    },
+    Node {
+        name: "bend_lines",
+        group: "Folding sheets",
+        inputs: &[req("sheet", "Sheet", "")],
+        output: "List<Curve>",
+        doc: "The middle line of every bend, on the flat pattern.",
+        run: Run::Op(folding::bend_lines),
+    },
+    Node {
+        name: "hinge",
+        group: "Folding sheets",
+        inputs: &[
+            req("sheet", "Sheet", ""),
+            opt(
+                "thin",
+                "Number",
+                0.4,
+                "thickness on the bend line, as a share of the full thickness",
+            ),
+            opt(
+                "reach",
+                "Length",
+                12.5,
+                "how far from the bend line it's back to full thickness",
+            ),
+            opt(
+                "level",
+                "Length",
+                0.0,
+                "evenly thin up to this far from the bend line, before it rises",
+            ),
+        ],
+        output: "Field",
+        doc: "How thick to print a sheet at each place, 0..1 of its full thickness: thin along the bends, where it folds when heated, easing back to 1 (level at both ends). `t = layer * hinge(s)`, then `move(lines, z: t)` and `bead(path, layer: t)`.",
+        run: Run::Op(folding::hinge),
+    },
+    Node {
+        name: "fill",
+        group: "Folding sheets",
+        inputs: &[
+            all(
+                "outline",
+                "List<Curve>",
+                "closed curves; one inside another is a hole",
+            ),
+            req("line", "Length", "the line width"),
+            opt(
+                "style",
+                "Text",
+                0.0,
+                "\"zipper\" (default: each ring cut open at the seam, every other one run backwards), \"staircase\" (each stops short and steps across) or \"closed\" (every ring on its own)",
+            ),
+            opt(
+                "gap",
+                "Length",
+                0.0,
+                "the opening at the seam, between line middles (0: half a line)",
+            ),
+            opt(
+                "seam",
+                "Angle",
+                90.0,
+                "which way the seam runs from the middle (0 is +X)",
+            ),
+            opt(
+                "outward",
+                "Bool",
+                1.0,
+                "from the middle out, or from the edge in",
+            ),
+            opt(
+                "rings",
+                "Count",
+                0.0,
+                "only this many from the edge (0: all)",
+            ),
+        ],
+        output: "List<Curve>",
+        doc: "Fills any flat outline with its own offset lines, half a line in from the edge and one apart, joined into as few continuous lines as it allows: strips close up and end, a shape with a waist gets a line per part, holes get rings of their own. Corners stay sharp. (`rings` and `link_rings` do one round shape, spirals included.)",
+        run: Run::Op(folding::fill),
+    },
+    Node {
+        name: "fold",
+        group: "Folding sheets",
+        inputs: &[
+            req(
+                "what",
+                "Sheet | Geometry",
+                "a sheet; or, with `sheet`, a toolpath, curve or point on its flat pattern",
+            ),
+            opt(
+                "amount",
+                "Number",
+                1.0,
+                "0 flat, 1 folded, between: part of the way",
+            ),
+            opt("sheet", "Sheet", 0.0, "the sheet that `what` lies on"),
+        ],
+        output: "Surfaces | Geometry",
+        doc: "A sheet folded up, as solids (`show`, `export … as \"x.step\"`). `fold(path, 1, sheet: s)`: its toolpath folded with it; it's only shown that way and still prints flat, so fold it last. Then `place(z:, flip: true)` stands it on its legs.",
+        run: Run::Op(folding::fold),
+    },
+    Node {
+        name: "joints",
+        group: "Folding sheets",
+        inputs: &[
+            req("sheet", "Sheet", ""),
+            opt("amount", "Number", 1.0, "as far as `fold`"),
+            opt(
+                "flat",
+                "Bool",
+                0.0,
+                "true: on the flat pattern, both places that meet (bolt holes: `fill` them with the outline), without the checks",
+            ),
+            opt(
+                "diameter",
+                "Length",
+                0.0,
+                "of the circles (0: three quarters of the flange's width)",
+            ),
+        ],
+        output: "List<Curve>",
+        doc: "A circle where the end of every flange with `joint: true` lies on another face once folded: where to weld, glue or bolt it. Warns when an end meets nothing, stays more than the thickness away or runs into the face.",
+        run: Run::Op(folding::joints),
     },
     Node {
         name: "thread_shade",
@@ -1558,9 +1849,23 @@ pub static NODES: &[Node] = &[
                 0.0,
                 "turned over first (upside down, about the X axis)",
             ),
+            opt("x", "Length", 0.0, ""),
+            opt("y", "Length", 0.0, ""),
+            opt(
+                "tilt",
+                "Angle",
+                0.0,
+                "leaned about the X axis, before it's turned and moved: 90 stands it up",
+            ),
+            opt(
+                "turn",
+                "Angle",
+                0.0,
+                "turned about the vertical through the origin, before it's moved by x and y",
+            ),
         ],
         output: GEOMETRY,
-        doc: "Puts a part where it goes in an assembly: turned over (`flip`) and lifted by `z`. A toolpath is only shown there, and still prints as it is, on the bed; a shape is moved there. The engine warns when placed parts' beads run into each other.",
+        doc: "Puts a part where it goes in an assembly: turned over (`flip`) and lifted by `z` (or leaned, turned and moved: several folded pieces of one thing). A toolpath is only shown there, and still prints as it is, on the bed; a shape is moved there. The engine warns when placed parts' beads run into each other.",
         run: Run::Op(place),
     },
     Node {
@@ -2813,6 +3118,13 @@ impl Args<'_> {
         }
     }
 
+    pub fn sheet(&self, i: usize) -> Result<&Rc<Sheet>, String> {
+        match self.get(i)? {
+            Value::Sheet(s) => Ok(s),
+            other => Err(self.wrong(i, "a sheet (from sheet or flange)", other)),
+        }
+    }
+
     /// A list input's items (a single value counts as a list of one).
     pub fn items(&self, i: usize) -> Result<&[Value], String> {
         match self.get(i)? {
@@ -3007,7 +3319,7 @@ mod tests {
                 ]
             )
             .unwrap_err(),
-            "works on curves, surfaces, toolpaths, points and planes, got a number"
+            "works on curves, surfaces, toolpaths, sheets, points and planes, got a number"
         );
     }
 

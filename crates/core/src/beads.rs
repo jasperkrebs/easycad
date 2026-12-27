@@ -187,6 +187,7 @@ mod tests {
             samples_per_turn: 0,
             layers: 2,
             view: None,
+            fold: None,
             axis: Vec::new(),
         }
     }

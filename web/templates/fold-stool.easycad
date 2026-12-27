@@ -1,0 +1,195 @@
+easycad 0.1
+project "Fold stool"
+printer "Ginger G1"
+note "A stool from one folding sheet: designed folded, printed flat, bent up along the thin stripes when they're reheated. A square seat, an arm down each side with two leg strips, tabs that round the corners and lap onto the next arm, braces to the middle and a wrap round each foot. Widths are whole lines, so the offset lines fill every strip."
+
+group "Stool"
+param size = 312 mm in 60..1200 "Seat size, outside (snaps to whole lines)"
+param height = 423 mm in 60..1500 "Seat height"
+param strip = 48 mm in 6..300 "Strip width (snaps to an even number of lines)"
+param apron = 54 mm in 0..600 "Apron below the seat, before the legs part"
+param gap = 3 mm in 0..50 "Space between neighbouring arms' faces (at least the bend radius)"
+param foot_round = 24 mm in 0..150 "Corner radius of the feet"
+
+group "Sheet"
+param fold_thickness = 3 mm in 0..30 "Thickness the folds are worked out for (0: as printed)"
+param bend_radius = 1 mm in 0..30 "Inside radius of the bends"
+param k_factor = 0.5 in 0..1 step 0.01 "K-factor (where a bend keeps its length, from its inside)"
+
+group "Corner tabs"
+param corner = true "Tabs round the seat's corners"
+param corner_length = 63 mm in 1..400 "Length onto the next arm"  when corner
+param corner_at = 6 mm in 0..400 "Start below the seat's bend"  when corner
+
+group "Braces"
+param braces = true "Braces to the middle"
+param brace_at = 100 mm in 0..1400 "Below the seat"  when braces
+param brace_space = -1.59 mm in -5..20 step 0.01 "Space where they cross in the middle (0: flush)"  when braces
+param brace_tab = 47 mm in 1..300 "End tab's length"  when braces
+param brace_lap = true "Tabs onto the next leg at the same height"  when braces
+
+group "Tie halfway down"
+param tie = "tab" of ["tab", "wrap", "none"] "Between neighbouring legs"
+param tie_at = 235.5 mm in 0..1400 "Below the seat"  when tie = ["tab", "wrap"]
+
+group "Feet"
+param feet = "wrap" of ["wrap", "tab", "none"] "Between neighbouring legs"
+param wrap_face = 0.59 mm in -5..20 step 0.01 "Wrap's space to the next leg's face"
+param wrap_edge = 0.44 mm in -5..20 step 0.01 "Wrap's space to the next leg's edge"
+param wrap_own = -0.1 mm in -5..20 step 0.01 "Wrap's space to its own leg"
+
+group "Joints"
+param bolt = 0 mm in 0..40 "Bolt holes where the ends lap (0: none)"
+
+group "Bend lines"
+param hinge = 40 % in 5..100 "Thickness on the bend"
+param hinge_reach = 12.5 mm in 0..100 "Back to full thickness, from the bend"
+param hinge_level = 0 mm in 0..50 "Evenly thin, from the bend"
+
+group "Print"
+param line = 6 mm in 0.4..20 "Line width"
+param layer = 5 mm in 0.1..10 "Layer height"
+param layers = 1 in 1..20 step 1 "Sheet layers"
+param flow = 197 in 1..400 "Flow (mm³/s)"
+param same_speed = true "Same speed through the bends (off: same flow)"
+param seam = "zipper" of ["zipper", "staircase", "closed"] "Rings"
+param seam_gap = 3 mm in 0..20 "Opening at the seam"  when seam = ["zipper", "staircase"]
+param outward = true "From the middle out"
+param turn = 45 in -180..180 step 1 "Turned on the bed (°)"
+
+group "Extra plastic where it's thin"
+param extra = 30 % in 0..100 "Most extra"
+param extra_from = 0.8333 in 0.05..2 step 0.01 "Starts at height ÷ width"  when extra
+param extra_full = 0.3333 in 0..2 step 0.01 "All of it at height ÷ width"  when extra
+
+group "Ribs under the seat"
+param ribs = true "Rib cross"
+param rib_layers = 2 in 1..20 step 1 "Layers"  when ribs
+param rib_lines = 2 in 2..12 step 2 "Lines wide"  when ribs
+param rib_end = 12 mm in 0..300 "Stop before the seat's bends"  when ribs
+param rib_round = 6 mm in 0..50 "Corner radius"  when ribs
+
+group "Show"
+param folded = 100 % in 0..100 "Folded (it prints flat)"
+param marks = true "Joints"
+
+# The sheet, all four sides at once: what `flange` puts on "apron" goes on every apron. Its bed
+# side is the outside of the stool, so it folds up around the print's top. Lengths are seen
+# from the seat's middle, one arm.
+T = pick(fold_thickness, fold_thickness, layers * layer)
+R = bend_radius
+space = max(gap, R)
+arm = snap(size - 2 * (T + space), 2 * line)    # the seat and the arms: whole rings
+leg = min(snap(strip, 2 * line), 2 * line * max(1, floor((arm - line) / (4 * line) + 0.001)))   # a strip: whole rings too
+half = arm / 2
+middle = half - leg / 2                         # an arm's middle to the middle of its strips
+face = half + space + T                         # an arm's outside, folded
+axis = face - T - R                             # where its bends turn
+down = height - R - T                           # an arm's flat length
+top = clamp(apron, line, down - line)
+long = down - top                               # the strips' length
+below = R + T + top                             # seat to the top of the strips
+foot = min(foot_round, leg)
+
+base = sheet(rectangle(arm, arm), T, radius: R, k: k_factor, line: line, name: "seat")
+legs = base
+  |> flange("seat", [0, 90, 180, 270], 90, top, before: space - R, name: "apron")
+  |> flange("apron", "end", 0, long, width: leg, align: "start", round: [foot, 0], name: "left leg")
+  |> flange("apron", "end", 0, long, width: leg, align: "end", round: [0, foot], name: "right leg")
+
+# Wraps: from a strip's inner edge across the corner, round the next strip's inner edge and back
+# along both outsides. Their three bends turn at c1, c2 and c3, seen from above. Flat, one lies
+# between its arm's two strips: its end is cut a little to fit, or it's a plain tab instead.
+c1 = [leg - half, axis]
+c2 = [R - face - wrap_face, half - leg - wrap_edge]
+c3 = [item(c2, 0), face + wrap_own - R]
+across = [item(c2, 0) - item(c1, 0), item(c2, 1) - item(c1, 1)]
+lean = atan2(-item(across, 1), item(across, 0))
+wrap = [lean, 270 - lean, 90]
+to_next = sqrt(item(across, 0) ^ 2 + item(across, 1) ^ 2)
+along_next = item(c3, 1) - item(c2, 1)
+wrap_end = leg / 2 - middle - item(c3, 0)
+left_over = arm - 2 * leg - line - to_next - along_next - 2 * pi * (R + k_factor * T)
+wrap_lengths = [to_next, along_next, max(min(wrap_end, left_over), line)]
+
+# What there's room for, from the feet up: the ends at the feet, the tie, the braces. (1 or 0.)
+kinds = ["wrap", "tab", "none"]
+tie_kind = index_of(kinds, tie)
+feet_kind = index_of(kinds, feet)
+wraps = min(1, less(tie_kind, 0.5) + less(feet_kind, 0.5))
+wraps_fit = greater(left_over, wrap_end - leg / 4)
+wrapped = require(wraps * wraps_fit, max(wraps_fit, 1 - wraps), "No room for wraps between the legs' strips: plain tabs instead. Try a bigger seat or a narrower strip", warn: true)
+foot_wrap = wrapped * less(feet_kind, 0.5)
+foot_tab = (1 - foot_wrap) * less(feet_kind, 1.5)
+feet_fit = greater(long, leg + foot * foot_tab - 0.001)
+feet_on = require(feet_fit, max(feet_fit, greater(feet_kind, 1.5)), "No room for anything at the feet. Try a taller stool, a shorter apron or a narrower strip", warn: true)
+under = feet_on * (foot_wrap * max(leg + line - foot, 0) + foot_tab * (leg + line))
+lowest = long - foot - under - leg              # how far down a strip the lowest tab above them starts
+
+onto = clamp(corner_length, leg / 2 + line, arm)
+corner_width = min(leg, 2 * line * floor((top - corner_at) / (2 * line) + 0.001))
+corner_fits = greater(corner_width, 0)
+corner_on = pick(corner, require(1, max(corner_fits, pick(corner, 0, 1)), "No corner tabs: the apron is too short for them", warn: true), 0) * corner_fits
+to_middle = sqrt(0.5) * (half + axis) + sqrt(0.5) * (space - R) - 2 * (T + R) - brace_space
+brace_top = pick(brace_lap, max(0, T + space - R + line - top + max(onto * corner_on, leg)), 0)
+braces_fit = greater(lowest, brace_top - 0.001) * greater(to_middle, leg)
+braces_on = require(pick(braces, braces_fit, 0), max(braces_fit, pick(braces, 0, 1)), "No room for the braces. Try a taller stool, a shorter apron or a narrower strip", warn: true)
+tie_top = braces_on * (brace_top + leg + line)
+tie_wanted = less(tie_kind, 1.5)
+tie_fits = greater(lowest, tie_top - 0.001)
+tie_on = require(tie_wanted * tie_fits, max(tie_fits, 1 - tie_wanted), "No room for the tie halfway down. Try a taller stool, a shorter apron or a narrower strip", warn: true)
+tie_wrap = tie_on * wrapped * less(tie_kind, 0.5)
+tie_tab = tie_on * (1 - tie_wrap)
+brace_down = clamp(brace_at - below, brace_top, max(brace_top, lowest - tie_on * (leg + line)))
+tie_least = braces_on * (brace_down + leg + line)
+tie_down = clamp(tie_at - below, tie_least, max(tie_least, lowest))
+
+# Tabs round a corner, flat on the next arm's outside; `lap` ends one round the middle of the
+# strip it lies on. Braces go from a strip's inner edge at 45° to the middle, then square onto
+# the next brace. (No angles: no flange.)
+out = space + T - R
+lap = axis - middle + leg / 2
+stool = legs
+  |> flange("apron", "right", pick(corner_on, 90, []), onto + space - R, width: max(corner_width, line), align: "start", at: corner_at, before: out, round: leg / 2, name: "corner tab", joint: true)
+  |> flange("right leg", "right", pick(braces_on, [135, 90], []), [to_middle, clamp(brace_tab, leg / 2 + line, to_middle)], width: leg, align: "start", at: brace_down, round: leg / 2, name: "brace", joint: true)
+  |> flange("left leg", "left", pick(pick(brace_lap, braces_on, 0), 90, []), lap, width: leg, align: "start", at: brace_down, before: out, round: leg / 2, name: "brace tab", joint: true)
+  |> flange("right leg", "right", pick(tie_tab, 90, []), lap, width: leg, align: "start", at: tie_down, before: out, round: leg / 2, name: "tie tab", joint: true)
+  |> flange("right leg", "left", pick(tie_wrap, wrap, []), wrap_lengths, width: leg, align: "start", at: tie_down, round: leg / 2, name: "tie wrap", joint: true)
+  |> flange("right leg", "right", pick(feet_on * foot_tab, 90, []), lap, width: leg, align: "end", at: foot, before: out, round: leg / 2, name: "foot tab", joint: true)
+  |> flange("left leg", "right", pick(feet_on * foot_wrap, wrap, []), wrap_lengths, width: leg, align: "end", round: leg / 2, name: "foot wrap", joint: true)
+
+# Flat on the bed: filled with its own offset lines, thinner along the bends, with points close
+# together there so the line follows the slope. Where it's thin, a little more plastic. (A curve
+# is the bottom of its bead, a layer below the nozzle.)
+s = rotate(stool, turn) |> require(greater(line, layer - 0.001), "A line can't be narrower than it's high: a wider line or a lower layer")
+bends = bend_lines(s)
+thickness = layer * hinge(s, thin: hinge, reach: hinge_reach, level: hinge_level)
+holes = pick(bolt, joints(s, flat: true, diameter: clamp(bolt, 0.1, max(leg - 2 * line, 0.1))), [])
+lines = fill(flatten([[flat(s)], holes]), line, seam, gap: seam_gap, seam: 90 + turn, outward: outward)
+  |> subdivide(clamp((nearest(bends) - hinge_level) / 4, line / 8, line))
+more = 1 + extra * clamp((extra_from - thickness / line) / max(extra_from - extra_full, 0.001), 0, 1)
+section = thickness * (line - thickness + pi / 4 * thickness)       # the bead's, thin and full
+full = layer * (line - layer + pi / 4 * layer)
+one = toolpath(move(lines, z: thickness - layer), width: line, layer: layer, flow: flow)
+  |> bead(layer: thickness)
+  |> adjust(speed: pick(same_speed, section / full, 1 / more), extrude: more)
+whole = lift(one, thickness * series(0, 1, layers))
+
+# The rib cross on the seat: rings of a plus, on top of the sheet.
+fold_line = half + space - R + pi / 4 * (R + k_factor * T)      # the seat's bends, flat
+rib = max(line, rib_lines * line / 2)
+reach = max(rib + line, fold_line - rib_end + line / 2)
+plus = polyline(point([reach, reach, rib, rib, -rib, -rib, -reach, -reach, -rib, -rib, rib, rib], [-rib, rib, rib, reach, reach, rib, rib, -rib, -rib, -reach, -reach, -rib]), closed: true)
+cross = fill(plus, line, "closed") |> fillet(rib_round) |> rotate(turn)
+cross_z = layer * series(layers, 1, rib_layers)
+cross_path = toolpath(move(graft(cross), z: cross_z), width: line, layer: layer, flow: flow)
+flat_path = join(pick(ribs, flatten([whole, cross_path]), whole), clear: 2 * layer)
+
+# Folded and standing on its legs, as it's used: turned over, squared up. (Only shown so.)
+shape = fold(s, folded) |> place(z: height, flip: true, turn: turn)
+path = fold(flat_path, folded, sheet: s) |> place(z: height, flip: true, turn: turn)
+joined = pick(marks, joints(s, folded) |> place(z: height, flip: true, turn: turn), [])
+
+show shape, joined
+print path
+export shape as "fold-stool.step"
