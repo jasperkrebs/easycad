@@ -92,6 +92,55 @@ fn the_bowl_can_have_a_filleted_bottom() {
     assert!(step > 1.0 && step < 6.0, "first turn steps out {step}");
 }
 
+#[test]
+fn the_bottom_can_have_a_hole_for_a_cord() {
+    let with = |hole: f64, line: f64| {
+        run(&[
+            ("brim", Literal::Bool(false)),
+            ("bottom", Literal::Text("fillet".into())),
+            ("line", Literal::Number(line)),
+            ("hole", Literal::Number(hole)),
+        ])
+    };
+    let radii = |p: &Toolpath| -> Vec<f64> { p.points.iter().map(|q| q[0].hypot(q[1])).collect() };
+    for line in [6.0, 9.0] {
+        let closed = with(0.0, line);
+        for hole in [5.0, 8.0, 10.0, 12.0, 15.0, 25.0, 40.0, 60.0] {
+            let e = with(hole, line);
+            assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+            let (p, q) = (path(&closed), path(&e));
+            // The spiral starts half a line outside the hole and nothing on the bed is nearer.
+            let r = radii(q);
+            assert!((2.0 * r[0] - line - hole).abs() < 0.5, "{hole}: {}", r[0]);
+            assert!(
+                q.points
+                    .iter()
+                    .zip(&r)
+                    .all(|(p, r)| p[2] > 3.0 || *r > q.points[0][0].hypot(q.points[0][1]) - 0.01)
+            );
+            // The rest is the closed bottom's own line, to the rim, with no travel.
+            assert!((1..q.points.len()).all(|i| !q.travel[i]));
+            let skip = p.points.len() - q.points.len();
+            assert!(skip > 0);
+            for i in 1..q.points.len() {
+                for k in 0..3 {
+                    assert!((q.points[i][k] - p.points[i + skip][k]).abs() < 1e-6);
+                }
+                assert!((q.flow[i] - p.flow[i + skip]).abs() < 1e-9);
+            }
+        }
+    }
+    // Wider than the bottom: a turn is left round it, and it says so.
+    let e = with(200.0, 9.0);
+    assert!(e.errors().next().is_none(), "{:?}", e.diagnostics);
+    assert!(
+        e.diagnostics
+            .iter()
+            .any(|d| d.message.contains("hole is as wide"))
+    );
+    assert!(path(&e).points[0][0].hypot(path(&e).points[0][1]) < 63.5 - 8.0);
+}
+
 /// The radius of the outermost point in each angle bucket of the turns between `lo` and `hi`.
 fn crests(p: &Toolpath, lo: f64, hi: f64) -> Vec<f64> {
     let mut best = vec![0.0_f64; 72];

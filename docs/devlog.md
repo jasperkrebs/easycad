@@ -8,6 +8,12 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
 
+## 2026-12-27: a hole in the Fruit bowl's bottom (bowl-hole)
+
+- **Hole in the middle** (mm, with the filleted bottom): the bottom's spiral starts further out, for
+  the cord when the bowl hangs as a pendant. Recipe only; at 0 the G-code is as before. Rust test.
+- Open: a print on the G1: how much wide beads close the hole.
+
 ## 2026-12-26: the Coil's middle cord sits in the middle (coil-middle-cord)
 
 - Fixed: hang middle held the coil by its top end. The app holds a percentage as it's shown (50), and
