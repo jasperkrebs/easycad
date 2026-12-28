@@ -76,6 +76,13 @@ path = fold(one, 1, sheet: s)
   bend line, back to 1 at `reach` away, evenly thin up to `level`.
 - **`fill`** is the offset lines, from the edge in, joined into as few lines as the shape allows (the
   stool is one line, 75 m long). Works for any flat outline, holes too.
+  - **Bolt holes cost no travels:** the lines part round a small round hole and carry on, like wood
+    grain round a knot. They're squeezed there (to 0.55 of their width at the least, usually 0.8)
+    and extruded for the width they have, so the sheet stays full and the hole true to size, a
+    little pointed along the lines. The line along the sheet's edge stays where it is if it can.
+  - Holes up to 10 mm fit anywhere with 6 mm lines, 2 lines from an edge or more. A hole too big
+    or too close to an edge, or one that isn't round, gets rings of its own, with a travel to them.
+    `holes: "rings"` does that for every hole.
 - **`subdivide`** adds points near the bends, so the nozzle follows the slope.
 - `move` lowers the nozzle there and `bead` extrudes for the thinner bead.
 - **`fold(path, 1, sheet: s)`** shows the toolpath folded. It's only shown that way: the G-code and

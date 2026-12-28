@@ -57,6 +57,22 @@ fn sheet_moves(p: &Toolpath) -> Vec<(usize, f64)> {
         .collect()
 }
 
+/// How often it goes to a new place without printing.
+fn travels(p: &Toolpath) -> usize {
+    p.travel.iter().filter(|t| **t).count()
+}
+
+/// The plastic it takes (mm³).
+fn volume(p: &Toolpath) -> f64 {
+    let moves = (1..p.points.len()).filter(|i| !p.travel[*i]);
+    moves
+        .map(|i| {
+            let (w, h) = p.bead_of(i);
+            dist3(p.points[i - 1], p.points[i]) * crate::bead::bead_area(w, h)
+        })
+        .sum()
+}
+
 #[test]
 fn the_stools_flat_pattern_is_the_drawings() {
     let src = STOOL;
@@ -240,7 +256,7 @@ fn a_folded_sheet_is_a_table_of_folds() {
     let channel = with(FOLDED, &[("front", "[]"), ("back", "[]")]);
     assert_eq!(curves(&channel, "bend_lines(s)").len(), 4);
     assert!(run(&channel).diagnostics.is_empty());
-    // Bolt holes: rings go round them, and none runs over one.
+    // Bolt holes: the line parts round them and carries on, and none runs over one.
     let bolted = with(FOLDED, &[("bolt", "8")]);
     let holes = curves(&bolted, "holes");
     assert_eq!(holes.len(), 8);
@@ -252,6 +268,31 @@ fn a_folded_sheet_is_a_table_of_folds() {
             assert!(!region::inside(q, h), "{q:?} is in a hole");
         }
     }
+    assert_eq!(travels(p), 1);
+    // The rest is as full as without them, but for a hole's pointed ends, where the line parts.
+    let bare = run(FOLDED);
+    let (full, holed) = (volume(&bare.prints[0].path), volume(p));
+    let gone = 8.0 * std::f64::consts::PI * 16.0 * 3.0;
+    assert!(
+        (full - holed) > gone && (full - holed) < 2.0 * gone,
+        "{full} {holed}"
+    );
+}
+
+#[test]
+fn bolts_through_the_stool_cost_no_travels() {
+    let plain = run(STOOL);
+    let bolted = run(&with(STOOL, &[("bolt", "8")]));
+    assert!(bolted.diagnostics.is_empty(), "{:?}", bolted.diagnostics);
+    let (a, b) = (&plain.prints[0].path, &bolted.prints[0].path);
+    assert_eq!(travels(a), travels(b));
+    // It still fits the bed: its edge is where it was.
+    let far = |p: &Toolpath| {
+        p.points
+            .iter()
+            .fold(0.0_f64, |m, q| m.max(q[0].abs()).max(q[1].abs()))
+    };
+    assert!((far(a) - far(b)).abs() < 1e-6, "{} {}", far(a), far(b));
 }
 
 #[test]
