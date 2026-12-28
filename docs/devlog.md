@@ -7,6 +7,15 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-27: bumps inside the Coil that hold its direction (coil-bumps)
+
+- **Bumps** (the owner's idea): on the last bonded turn under the opening (or some turns lower), bumps
+  on the inside for the tight cord to lie between, so the folded lamp stays turned the way it's put.
+  The line gets wider and swings in, so the outside stays smooth; slower by as much, at a steady flow.
+- New general step, `nudge(path, x, y)`: a toolpath's points moved sideways by fields. A spiral
+  through curves can only change from turn to turn, so no step could shape one turn alone.
+- Off by default: the G-code is as before. Rust and node tests.
+- Open: a print on the G1: whether the cord holds, and whether the first open turn sticks at them.
 
 ## 2026-12-27: the Fold stool's halfway tie wraps (claude/eloquent-carson-kr9ly1)
 

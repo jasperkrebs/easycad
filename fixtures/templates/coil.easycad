@@ -25,6 +25,11 @@ param release_lift = 0.6 mm in 0..5 step 0.05   "Nozzle higher there"  when piec
 param release_extrusion = 85 % in 30..100       "Extrusion there"  when piece = ["switch test", "tall test"]
 param switch_early = 0 mm   in 0..200 step 1    "Switch early (mm along the path)"  when piece = ["lamp", "grid test"]
 
+group "Bumps"
+param bumps      = 0    in 0..20 step 1       "Bumps inside, on the layer under the opening (0: none)"  when piece = "lamp"
+param bump_depth = 3 mm in 0..6 step 0.5      "How far in"  when piece = "lamp" and bumps
+param bump_above = 0    in 0..5 step 1        "Bonded layers between them and the opening"  when piece = "lamp" and bumps
+
 group "Test"
 param base        = 20 mm   in 0..200 step 1      "Fully bonded base"  when piece = ["ladder test", "grid test", "switch test", "tall test"]
 param test_d      = 0 mm    in 0..1000 step 0.5   "Test cylinder Ø (outside; 0: the lamp's stem)"  when piece = ["ladder test", "grid test", "switch test", "tall test"]
@@ -171,7 +176,28 @@ t_want   = turn_bonded + released_at * (turn_released - turn_bonded)
 lamp_spd = 1 + greater(z, z0 + 0.0001) * (min(1, t_flow / t_want) - 1)
 # The same per turn, for the checks: a bonded turn that can't go fast enough (too wide for the
 # flow) may slip; a released turn set faster than "slips from" may not release.
-t_turn   = max(turn_bonded + graph(rel_xs, rel_ys, z_turn) * (turn_released - turn_bonded), 6.2832 * r_mid * bead_a / flow)
+# ---- The bumps: on one whole turn, seam to seam, the line swings in and gets wider `bumps` times,
+# so a tight cord inside lies between two of them and holds the direction the lamp is folded in.
+# The turn is the last one that ends at or below the lowest released section (`bump_above` lower).
+# Each bump is a wave from 0 to 1; the line gets wider by its depth and moves in by half of that, so
+# the outside stays as it was. The wider line goes slower by as much: the flow stays the wall's.
+bump_k   = floor((item(bounds(rel_a), 0) - z0) / layer + 0.001) - 1 - bump_above
+bump_on  = is_lamp * has_rel * greater(bumps, 0.5) * greater(bump_k, 0.5)
+bump_z   = z0 + layer * bump_k
+bump_w   = bump_on * greater(z, bump_z) * less(z, bump_z + layer) * bump_depth * (1 - cos(360 * bumps * (z - bump_z) / layer)) / 2
+bump_fat = 1 + bump_w * layer / bead_a
+bump_t   = 1 + bump_on * bump_depth * layer / bead_a / 2
+# Its turn's own circle: the middle (a leaning turn's is off the axis), and in toward it.
+bump_cx  = is_lamp * (table_graph(in_pts, u_here) - table_graph(out_pts, u_here)) / 2
+bump_x   = x - bump_cx * cos(bend_dir)
+bump_y   = y - bump_cx * sin(bend_dir)
+bump_in  = bump_w / 2 / max(0.001, sqrt(bump_x * bump_x + bump_y * bump_y))
+# Too many: the hollow between two bumps (the path's bend there less half a line) tighter than 1.5 mm.
+bump_r   = max(2, table_graph(in_pts, clamp(bump_k / max(1, n - 1), 0, 1)) / 2 + table_graph(out_pts, clamp(bump_k / max(1, n - 1), 0, 1)) / 2)
+bump_gap = 4 * bump_r * bump_r / max(0.001, bump_depth * bumps * bumps) - line / 2
+ok_bumps = require(1, greater(greater(bump_gap, 1.499) + (1 - bump_on), 0.5), "The bumps are so close that the line fills the gaps between them (fewer or shallower bumps, or a thinner line)", warn: true)
+ok_place = require(1, greater(greater(bump_k, 0.5) + (1 - is_lamp * has_rel * greater(bumps, 0.5)), 0.5), "No room for the bumps: the opening starts too close to the bed", warn: true)
+t_turn   = max(turn_bonded + graph(rel_xs, rel_ys, z_turn) * (turn_released - turn_bonded), 6.2832 * r_mid * bead_a / flow) * (1 + greater(z_turn, bump_z - 0.001) * less(z_turn, bump_z + layer / 2) * (bump_t - 1))
 slow_n   = sum(greater(t_turn, bond_to) * less(graph(rel_xs, rel_ys, z_turn), 0.001))
 ok_bond  = require(1, greater(less(slow_n, 0.5) + (1 - is_lamp), 0.5), "Some bonded turns are too wide for the flow to print in time: they take longer than bonds-up-to and may slip (more flow, or a slower bonded time)", warn: true)
 ok_rel   = require(1, greater(greater(turn_released, slip_from - 0.001) * has_rel + (1 - has_rel) + (1 - is_lamp), 0.5), "Released turns are set faster than slips-from: they may not release", warn: true)
@@ -233,7 +259,7 @@ band_spd = speed_first - speed_step * k
 ok_speed = require(greater(greater(speed_first - speed_step * (bands - 1), 0.099) + (1 - is_lad), 0.5), greater(greater(speed_first - speed_step * (bands - 1), 0.099) + (1 - is_lad), 0.5), "The last band would go slower than 10 %: fewer bands or smaller steps", warn: true)
 lad_spd  = 1 + is_lad * in_lad * (max(0.1, band_spd) - 1)
 all_spd  = is_lamp * lamp_spd + (1 - is_lamp) * lad_spd
-path     = wall |> adjust(extrude: max(0.3, 1 - less_at) * start_up, speed: all_spd / (1 + 0.4 * is_grid * marked)) |> lift(z: lift_at)
+path     = wall |> adjust(extrude: max(0.3, 1 - less_at) * start_up * bump_fat, speed: all_spd / (1 + 0.4 * is_grid * marked) / bump_fat) |> lift(z: lift_at) |> nudge(x: -bump_in * bump_x, y: -bump_in * bump_y)
 # The brim, round the first turn and printed before it: the pellet extruder gets going on it.
 printed  = pick(brim, brim(path, lines: brim_lines, width: brim_width, layer: brim_layer, flow: brim_flow, extrusion: brim_extrusion), path)
 show printed

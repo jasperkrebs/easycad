@@ -150,6 +150,18 @@ test('each height has the turn time the template prints, and what it predicts', 
   assert.ok(Math.abs(times.at(300).flow - (2 * Math.PI * times.at(300).r * 12.4087) / 60) < 0.01);
 });
 
+test('the turn with the bumps takes longer at the same flow', () => {
+  // Ø78, a 5 × 9 line, released from 110 mm: 12 bumps 3 mm deep on the turn from 105 to 110 mm
+  // (the template's own test, coil_tests.rs), the line on average 1.5 mm wider there.
+  const v = { ...defaults(), height: 300, inside: [[0, 34.5]], outside: [[0, 34.5]], released: [[110, 200]], layer: 5, first_h: 5, line: 9, flow: 150, bumps: 12, bump_depth: 3, bump_above: 0 };
+  const times = turnTimes((n) => v[n]);
+  const [plain, bumped] = [times.at(102), times.at(107)];
+  assert.ok(Math.abs(bumped.t / plain.t - (1 + 7.5 / 39.635)) < 1e-3, `${bumped.t} s`);
+  assert.ok(Math.abs(bumped.flow - plain.flow) < 1e-9);
+  assert.equal(turnTimes((n) => ({ ...v, bump_above: 1 })[n]).at(107).t, plain.t);
+  assert.equal(turnTimes((n) => ({ ...v, bumps: 0 })[n]).at(107).t, plain.t);
+});
+
 test('the lamp can release several sections', () => {
   const v = { ...defaults(), released: [[250, 200], [400, 450]] };
   assert.deepEqual(sectionsOf(v.released), [[200, 250], [400, 450]]);

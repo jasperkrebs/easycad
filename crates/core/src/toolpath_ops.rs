@@ -139,6 +139,31 @@ pub fn lift(path: &Toolpath, z: &Field) -> Result<Toolpath, String> {
     Ok(out)
 }
 
+/// Every point moved sideways by the fields' values there, in mm, its height and each move's plastic
+/// per mm left as they were: a printed line swung out of its way at one place (the coil lamp's
+/// bumps on one turn, `docs/coil.md`), where the curves it was made from can only change from
+/// turn to turn. The fields are read at each point where it was. At most 100 mm either way.
+pub fn nudge(path: &Toolpath, x: &Field, y: &Field) -> Result<Toolpath, String> {
+    let mut out = path.clone();
+    for (i, p) in out.points.iter_mut().enumerate() {
+        let at = path.points.get(i).copied().unwrap_or(*p);
+        let d = [value(x, at, "x")?, value(y, at, "y")?];
+        for (axis, (c, d)) in p.iter_mut().zip(d).enumerate() {
+            if d.abs() > 100.0 {
+                return Err(format!(
+                    "`{}` must be -100 to 100 mm everywhere, but it's {d} at ({:.2}, {:.2}, {:.2})",
+                    if axis == 0 { "x" } else { "y" },
+                    at[0],
+                    at[1],
+                    at[2]
+                ));
+            }
+            *c += d;
+        }
+    }
+    Ok(out)
+}
+
 /// What a brim is made of (`brim`): how many rings, their bead (0: the path's own first bead),
 /// their flow (0: the path's own) and extrusion (1: as planned), and how high to travel between
 /// the brim and the path (0: twice the brim's layer, EasyGCode's).
@@ -1985,6 +2010,34 @@ mod tests {
         assert_eq!(l.flow, p.flow);
         assert!(lift(&p, &Field::constant(-0.1)).is_err());
         assert!(lift(&p, &Field::constant(500.5)).is_err());
+    }
+
+    #[test]
+    fn nudge_moves_points_sideways_and_keeps_height_and_extrusion() {
+        let p = line_path(
+            vec![[0.0, 0.0, 0.5], [10.0, 0.0, 0.5], [20.0, 0.0, 0.5]],
+            20.0,
+        );
+        // 2 mm to -y where x is between 5 and 15: only the middle point.
+        let y = Field::map(
+            |v| {
+                Ok(if (5.0..15.0).contains(&v[0]) {
+                    -2.0
+                } else {
+                    0.0
+                })
+            },
+            vec![Rc::new(Field::coordinate(0))],
+        )
+        .unwrap();
+        let q = nudge(&p, &Field::constant(0.0), &y).unwrap();
+        assert_eq!(q.points[0], p.points[0]);
+        assert_eq!(q.points[1], [10.0, -2.0, p.points[1][2]]);
+        assert_eq!(q.points[2], p.points[2]);
+        assert_eq!((q.flow, q.speed), (p.flow.clone(), p.speed.clone()));
+        let zero = Field::constant(0.0);
+        assert!(nudge(&p, &Field::constant(100.5), &zero).is_err());
+        assert!(nudge(&p, &zero, &Field::constant(f64::NAN)).is_err());
     }
 
     #[test]
