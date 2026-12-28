@@ -356,14 +356,27 @@ fn region_of(curves: &[&Curve]) -> Result<Vec<Vec<P2>>, String> {
     region::clean(&loops, 1)
 }
 
+/// The straight pieces of some curves, flat.
+fn straights(curves: &[&Curve]) -> Vec<[P2; 2]> {
+    curves
+        .iter()
+        .flat_map(|c| c.segments())
+        .map(|(a, b)| [[a[0], a[1]], [b[0], b[1]]])
+        .collect()
+}
+
 pub(super) fn fill(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
     let curves = curves_of(a.items(0)?, "outline")?;
     let line = a.positive(1)?;
     let gap = a.num(3)?;
     let region = region_of(&curves)?;
     let sides: usize = region.iter().map(Vec::len).sum();
-    ctx.spend(4 * sides)?;
-    let lines = fill::fill(
+    let across = match a.items(8)? {
+        [Value::Number(_)] => Vec::new(),
+        bends => straights(&curves_of(bends, "bend line")?),
+    };
+    ctx.spend(4 * sides * (1 + across.len() / 8))?;
+    let filled = fill::fill(
         &region,
         &Fill {
             line,
@@ -373,12 +386,26 @@ pub(super) fn fill(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
             outward: a.flag(5)?,
             rings: a.count(6, 0, 2000)?,
             holes: Holes::parse(text_or(a, 7, "around")?)?,
+            across,
+            edge: a.count(9, 0, 100)?,
             max_points: ctx.remaining().min(MAX_PATH_POINTS),
         },
     )?;
-    ctx.spend(lines.iter().map(|l| l.points.len()).sum())?;
+    if filled.along > 0 {
+        ctx.warn(format!(
+            "no room to turn beside {}, so the lines run along {}",
+            if filled.along == 1 {
+                "a long bend".to_string()
+            } else {
+                format!("{} long bends", filled.along)
+            },
+            if filled.along == 1 { "it" } else { "them" }
+        ));
+    }
+    ctx.spend(filled.lines.iter().map(|l| l.points.len()).sum())?;
     Value::list(
-        lines
+        filled
+            .lines
             .into_iter()
             .map(|l| Value::Curve(Rc::new(l)))
             .collect(),

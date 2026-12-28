@@ -166,7 +166,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
   the owner to click through; the defaults (heights, arm lengths, holes) are guesses to print and
   correct.
 - **Fold stool and Folded sheet** ([folding-sheets.md](folding-sheets.md)): a test print from
-  EasyCAD on the G1; the bends' thickness and reach, and the K-factor, measured on a folded strip.
+  EasyCAD on the G1; the bends' thickness and reach, and the K-factor, measured on a folded strip;
+  lines across the long bends against lines along them.
 - **Tube with wings** ([tube-with-wings.md](tube-with-wings.md)), in the Lampshade and the Lamp:
   print it (the crease where a wing starts; "same layer length" within 4 %).
 - **Overhang compensation: layer height only.** The owner uses only "layer height"; width

@@ -3,7 +3,9 @@
 //! pattern, the bend lines, the folded solid and the G-code), so what EasyCAD works out by
 //! itself stays that stool.
 
+use crate::curve::Curve;
 use crate::eval::{Evaluation, Quality, evaluate};
+use crate::fill::crosses_itself;
 use crate::geom::{P2, dist3};
 use crate::region;
 use crate::toolpath::Toolpath;
@@ -129,7 +131,8 @@ fn the_stool_folds_to_its_size() {
 
 #[test]
 fn the_stools_line_is_the_one_that_printed() {
-    let e = run(STOOL);
+    // (Then it ran along the seat's bends: the drawing's own offset lines.)
+    let e = run(&with(STOOL, &[("crossing", "false")]));
     let p = &e.prints[0].path;
     let moves = sheet_moves(p);
     // One line, 74 717 mm long in plan in the G-code, from the middle of the seat out.
@@ -160,6 +163,139 @@ fn the_stools_line_is_the_one_that_printed() {
     let far = p.points.iter().flat_map(|q| [q[0].abs(), q[1].abs()]);
     assert!((far.fold(0.0, f64::max) - 499.66).abs() < 0.05);
     assert!(p.shown().iter().all(|q| q[2] > 0.0 && q[2] < 423.0));
+}
+
+/// The sheet's own print, its rib cross left out: one line that never runs over itself. How much
+/// of it goes over each bend rather than along it, a line to both sides.
+fn over_the_bends(src: &str, line: f64) -> Vec<(f64, f64)> {
+    let e = run(src);
+    let p = &e.prints[0].path;
+    assert_eq!(travels(p), 1);
+    let l = Curve::new(p.points.iter().map(|q| [q[0], q[1], 0.0]).collect(), false);
+    assert!(!crosses_itself(&l));
+    let moves = l.simplified(0.01);
+    curves(src, "bend_lines(s)")
+        .iter()
+        .map(|b| {
+            let d = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+            let long = d[0].hypot(d[1]);
+            let u = [d[0] / long, d[1] / long];
+            let place = |q: &[f64; 3]| {
+                let r = [q[0] - b[0][0], q[1] - b[0][1]];
+                (r[0] * u[0] + r[1] * u[1], r[1] * u[0] - r[0] * u[1])
+            };
+            let (mut across, mut all) = (0.0, 0.0);
+            for (a, c) in moves.segments() {
+                let (from, to) = (place(&a), place(&c));
+                let n = (dist3(a, c) / 1.5).ceil().max(1.0);
+                for k in 0..n as usize {
+                    let t = (k as f64 + 0.5) / n;
+                    let s = from.0 + (to.0 - from.0) * t;
+                    let v = from.1 + (to.1 - from.1) * t;
+                    if v.abs() < line && s > 0.0 && s < long {
+                        all += 1.0;
+                        if (to.1 - from.1).abs() > (to.0 - from.0).abs() {
+                            across += 1.0;
+                        }
+                    }
+                }
+            }
+            (long, across / all)
+        })
+        .collect()
+}
+
+#[test]
+fn the_stools_long_bends_are_crossed() {
+    let turned = |values: Settings| {
+        let own: Vec<_> = [("turn", "0"), ("ribs", "false")]
+            .iter()
+            .chain(values)
+            .copied()
+            .collect();
+        with(STOOL, &own)
+    };
+    // Along them, two thirds of a long bend had lines beside it that never went over.
+    let before = over_the_bends(&turned(&[("crossing", "false")]), 6.0);
+    let now = over_the_bends(&turned(&[]), 6.0);
+    assert_eq!(now.iter().filter(|b| b.0 > 200.0).count(), 4);
+    for (b, n) in before.iter().zip(&now) {
+        assert!(n.1 > 0.9, "{n:?}");
+        assert!(b.0 < 200.0 || (b.1 < 0.5 && n.1 > 0.98), "{b:?} {n:?}");
+    }
+    // As much line as before. The seam goes straight up from the middle, beside a guide.
+    let e = run(&turned(&[]));
+    let p = &e.prints[0].path;
+    let moves = sheet_moves(p);
+    let plan: f64 = (1..=moves.len())
+        .map(|i| {
+            let (a, b) = (p.points[i - 1], p.points[i]);
+            (b[0] - a[0]).hypot(b[1] - a[1])
+        })
+        .sum();
+    assert!((plan - 74_717.0).abs() < 40.0, "{plan}");
+    let (a, b) = (p.points[0], p.points[moves.len()]);
+    for (q, y) in [(a, 9.0), (b, 123.0)] {
+        assert!(
+            (q[0] - 6.0).abs() < 1.51 && (q[1] - y).abs() < 0.01,
+            "{q:?}"
+        );
+    }
+    // Beside the bend at y = 154 the lines turn 29 mm out and 31 in, four lines from the edge.
+    let turns: Vec<f64> = Curve::new(p.points[..=moves.len()].to_vec(), false)
+        .simplified(0.01)
+        .segments()
+        .filter(|(a, b)| (a[1] - b[1]).abs() < 0.01 && (a[0] - b[0]).abs() < 6.5)
+        .filter(|(a, b)| a[0].abs().max(b[0].abs()) < 88.0 && (120.0..200.0).contains(&a[1]))
+        .map(|(a, _)| a[1])
+        .collect();
+    assert!(turns.len() > 20, "{turns:?}");
+    assert!(
+        turns
+            .iter()
+            .all(|y| (y - 183.0).abs() < 0.1 || (y - 123.0).abs() < 0.1),
+        "{turns:?}"
+    );
+}
+
+#[test]
+fn other_stools_long_bends_are_crossed_too() {
+    for (values, line) in [
+        (&[("line", "4"), ("layer", "3"), ("apron", "30")][..], 4.0),
+        (&[("line", "8"), ("size", "400")], 8.0),
+        (&[("line", "10"), ("apron", "80")], 10.0),
+        (&[("bolt", "8"), ("strip", "36")], 6.0),
+        (&[("edge_lines", "0"), ("apron", "20")], 6.0),
+    ] {
+        let mut own = vec![("ribs", "false")];
+        own.extend(values);
+        for b in over_the_bends(&with(STOOL, &own), line) {
+            assert!(b.1 > 0.85, "{values:?}: {b:?}");
+        }
+    }
+}
+
+#[test]
+fn a_folded_sheets_bends_are_crossed() {
+    for values in [
+        &[][..],
+        &[
+            ("right", "[[30, 90], [30, 90], [30, 90]]"),
+            ("tabs", "false"),
+        ],
+        &[("right", "[[60, 90], [12, 90]]"), ("left", "[]")],
+        &[("width", "600"), ("depth", "80"), ("line", "8")],
+        &[("bolt", "8"), ("turn", "30")],
+    ] {
+        let line = if values.iter().any(|v| v.0 == "line") {
+            8.0
+        } else {
+            6.0
+        };
+        for b in over_the_bends(&with(FOLDED, values), line) {
+            assert!(b.1 > 0.85, "{values:?}: {b:?}");
+        }
+    }
 }
 
 #[test]

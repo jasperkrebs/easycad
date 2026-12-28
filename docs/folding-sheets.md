@@ -74,15 +74,31 @@ path = fold(one, 1, sheet: s)
 
 - **`hinge`** is how thick to print at each place, as a share of the full thickness: `thin` on the
   bend line, back to 1 at `reach` away, evenly thin up to `level`.
-- **`fill`** is the offset lines, from the edge in, joined into as few lines as the shape allows (the
-  stool is one line, 75 m long). Works for any flat outline, holes too.
+- **`fill`** is the offset lines, from the edge in, joined into one line for every separate outline (the
+  stool's is 75 m long). Works for any flat outline, holes too.
+  - Rings that don't follow on from each other (in a second part past a waist, round a big hole) are
+    hooked on: the line steps over to one beside it, goes round it and comes back. No travels.
   - **Bolt holes cost no travels:** the lines part round a small round hole and carry on, like wood
     grain round a knot. They're squeezed there (to 0.55 of their width at the least, usually 0.8)
     and extruded for the width they have, so the sheet stays full and the hole true to size, a
     little pointed along the lines. The line along the sheet's edge stays where it is if it can.
   - Holes up to 10 mm fit anywhere with 6 mm lines, 2 lines from an edge or more. A hole too big
-    or too close to an edge, or one that isn't round, gets rings of its own, with a travel to them.
+    or too close to an edge, or one that isn't round, gets rings, hooked on to the line.
     `holes: "rings"` does that for every hole.
+  - **`across: bend_lines(s)`** takes the lines over the long bends instead of along them (below).
+- **Lines across the long bends.** Offset lines follow the nearest edge: along a strip they cross its
+  bends, but in the middle of a bend with an edge beside it they run along it, and it folds on the
+  joint between two of them. With `across` the lines go up and down over it there, in fingers two
+  lines wide, about as far inside the bend as outside.
+  - `edge: 4` lines stay whole along the edge beside the fingers. Fewer (by twos) where there's no
+    room to turn between them and the bend; beside a narrow lip the fingers turn at the edge itself.
+  - Folds in a row (a wall, then a lip) get the same fingers, right over all of them.
+  - The zipper's seam goes straight in from between two fingers, at most a line off the middle.
+  - How (`across.rs`): slits 0.04 mm wide, two lines apart, are cut out of the outline before it's
+    filled, joined along the edge and hung on it by one of them, so the sheet stays one piece. They
+    only steer the lines: nothing is left out of the print.
+  - Bends aren't crossed where there's no room at all to turn (an edge nearer than a line and a half);
+    it says so. If guides ever cost a travel, they're left out.
 - **`subdivide`** adds points near the bends, so the nozzle follows the slope.
 - `move` lowers the nozzle there and `bead` extrudes for the thinner bead.
 - **`fold(path, 1, sheet: s)`** shows the toolpath folded. It's only shown that way: the G-code and
@@ -113,6 +129,10 @@ printed. The template builds the same stool from its settings and imports nothin
 | Plastic | 1,790,821 mm³ | the same within 0.03 % |
 | Folded | 423 mm high, 319.2 mm across the foot wraps | the same |
 
+The line in that table is with **Lines across the long bends** off, as it printed. On (the default), it's
+as long, and the four long bends beside the seat are crossed all the way instead of a third of it. The
+smaller 40 always were.
+
 **Tie halfway down** wraps round the next leg as the feet do, as in the flat pattern and the G-code.
 On "tab" it's a plain tab, as in the photo and the folded solid: 36 bends.
 
@@ -132,7 +152,8 @@ On "tab" it's a plain tab, as in the photo and the folded solid: 36 bends.
 
 ## 7. Not there yet
 
-- Test prints: how thin a bend folds best, and K for the owner's plastic. K at 0.5 is the drawing's, not measured.
+- Test prints: how thin a bend folds best, whether the lines across the long bends fold as well as the
+  legs' do, and K for the owner's plastic. K at 0.5 is the drawing's, not measured.
 - Bends along a drawn line across a face, corner reliefs, slots.
 - Joints between two pieces found by themselves; several pieces laid out on one bed.
 - Thinning on the bed side; whole layers left out at a bend instead of thinner ones.

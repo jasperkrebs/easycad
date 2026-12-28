@@ -45,6 +45,8 @@ group "Bend lines"
 param hinge = 40 % in 5..100 "Thickness on the bend"
 param hinge_reach = 12.5 mm in 0..100 "Back to full thickness, from the bend"
 param hinge_level = 0 mm in 0..50 "Evenly thin, from the bend"
+param crossing = true "Lines across the long bends (off: along them)"
+param edge_lines = 4 in 0..20 step 2 "Lines along the edge beside them"  when crossing
 
 group "Print"
 param line = 6 mm in 0.4..20 "Line width"
@@ -158,14 +160,15 @@ stool = legs
   |> flange("right leg", "right", pick(feet_on * foot_tab, 90, []), lap, width: leg, align: "end", at: foot, before: out, round: leg / 2, name: "foot tab", joint: true)
   |> flange("left leg", "right", pick(feet_on * foot_wrap, wrap, []), wrap_lengths, width: leg, align: "end", round: leg / 2, name: "foot wrap", joint: true)
 
-# Flat on the bed: filled with its own offset lines, thinner along the bends, with points close
+# Flat on the bed: filled with its own offset lines, one line that goes up and down over the seat's
+# long bends instead of along them. Thinner along the bends, with points close
 # together there so the line follows the slope. Where it's thin, a little more plastic. (A curve
 # is the bottom of its bead, a layer below the nozzle.)
 s = rotate(stool, turn) |> require(greater(line, layer - 0.001), "A line can't be narrower than it's high: a wider line or a lower layer")
 bends = bend_lines(s)
 thickness = layer * hinge(s, thin: hinge, reach: hinge_reach, level: hinge_level)
 holes = pick(bolt, joints(s, flat: true, diameter: clamp(bolt, 0.1, max(leg - 2 * line, 0.1))), [])
-lines = fill(flatten([[flat(s)], holes]), line, seam, gap: seam_gap, seam: 90 + turn, outward: outward)
+lines = fill(flatten([[flat(s)], holes]), line, seam, gap: seam_gap, seam: 90 + turn, outward: outward, across: pick(crossing, bends, []), edge: edge_lines)
   |> subdivide(clamp((nearest(bends) - hinge_level) / 4, line / 8, line))
 more = 1 + extra * clamp((extra_from - thickness / line) / max(extra_from - extra_full, 0.001), 0, 1)
 section = thickness * (line - thickness + pi / 4 * thickness)       # the bead's, thin and full
