@@ -29,6 +29,8 @@ group "Bend lines"
 param hinge = 40 % in 5..100 "Thickness on the bend"
 param hinge_reach = 12.5 mm in 0..100 "Back to full thickness, from the bend"
 param hinge_level = 0 mm in 0..50 "Evenly thin, from the bend"
+param crossing = true "Lines across the long bends (off: along them)"
+param edge_lines = 4 in 0..20 step 2 "Lines along the edge beside them"  when crossing
 
 group "Print"
 param line = 6 mm in 0.4..20 "Line width"
@@ -68,12 +70,14 @@ box = sides
   |> flange("back", pick(count(back_to), back_to, ["left"]), pick(tabbed * count(sample(x, back)), 90, []), max(tab_length, item(wide, 0) / 2 + line), width: item(wide, 0), before: T + tab_gap, round: item(wide, 0) / 2, name: "back tab", joint: true)
   |> flange("front", pick(count(front_to), front_to, ["left"]), pick(tabbed * count(sample(x, front)), 90, []), max(tab_length, item(wide, 1) / 2 + line), width: item(wide, 1), before: T + tab_gap, round: item(wide, 1) / 2, name: "front tab", joint: true)
 
-# Flat on the bed, filled with its own offset lines, thinner along the bends.
+# Flat on the bed, filled with its own offset lines (over the bends, not along them), thinner along
+# the bends.
 s = rotate(box, turn) |> require(greater(line, layer - 0.001), "A line can't be narrower than it's high: a wider line or a lower layer")
 holes = pick(bolt, joints(s, flat: true, diameter: clamp(bolt, 0.1, max(item(wide, 0) - 2 * line, 0.1))), [])
 thickness = layer * hinge(s, thin: hinge, reach: hinge_reach, level: hinge_level)
-lines = fill(flatten([[flat(s)], holes]), line, seam, seam: 90 + turn)
-  |> subdivide(clamp((nearest(bend_lines(s)) - hinge_level) / 4, line / 8, line))
+bends = bend_lines(s)
+lines = fill(flatten([[flat(s)], holes]), line, seam, seam: 90 + turn, across: pick(crossing, bends, []), edge: edge_lines)
+  |> subdivide(clamp((nearest(bends) - hinge_level) / 4, line / 8, line))
 more = 1 + extra * smoothstep((1 - thickness / layer) / max(1 - hinge, 0.001))
 section = thickness * (line - thickness + pi / 4 * thickness)
 full = layer * (line - layer + pi / 4 * layer)

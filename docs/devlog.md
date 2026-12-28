@@ -7,6 +7,19 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-28: lines across the long bends (claude/eloquent-carson-kr9ly1)
+
+- **`fill(…, across: bend_lines(s))`** (the owner's wish: the stool's long bends fold well only at the
+  corners, where the lines cross them). The lines go up and down over a long bend in narrow fingers, as
+  far inside as outside, with `edge: 4` lines whole along the edge and a straight seam. The stool's
+  four long bends: crossed 99 %, from 37 %; the line is as long as before. New `across.rs`.
+- **`fill` is always one line now:** rings that don't follow on are hooked on instead of travelled to,
+  round big holes too. Projects saved before get that by themselves.
+- Fold stool and Folded sheet: **Lines across the long bends** (on) and **Lines along the edge beside
+  them**. Off, the stool's line is exactly the one that printed.
+- Tests: every bend crossed at other sizes, lines, folds and bolts; one line that never runs over itself.
+- Open: a test print folded, lines along against lines across.
+
 ## 2026-12-28: a fillet from the Coil's bottom into the wall (coil-fillet)
 
 - **Fillet** in the Coil's Start group (Bruno: "a small fillet, not a change in flow"), as the

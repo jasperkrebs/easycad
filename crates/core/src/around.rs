@@ -433,6 +433,8 @@ mod tests {
             outward: true,
             rings: 0,
             holes: Holes::Around,
+            across: Vec::new(),
+            edge: 4,
             max_points: 1_000_000,
         }
     }
@@ -456,7 +458,9 @@ mod tests {
     #[test]
     fn a_sheet_with_holes_anywhere_is_still_one_line() {
         let sheet = vec![[0.0, 0.0], [240.0, 0.0], [240.0, 96.0], [0.0, 96.0]];
-        let plain = fill(std::slice::from_ref(&sheet), &spec(Join::Zipper)).unwrap();
+        let plain = fill(std::slice::from_ref(&sheet), &spec(Join::Zipper))
+            .unwrap()
+            .lines;
         let (full, ..) = covered(&plain);
         for k in 0..60 {
             // All over: on a line, between two, on a corner of the rings, on the seam.
@@ -467,7 +471,7 @@ mod tests {
             ];
             let r = 3.25;
             let region = vec![sheet.clone(), circle(c, r)];
-            let lines = fill(&region, &spec(Join::Zipper)).unwrap();
+            let lines = fill(&region, &spec(Join::Zipper)).unwrap().lines;
             assert_eq!(lines.len(), 1, "{c:?}");
             // The hole stays open: no bead runs over it (by more than a hair).
             let l = &lines[0];
@@ -514,9 +518,11 @@ mod tests {
             circle([60.0, 24.0], 14.0),
             vec![[50.0, 20.0], [50.0, 28.0], [70.0, 28.0], [70.0, 20.0]],
         ] {
-            let lines = fill(&[sheet.clone(), hole], &spec(Join::Zipper)).unwrap();
-            assert!(lines.len() > 1);
-            assert!(lines.iter().all(|l| l.bead.is_none()));
+            let lines = fill(&[sheet.clone(), hole], &spec(Join::Zipper))
+                .unwrap()
+                .lines;
+            // (Rings, on the same line: nothing is squeezed.)
+            assert!(lines.len() == 1 && lines[0].bead.is_none());
         }
         // Asked for: the same small hole both ways.
         let region = vec![sheet, circle([60.0, 24.0], 3.25)];
@@ -524,10 +530,14 @@ mod tests {
             holes: Holes::Rings,
             ..spec(Join::Zipper)
         };
-        assert!(fill(&region, &rings).unwrap().len() > 1);
-        assert_eq!(fill(&region, &spec(Join::Zipper)).unwrap().len(), 1);
+        let (rings, parted) = (
+            fill(&region, &rings).unwrap().lines,
+            fill(&region, &spec(Join::Zipper)).unwrap().lines,
+        );
+        assert!(rings.len() == 1 && rings[0].bead.is_none());
+        assert!(parted.len() == 1 && parted[0].bead.is_some());
         // Every ring closed: they stay closed.
-        let closed = fill(&region, &spec(Join::Closed)).unwrap();
+        let closed = fill(&region, &spec(Join::Closed)).unwrap().lines;
         assert!(closed.len() == 4 && closed.iter().all(|c| c.closed));
     }
 }

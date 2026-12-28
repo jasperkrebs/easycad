@@ -9,6 +9,7 @@
 //!
 //! Rules (see `CLAUDE.md`): no UI, no I/O, no panics. Bad input of any kind becomes a message.
 
+pub mod across;
 pub mod around;
 pub mod assembly;
 pub mod bambu;
