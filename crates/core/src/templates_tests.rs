@@ -1,14 +1,31 @@
 //! Every template the app offers (web/templates/*.easycad) opens and prints: it runs without a
 //! problem, prints something, and every part's G-code and every export is made. A few seconds;
 //! the quick check for a recipe change (the browser smoke test is for changes to the app).
+//!
+//! The owner publishes templates from the app with whatever settings they print with
+//! (docs/templates.md), and the Template change workflow runs the `every_template_*` tests on
+//! them. So those hold only what any template must do. How our own recipes behave (their
+//! defaults, no overhangs in the first layers, what a setting does) is tested on the frozen
+//! copies in `fixtures/templates/`, which the app never changes.
 
 use crate::eval::{Quality, evaluate};
 use crate::files::{Which, make};
 use crate::gcode::Profile;
 
-/// The templates, by file name, with their text.
+/// The templates that ship, by file name, with their text.
 fn templates() -> Vec<(String, String)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/templates");
+    recipes_in("web/templates")
+}
+
+/// The frozen copies of our own recipes, by file name, with their text.
+fn frozen() -> Vec<(String, String)> {
+    recipes_in("fixtures/templates")
+}
+
+fn recipes_in(dir: &str) -> Vec<(String, String)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(dir);
     let mut out: Vec<(String, String)> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -60,10 +77,8 @@ fn every_template_opens_and_prints() {
 
 #[test]
 fn every_template_starts_on_the_bed() {
-    // Each part's first printed move lays its bead on the bed (the nozzle no more than that
-    // bead's layer above it), and in its first layers the bead simulation finds nothing hanging
-    // in the air (the Coil's first layer began a layer up, 2 Dec 2026). Its ploughing flag isn't
-    // checked: it also counts a ring closing onto its own start, which every flat ring does.
+    // Each part's first printed move lays its bead on the bed: the nozzle no more than that
+    // bead's layer above it.
     for (name, src) in &templates() {
         let e = evaluate(src, Quality::Final);
         for (k, print) in e.prints.iter().enumerate() {
@@ -76,6 +91,24 @@ fn every_template_starts_on_the_bed() {
                 z <= layer + 0.01,
                 "{name}, part {k}: starts at Z{z:.3}, more than its bead's {layer} mm above the bed"
             );
+        }
+    }
+}
+
+#[test]
+fn every_recipes_first_layers_hang_nowhere() {
+    // In our own recipes' first layers the bead simulation finds nothing hanging in the air (the
+    // Coil's first layer began a layer up, 2 Dec 2026). Its ploughing flag isn't checked: it also
+    // counts a ring closing onto its own start, which every flat ring does. Only for the frozen
+    // copies: a template of the owner's may lean out from the start on purpose, and the app shows
+    // the simulation's warning while they design it.
+    for (name, src) in &frozen() {
+        let e = evaluate(src, Quality::Final);
+        for (k, print) in e.prints.iter().enumerate() {
+            let p = &print.path;
+            let idx: Vec<usize> = (1..p.points.len()).filter(|&i| !p.travel[i]).collect();
+            let Some(&first) = idx.first() else { continue };
+            let (_, layer) = p.bead_of(first);
             // The Spaghetti bowl's loose loops reach out past the ones below on purpose; its own
             // tests hold its clean circles to this.
             if name == "spaghetti-bowl.easycad" {
@@ -124,7 +157,7 @@ pub(crate) fn after_turn(p: &crate::toolpath::Toolpath, i: usize) -> bool {
 #[test]
 fn the_bambu_file_holds_the_same_gcode() {
     use crate::gcode::Mode;
-    let (_, src) = templates()
+    let (_, src) = frozen()
         .into_iter()
         .find(|(n, _)| n == "vessel.easycad")
         .expect("the vessel template");
@@ -226,8 +259,8 @@ fn the_fan_comes_on_where_the_wall_starts() {
     }
 }
 
-/// Every template with overhang compensation by layer height has a `slow_down` slider (off by
-/// default): at 100 % it still opens and prints, no move gets faster and some get slower.
+/// Every recipe of ours with overhang compensation by layer height has a `slow_down` slider (off
+/// by default): at 100 % it still opens and prints, no move gets faster and some get slower.
 #[test]
 fn every_overhang_slider_slows_its_overhangs() {
     let speed = |p: &crate::toolpath::Toolpath, i: usize| {
@@ -236,7 +269,7 @@ fn every_overhang_slider_slows_its_overhangs() {
         s.flow.map_or(s.speed, |q| q / p.area(i)) * k
     };
     let mut found = Vec::new();
-    for (name, src) in &templates() {
+    for (name, src) in &frozen() {
         let Some(line) = src.lines().find(|l| l.starts_with("param slow_down")) else {
             continue;
         };
@@ -289,7 +322,8 @@ fn every_overhang_slider_slows_its_overhangs() {
 #[test]
 fn the_vessels_curve_is_its_wall() {
     let src = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/templates/vessel.easycad"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/templates/vessel.easycad"),
     )
     .unwrap();
     for bottom in ["fillet", "spiral", "open"] {
@@ -415,7 +449,8 @@ fn a_flared_rim_steps_evenly_to_the_top_at_every_setting() {
 #[test]
 fn the_vessels_ironing_turn_follows_the_rim_without_extruding() {
     let src = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/templates/vessel.easycad"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/templates/vessel.easycad"),
     )
     .unwrap();
     let profile = Profile {

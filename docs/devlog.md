@@ -26,6 +26,19 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - `subdivide` keeps a curve's own bead.
 - Open: a test print of a hole at 6 mm lines, whether the squeezed lines hold their width.
 
+## 2026-12-28: templates saved from the app get published (claude/trusting-planck-fahgrz)
+
+- Fixed: both templates the owner had saved were refused. The publish check ran the tests of our own
+  recipes on them: "trumpet vase" because its overhang slow-down was saved at 50 % (ours are off by
+  default), "Vessel (mikeller gals)" because the simulation saw a hanging move in its first layers
+  (it no longer does on today's engine).
+- The check now asks only what any template must do: open, print, make its files, start on the bed.
+  The recipe tests run on the frozen copies (all the same as what shipped), so none is lost. Making
+  other settings the Vessel's default would have failed the same way; it passes now.
+- A refusal says why, in the failed check's words, without the test runner's codes.
+- The smoke test reads the gallery's list instead of a fixed one, which any saved template broke.
+- Both templates are in the gallery, as they were saved (the Vessel's recipe of 19 and 20 Dec).
+
 ## 2026-12-27: bumps inside the Coil that hold its direction (coil-bumps)
 
 - **Bumps** (the owner's idea): on the last bonded turn under the opening (or some turns lower), bumps

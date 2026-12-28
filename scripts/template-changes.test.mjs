@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { applyChange, changeIssue, changeStatus, galleryOrder, indexText, packFile, parseChange, templateId, unpackFile, versionUrls, versionsOf, withValuesOf } from '../web/js/template-changes.js';
+import { refusal } from './template-refusal.mjs';
 import { parseTemplateIndex, settingsFile, settingsFilePrinter } from '../web/js/templates.js';
 
 const vessel = readFileSync(new URL('../fixtures/templates/vessel.easycad', import.meta.url), 'utf8');
@@ -64,6 +65,25 @@ test('where a filed change has got to', () => {
   assert.deepEqual(live, { status: 'live', message: 'New template “C”. It’s live.', version: 'abc1234' });
   assert.equal(changeStatus({ state: 'closed' }, [{ body: 'Not published: x.\n<!-- easycad-template refused -->' }]).status, 'refused');
   assert.equal(changeStatus({ state: 'closed' }, []).status, 'refused');
+  const logged = changeStatus({ state: 'closed' }, [{ body: 'Not published: x. ([log](https://github.com/o/r/actions/runs/1))\n<!-- easycad-template refused -->' }]);
+  assert.equal(logged.message, 'Not published: x.');
+});
+
+test('why a template was refused, from the check’s output', () => {
+  const esc = String.fromCharCode(27);
+  const end = `note: run with \`RUST_BACKTRACE=1\`\n\n${esc}[1m${esc}[91merror${esc}[0m: test failed, to rerun pass \`--lib\``;
+  const at = (n) => `thread 'templates_tests::every_template_x' (2682) panicked at crates/core/src/templates_tests.rs:${n}:9:`;
+  assert.equal(
+    refusal(`running 2 tests\n${at(48)}\nmy-vase.easycad: ["line 12: no step \\"foo\\""]\n${end}`),
+    'my-vase.easycad: ["line 12: no step \\"foo\\""]',
+  );
+  assert.equal(
+    refusal(`${at(85)}\nassertion \`left == right\` failed: a.easycad: x\n  left: 2\n right: 0\n${end}\n${at(90)}\nb.easycad prints nothing\n${end}`),
+    'a.easycad: x\nb.easycad prints nothing',
+  );
+  // Not a failed check (the build broke, say): it says so rather than blaming the template.
+  assert.match(refusal(`${esc}[91merror${esc}[0m: could not compile`), /check itself/);
+  assert.match(refusal(''), /check itself/);
 });
 
 test('the workflow’s script applies a change to web/templates', async () => {

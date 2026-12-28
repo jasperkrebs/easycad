@@ -49,9 +49,12 @@ The page can't write to the repository, so:
    file travels compressed inside the issue (`web/js/template-changes.js`).
 2. The **Template change** workflow (`.github/workflows/template-change.yml`) takes every open
    change from the owner, oldest first: applies it (`scripts/template-change.mjs`), checks that
-   every template still opens and prints (`templates_tests`), commits it to `main` and runs CI
-   there, which deploys. If CI fails, the commit is undone.
-3. It answers on the issue ("live", or why not). The page shows each change as publishing, live
+   every template still opens, prints, makes its files and starts on the bed (the
+   `every_template_*` tests), commits it to `main` and runs CI there, which deploys. If CI fails,
+   the commit is undone. The check doesn't judge the settings: overhangs and the like are the
+   app's warnings, shown while designing.
+3. It answers on the issue ("live", or why not, in the failed check's own words:
+   `scripts/template-refusal.mjs`). The page shows each change as publishing, live
    or not published, and picks up the new template list once it's live.
 
 It takes a few minutes (CI and the deploy). The app stays usable meanwhile.
@@ -66,7 +69,9 @@ the same time are published one after the other.
 
 The tests that need a particular template's recipe and defaults read frozen copies in
 `fixtures/templates/` (see its README), so changing defaults from the app never breaks a test.
-`templates_tests.rs` opens and prints whatever ships in `web/templates/`.
+In `templates_tests.rs`, the `every_template_*` tests open and print whatever ships in
+`web/templates/`; the stricter ones (sliders off by default, nothing hanging in the first layers)
+read the frozen copies too. A new recipe of ours needs a copy there to get those.
 
 ### Setup
 
