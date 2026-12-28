@@ -6,7 +6,7 @@ use super::{Args, arg, curves_of};
 use crate::curve::Curve;
 use crate::eval::Ctx;
 use crate::field::Field;
-use crate::fill::{self, Fill, Join};
+use crate::fill::{self, Fill, Holes, Join};
 use crate::geom::{P2, P3};
 use crate::region;
 use crate::sheet::{Align, Flange, Folded, Sheet, Side};
@@ -372,6 +372,7 @@ pub(super) fn fill(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
             seam: a.num(4)?,
             outward: a.flag(5)?,
             rings: a.count(6, 0, 2000)?,
+            holes: Holes::parse(text_or(a, 7, "around")?)?,
             max_points: ctx.remaining().min(MAX_PATH_POINTS),
         },
     )?;
@@ -388,7 +389,11 @@ pub(super) fn fill(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
 /// the last one.
 fn subdivided(c: &Curve, length: &dyn Fn(P3) -> f64, max_points: usize) -> Result<Curve, String> {
     let mut out: Vec<P3> = c.points.first().copied().into_iter().collect();
-    for (a, b) in c.segments() {
+    // A line that carries its own bead keeps it: a side's new points have its width.
+    let n = c.points.len();
+    let own = |i: usize| c.bead.as_ref().and_then(|b| b.get(i % n)).copied();
+    let mut bead: Vec<[f64; 2]> = own(0).into_iter().collect();
+    for (i, (a, b)) in c.segments().enumerate() {
         let d = crate::geom::dist3(a, b);
         if d <= 0.0 {
             continue;
@@ -410,16 +415,23 @@ fn subdivided(c: &Curve, length: &dyn Fn(P3) -> f64, max_points: usize) -> Resul
             }
             done += if left < 2.0 * step { left / 2.0 } else { step };
             out.push(crate::geom::lerp3(a, b, done / d));
+            bead.extend(own(i + 1));
             if out.len() > max_points {
                 return Err("this needs too many points; use a larger length".into());
             }
         }
         out.push(b);
+        bead.extend(own(i + 1));
     }
     if c.closed {
         out.pop();
+        // (The move back to the first point has that point's.)
+        bead.pop();
     }
-    Ok(Curve::new(out, c.closed))
+    Ok(Curve {
+        bead: c.bead.as_ref().map(|_| bead),
+        ..Curve::new(out, c.closed)
+    })
 }
 
 pub(super) fn subdivide(ctx: &mut Ctx, a: &Args) -> Result<Value, String> {
@@ -472,5 +484,25 @@ mod tests {
         assert!(closed.closed && closed.points.len() > 8);
         assert!(subdivided(&c, &|_| 0.0, 1000).is_err());
         assert!(subdivided(&c, &|_| 1e-3, 1000).is_err());
+        // Each new point has the bead of the move it's on.
+        for closed in [false, true] {
+            let own = Curve {
+                bead: Some(vec![[1.0, 0.0], [2.0, 0.0], [3.0, 0.5]]),
+                ..Curve::new(c.points.clone(), closed)
+            };
+            let out = subdivided(&own, &|_| 3.0, 1000).unwrap();
+            let bead = out.bead.unwrap();
+            assert_eq!(bead.len(), out.points.len());
+            for (p, b) in out.points.iter().zip(&bead).skip(1) {
+                let on = if p[1] == 0.0 {
+                    [2.0, 0.0]
+                } else if p[0] == 10.0 {
+                    [3.0, 0.5]
+                } else {
+                    [1.0, 0.0]
+                };
+                assert_eq!(*b, on, "{p:?}");
+            }
+        }
     }
 }

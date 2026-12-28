@@ -71,7 +71,8 @@ so the recipe developer knows.
    re-apply only what your change needs. Run the tests after resolving.
 5. **Small pull requests**, one topic each, so the other agent's merges rarely conflict.
 
-The owner merges pull requests, one at a time; CI runs on each.
+Every finished change gets a pull request by itself; the agent doesn't ask first. The owner merges
+pull requests, one at a time; CI runs on each.
 
 ## The roadmap and the dev log
 

@@ -7,6 +7,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-28: bolt holes without travels (claude/eloquent-carson-kr9ly1)
+
+- **`fill`'s lines part round a small round hole and carry on** (the owner's wish: bolts instead of
+  gluing the joints, but no travels). The Folded sheet with 8 holes goes from 9 travels to 1, the one to
+  the start; the Fold stool with bolts makes no more than without. Projects saved before get it by
+  themselves. `holes: "rings"` is the old way; big holes and ones that aren't round still get it.
+- How (`around.rs`): filled as if the hole weren't there, then the plane round it stretched open,
+  each move extruded for the width it has left. The sheet's edge line stays put where it can.
+- `subdivide` keeps a curve's own bead.
+- Open: a test print of a hole at 6 mm lines, whether the squeezed lines hold their width.
 
 ## 2026-12-27: bumps inside the Coil that hold its direction (coil-bumps)
 
@@ -17,6 +27,11 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
   through curves can only change from turn to turn, so no step could shape one turn alone.
 - Off by default: the G-code is as before. Rust and node tests.
 - Open: a print on the G1: whether the cord holds, and whether the first open turn sticks at them.
+
+## 2026-12-27: the Fold stool's halfway tie wraps (claude/eloquent-carson-kr9ly1)
+
+- **Tie halfway down** is "wrap" by default (the owner's wish), like the feet: the flat pattern and
+  the G-code that printed. "tab" and "none" are still there.
 
 ## 2026-12-27: folding sheets, and the Fold stool (claude/eloquent-carson-kr9ly1)
 

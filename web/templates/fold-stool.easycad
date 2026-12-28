@@ -29,8 +29,8 @@ param brace_tab = 47 mm in 1..300 "End tab's length"  when braces
 param brace_lap = true "Tabs onto the next leg at the same height"  when braces
 
 group "Tie halfway down"
-param tie = "tab" of ["tab", "wrap", "none"] "Between neighbouring legs"
-param tie_at = 235.5 mm in 0..1400 "Below the seat"  when tie = ["tab", "wrap"]
+param tie = "wrap" of ["wrap", "tab", "none"] "Between neighbouring legs"
+param tie_at = 235.5 mm in 0..1400 "Below the seat"  when tie = ["wrap", "tab"]
 
 group "Feet"
 param feet = "wrap" of ["wrap", "tab", "none"] "Between neighbouring legs"

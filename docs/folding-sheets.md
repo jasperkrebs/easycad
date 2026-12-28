@@ -76,6 +76,13 @@ path = fold(one, 1, sheet: s)
   bend line, back to 1 at `reach` away, evenly thin up to `level`.
 - **`fill`** is the offset lines, from the edge in, joined into as few lines as the shape allows (the
   stool is one line, 75 m long). Works for any flat outline, holes too.
+  - **Bolt holes cost no travels:** the lines part round a small round hole and carry on, like wood
+    grain round a knot. They're squeezed there (to 0.55 of their width at the least, usually 0.8)
+    and extruded for the width they have, so the sheet stays full and the hole true to size, a
+    little pointed along the lines. The line along the sheet's edge stays where it is if it can.
+  - Holes up to 10 mm fit anywhere with 6 mm lines, 2 lines from an edge or more. A hole too big
+    or too close to an edge, or one that isn't round, gets rings of its own, with a travel to them.
+    `holes: "rings"` does that for every hole.
 - **`subdivide`** adds points near the bends, so the nozzle follows the slope.
 - `move` lowers the nozzle there and `bead` extrudes for the thinner bead.
 - **`fold(path, 1, sheet: s)`** shows the toolpath folded. It's only shown that way: the G-code and
@@ -106,8 +113,8 @@ printed. The template builds the same stool from its settings and imports nothin
 | Plastic | 1,790,821 mm³ | the same within 0.03 % |
 | Folded | 423 mm high, 319.2 mm across the foot wraps | the same |
 
-That comparison is with **Tie halfway down** on "wrap", as in the flat pattern and the G-code. The
-default is "tab", as in the photo and the folded solid: 36 bends.
+**Tie halfway down** wraps round the next leg as the feet do, as in the flat pattern and the G-code.
+On "tab" it's a plain tab, as in the photo and the folded solid: 36 bends.
 
 - **The bends:** 2 mm thick on the line, 5 mm from 12.5 mm away. Up to 30 % extra plastic where the
   bead is thin (from height ÷ width 0.83 down to 0.33), as the Grasshopper definition does.

@@ -57,12 +57,30 @@ fn sheet_moves(p: &Toolpath) -> Vec<(usize, f64)> {
         .collect()
 }
 
+/// How often it goes to a new place without printing.
+fn travels(p: &Toolpath) -> usize {
+    p.travel.iter().filter(|t| **t).count()
+}
+
+/// The plastic it takes (mm³).
+fn volume(p: &Toolpath) -> f64 {
+    let moves = (1..p.points.len()).filter(|i| !p.travel[*i]);
+    moves
+        .map(|i| {
+            let (w, h) = p.bead_of(i);
+            dist3(p.points[i - 1], p.points[i]) * crate::bead::bead_area(w, h)
+        })
+        .sum()
+}
+
 #[test]
 fn the_stools_flat_pattern_is_the_drawings() {
-    // The drawing has the wrap halfway down too; the stool as built has a plain tab there.
-    let src = with(STOOL, &[("tie", "\"wrap\"")]);
-    let bends = curves(&src, "bend_lines(s)");
+    let src = STOOL;
+    let bends = curves(src, "bend_lines(s)");
     assert_eq!(bends.len(), 44);
+    // As first built: a plain tab halfway down instead of a wrap.
+    let tab = with(STOOL, &[("tie", "\"tab\"")]);
+    assert_eq!(curves(&tab, "bend_lines(s)").len(), 36);
     // The seat's fold and the wraps' bends, one of each four, as drawn.
     for want in [
         [[2.8026, -214.9346], [214.9346, -2.8026]],
@@ -81,7 +99,7 @@ fn the_stools_flat_pattern_is_the_drawings() {
             .fold(f64::INFINITY, f64::min);
         assert!(off < 0.05, "{want:?} is {off} off");
     }
-    let flat = curves(&src, "flat(s)");
+    let flat = curves(src, "flat(s)");
     assert_eq!(flat.len(), 1);
     let area = region::area(&flat[0]);
     assert!((area - 447_983.4).abs() < 60.0, "{area}");
@@ -104,13 +122,14 @@ fn the_stool_folds_to_its_size() {
     assert!((reach - 159.59).abs() < 1e-3, "{reach}");
     // Every joint meets something, none badly.
     assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
-    // 4 corners × (corner tab, brace, its tab, tie, wrap's end and its pass over the next leg).
-    assert_eq!(e.drawing.curves.len(), 24);
+    // 4 corners × (corner tab, brace, its tab; the tie's and the foot's wraps, each its end and
+    // its pass over the next leg).
+    assert_eq!(e.drawing.curves.len(), 28);
 }
 
 #[test]
 fn the_stools_line_is_the_one_that_printed() {
-    let e = run(&with(STOOL, &[("tie", "\"wrap\"")]));
+    let e = run(STOOL);
     let p = &e.prints[0].path;
     let moves = sheet_moves(p);
     // One line, 74 717 mm long in plan in the G-code, from the middle of the seat out.
@@ -237,7 +256,7 @@ fn a_folded_sheet_is_a_table_of_folds() {
     let channel = with(FOLDED, &[("front", "[]"), ("back", "[]")]);
     assert_eq!(curves(&channel, "bend_lines(s)").len(), 4);
     assert!(run(&channel).diagnostics.is_empty());
-    // Bolt holes: rings go round them, and none runs over one.
+    // Bolt holes: the line parts round them and carries on, and none runs over one.
     let bolted = with(FOLDED, &[("bolt", "8")]);
     let holes = curves(&bolted, "holes");
     assert_eq!(holes.len(), 8);
@@ -249,6 +268,31 @@ fn a_folded_sheet_is_a_table_of_folds() {
             assert!(!region::inside(q, h), "{q:?} is in a hole");
         }
     }
+    assert_eq!(travels(p), 1);
+    // The rest is as full as without them, but for a hole's pointed ends, where the line parts.
+    let bare = run(FOLDED);
+    let (full, holed) = (volume(&bare.prints[0].path), volume(p));
+    let gone = 8.0 * std::f64::consts::PI * 16.0 * 3.0;
+    assert!(
+        (full - holed) > gone && (full - holed) < 2.0 * gone,
+        "{full} {holed}"
+    );
+}
+
+#[test]
+fn bolts_through_the_stool_cost_no_travels() {
+    let plain = run(STOOL);
+    let bolted = run(&with(STOOL, &[("bolt", "8")]));
+    assert!(bolted.diagnostics.is_empty(), "{:?}", bolted.diagnostics);
+    let (a, b) = (&plain.prints[0].path, &bolted.prints[0].path);
+    assert_eq!(travels(a), travels(b));
+    // It still fits the bed: its edge is where it was.
+    let far = |p: &Toolpath| {
+        p.points
+            .iter()
+            .fold(0.0_f64, |m, q| m.max(q[0].abs()).max(q[1].abs()))
+    };
+    assert!((far(a) - far(b)).abs() < 1e-6, "{} {}", far(a), far(b));
 }
 
 #[test]
