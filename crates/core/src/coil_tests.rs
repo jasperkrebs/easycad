@@ -902,3 +902,76 @@ fn the_ladder_can_slow_down_each_band() {
         }
     }
 }
+
+/// The short lamp with bumps: Ø78 outside, a 5 × 9 line, released from 110 mm.
+fn bumped(bumps: f64, depth: f64, above: f64) -> Evaluation {
+    run(
+        COIL,
+        &[
+            ("height", n(300.0)),
+            ("inside", table(&[[0.0, 34.5]])),
+            ("outside", table(&[[0.0, 34.5]])),
+            ("released", table(&[[110.0, 200.0]])),
+            ("layer", n(5.0)),
+            ("first_h", n(5.0)),
+            ("line", n(9.0)),
+            ("flow", n(150.0)),
+            ("turn_bonded", n(60.0)),
+            ("turn_released", n(250.0)),
+            ("bumps", n(bumps)),
+            ("bump_depth", n(depth)),
+            ("bump_above", n(above)),
+        ],
+    )
+}
+
+#[test]
+fn bumps_sit_inside_on_one_turn_and_leave_the_outside_smooth() {
+    let plain = bumped(0.0, 3.0, 0.0);
+    let p0 = path(&plain).clone();
+    for (above, from) in [(0.0, 105.0), (1.0, 100.0)] {
+        let e = bumped(12.0, 3.0, above);
+        assert!(e.diagnostics.is_empty(), "{:?}", e.diagnostics);
+        let p = path(&e);
+        assert_eq!(p.points.len(), p0.points.len());
+        let bead =
+            |f: f64| (f - 1.0) * (9.0 * 5.0 - (1.0 - std::f64::consts::FRAC_PI_4) * 25.0) / 5.0;
+        let (mut deepest, mut tops) = (0.0_f64, 0);
+        let mut ins = vec![];
+        for i in printing(p) {
+            let (a, b) = (p.points[i], p0.points[i]);
+            assert_eq!(a[2], b[2]);
+            // How far the line moved in, how much wider its bead is, and its flow.
+            let moved = b[0].hypot(b[1]) - a[0].hypot(a[1]);
+            let wider = bead(p.flow[i] / p0.flow[i]);
+            if a[2] <= from + 1e-6 || a[2] >= from + 5.0 - 1e-6 {
+                assert!(moved.abs() < 1e-6 && wider.abs() < 0.1, "z {}", a[2]);
+                continue;
+            }
+            // The outside (half the extra width less the move) stays; read at the move's middle,
+            // so within the wave's change over half a move.
+            assert!((wider / 2.0 - moved).abs() < 0.25, "{wider} {moved}");
+            let flow = p.speed[i] * p.flow[i] / (p0.speed[i] * p0.flow[i]);
+            assert!((flow - 1.0).abs() < 1e-9, "flow {flow}");
+            deepest = deepest.max(moved + wider / 2.0);
+            ins.push(moved);
+        }
+        for w in ins.windows(3) {
+            tops += usize::from(w[1] > w[0] && w[1] >= w[2] && w[1] > 1.0);
+        }
+        assert_eq!(tops, 12);
+        assert!((deepest - 3.0).abs() < 0.1, "{deepest}");
+    }
+}
+
+#[test]
+fn bumps_the_line_would_fill_or_with_no_room_warn() {
+    let warns = |e: &Evaluation, what: &str| e.diagnostics.iter().any(|d| d.message.contains(what));
+    assert!(warns(&bumped(20.0, 3.0, 0.0), "fills the gaps"));
+    let e = run(
+        COIL,
+        &[("released", table(&[[3.0, 60.0]])), ("bumps", n(8.0))],
+    );
+    assert!(warns(&e, "No room for the bumps"), "{:?}", e.diagnostics);
+    assert!(e.errors().next().is_none());
+}

@@ -79,6 +79,14 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   The lamp's bottom (or flat ring) runs at the flow its first bonded turn takes (the stem's turn
   in `turn_bonded` seconds, never past `flow`), not at `flow` itself: at 200 the bottom of print
   37 made the big motor skip (13 Dec). The tests' bottoms run at `flow`.
+- **Bumps** (`bumps`, 0: none; `bump_depth`, `bump_above`): on one bonded turn under the lowest
+  released section, that many bumps on the inside, so a tight cord running inside the lamp lies
+  between two of them and holds the direction the head is folded in (lift the head, turn, let it
+  down). The turn runs seam to seam and is the last one ending at or below the section's bottom, or
+  `bump_above` turns lower. At each bump the line gets wider by the depth and swings in by half of
+  it (`adjust` and `nudge`), so the outside stays smooth; the nozzle goes slower by as much, so the
+  flow never pulses (a pellet extruder couldn't follow). That turn takes longer: about a fifth for
+  3 mm on a 5 × 9 line. It warns when the line would fill the gaps between the bumps. Not printed yet.
 - **Print:** layer height, line width, flow; the Ginger G1.
 - **Start:** the brim (`brim`, `brim_lines`, `brim_width`, `brim_layer`, `brim_flow`,
   `brim_extrusion`; each 0 is the wall's own, the layer the first layer's), the engine's `brim`

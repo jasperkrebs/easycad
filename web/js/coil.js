@@ -51,7 +51,7 @@ export function sectionsOf(v) {
  * @param {(name: string) => any} val a setting's current value
  */
 export function turnTimes(val) {
-  const names = ['height', 'layer', 'line', 'flow', 'turn_bonded', 'turn_released', 'bond_to', 'slip_from', 'inside', 'outside', 'released'];
+  const names = ['height', 'layer', 'line', 'flow', 'turn_bonded', 'turn_released', 'bond_to', 'slip_from', 'inside', 'outside', 'released', 'bumps', 'bump_depth', 'bump_above', 'first_h', 'bottom', 'start'];
   const key = JSON.stringify(names.map((n) => val(n)));
   if (timesCache && timesCache.key === key) return timesCache.times;
   const times = makeTimes(val);
@@ -82,14 +82,24 @@ function makeTimes(val) {
     for (const [a, b] of secs) best = Math.max(best, Math.min(Math.max((z - a) / layer, 0), 1) * Math.min(Math.max((b + layer - z) / layer, 0), 1));
     return Math.min(1, best);
   };
+  // The turn with the bumps (the template's): the last one ending at or below the lowest section,
+  // `bump_above` lower. Its line is wider by half the bumps' depth on average, and slower by as much.
+  const bottom = num('bottom', 0);
+  const firstH = num('first_h', layer);
+  const z0 = bottom > 0.5 ? firstH + (bottom - 1) * layer : String(val('start')) === 'ramp' ? 0 : firstH;
+  const bumpTurn = Math.floor((Math.min(...secs.map((s) => s[0])) - z0) / layer + 0.001) - 1 - num('bump_above', 0);
+  const bumped = num('bumps', 0) > 0.5 && secs.length > 0 && bumpTurn > 0.5;
+  const bumpZ = z0 + layer * bumpTurn;
+  const fatter = 1 + (num('bump_depth', 0) * layer) / area / 2;
   const at = (z) => {
+    const fat = bumped && z > bumpZ && z < bumpZ + layer ? fatter : 1;
     const u = Math.min(1, Math.max(0, z / H));
     const r = Math.max(2, (inside(u) + outside(u)) / 2);
     const atFlow = (2 * Math.PI * r * area) / flow;
     const part = rel(z);
-    const t = Math.max(bonded + part * (released - bonded), atFlow);
+    const t = Math.max(bonded + part * (released - bonded), atFlow) * fat;
     const state = t >= slipFrom ? 'slip' : t <= bondTo ? 'bond' : 'unsure';
-    return { t, state, flow: (2 * Math.PI * r * area) / t, r, part, drawn: part > 0.5 };
+    return { t, state, flow: (2 * Math.PI * r * area * fat) / t, r, part, drawn: part > 0.5 };
   };
   return { at, H, bondTo, slipFrom };
 }
