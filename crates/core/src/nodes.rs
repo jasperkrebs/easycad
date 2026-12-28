@@ -1400,9 +1400,15 @@ pub static NODES: &[Node] = &[
                 0.0,
                 "only this many from the edge (0: all)",
             ),
+            opt(
+                "holes",
+                "Text",
+                0.0,
+                "\"around\" (default: the lines part round a small round hole, a bolt's, and carry on, squeezed a little) or \"rings\" (rings round every hole, each a line of its own)",
+            ),
         ],
         output: "List<Curve>",
-        doc: "Fills any flat outline with its own offset lines, half a line in from the edge and one apart, joined into as few continuous lines as it allows: strips close up and end, a shape with a waist gets a line per part, holes get rings of their own. Corners stay sharp. (`rings` and `link_rings` do one round shape, spirals included.)",
+        doc: "Fills any flat outline with its own offset lines, half a line in from the edge and one apart, joined into as few continuous lines as it allows: strips close up and end, a shape with a waist gets a line per part. Lines part round a bolt hole without stopping; bigger holes get rings of their own. Corners stay sharp. (`rings` and `link_rings` do one round shape, spirals included.)",
         run: Run::Op(folding::fill),
     },
     Node {

@@ -7,6 +7,7 @@
 //! and rings round a hole run into those from the edge. Rings that follow one another make one
 //! line; where they part, the line that goes on takes the longest.
 
+use crate::around;
 use crate::curve::Curve;
 use crate::geom::{P2, P3};
 use crate::region;
@@ -39,6 +40,27 @@ impl Join {
     }
 }
 
+/// What the lines do at a hole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holes {
+    /// They part round a small round one and carry on ([`around`]); others get rings.
+    Around,
+    /// Rings of its own round every hole.
+    Rings,
+}
+
+impl Holes {
+    pub fn parse(name: &str) -> Result<Holes, String> {
+        match name {
+            "around" => Ok(Holes::Around),
+            "rings" => Ok(Holes::Rings),
+            other => Err(format!(
+                "`holes` must be \"around\" or \"rings\", got \"{other}\""
+            )),
+        }
+    }
+}
+
 /// What [`fill`] needs to know.
 #[derive(Debug, Clone, Copy)]
 pub struct Fill {
@@ -53,11 +75,40 @@ pub struct Fill {
     pub outward: bool,
     /// At most this many rings from the edge (0: all).
     pub rings: usize,
+    pub holes: Holes,
     pub max_points: usize,
 }
 
 /// The lines that fill `region` (outlines counter-clockwise, holes clockwise), in print order.
 pub fn fill(region: &[Vec<P2>], f: &Fill) -> Result<Vec<Curve>, String> {
+    let mut small = match f.holes {
+        Holes::Around if f.line.is_finite() && f.line > 0.0 => around::round_holes(region, f.line),
+        _ => Vec::new(),
+    };
+    // Without the small holes, then parted round them. One that doesn't work out gets rings.
+    while !small.is_empty() {
+        let rest: Vec<Vec<P2>> = region
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| small.iter().all(|(j, _)| i != j))
+            .map(|(_, l)| l.clone())
+            .collect();
+        let holes: Vec<around::Hole> = small.iter().map(|(_, h)| h.clone()).collect();
+        let (lines, failed) = around::part(ringed(&rest, f)?, &holes, f.line);
+        if failed.is_empty() {
+            return Ok(lines);
+        }
+        let mut k = 0;
+        small.retain(|_| {
+            k += 1;
+            !failed.contains(&(k - 1))
+        });
+    }
+    ringed(region, f)
+}
+
+/// [`fill`] with rings from every edge, the holes' too.
+fn ringed(region: &[Vec<P2>], f: &Fill) -> Result<Vec<Curve>, String> {
     if !(f.line.is_finite() && f.line > 0.0) {
         return Err(format!("`line` must be more than 0, got {}", f.line));
     }
@@ -314,6 +365,7 @@ mod tests {
             seam: 90.0,
             outward: true,
             rings: 0,
+            holes: Holes::Around,
             max_points: 1_000_000,
         }
     }

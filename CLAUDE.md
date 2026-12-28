@@ -152,8 +152,11 @@ Every task, on either branch:
 - `main` is the live app (every push deploys to GitHub Pages) and moves while you work.
   **Before starting, `git fetch origin` and `git merge origin/main`**; again before opening a pull
   request. Merge, never rebase or force-push.
-- Work on your branch, open a pull request into `main`; the owner merges it. Keep pull requests
-  small, one topic each.
+- **Every change ends in a pull request, without asking.** Work on your branch; once the change is
+  done and its checks pass, commit, push and open a pull request into `main` (the owner's standing
+  request). If your branch already has one open, push to it and update its description instead.
+  The owner merges it, never you. Keep pull requests small, one topic each. (Unattended feature
+  builds: the workflow opens it, see above.)
 - Resolve conflicts by keeping both sides' changes; in the other agent's files take theirs and
   re-apply only what yours needs. Run the checks after.
 - Dev log entries end with the branch: `## 2026-11-14: … (general-manager)`.
