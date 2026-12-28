@@ -869,11 +869,13 @@ fn the_bottom_can_curve_into_the_wall() {
     assert!((1..p.points.len()).all(|i| !p.travel[i]));
     for &i in &idx {
         if p.points[i][2] < 24.9 {
+            // The plastic itself: the bead's own height times its share, always a whole bead's.
+            let bead = |w: f64, h: f64| w * h - (1.0 - std::f64::consts::FRAC_PI_4) * h * h;
+            let laid = p.area(i) * p.flow[i];
             assert!(
-                (p.flow[i] - 1.0).abs() < 1e-9,
-                "{} {}",
-                p.points[i][2],
-                p.flow[i]
+                (laid / bead(9.0, 5.0) - 1.0).abs() < 0.02,
+                "{:?}: {laid} mm²",
+                p.points[i]
             );
         }
     }
@@ -903,7 +905,7 @@ fn the_bottom_can_curve_into_the_wall() {
     for w in turns.windows(2).filter(|w| w[1][1] < 25.0) {
         let step = ((w[1][0] - w[0][0]) / 9.0).hypot((w[1][1] - w[0][1]) / 5.0);
         assert!(
-            (0.6..1.06).contains(&step),
+            (0.6..1.25).contains(&step),
             "{step} at {:?} (all: {turns:?})",
             w[1]
         );
@@ -917,6 +919,64 @@ fn the_bottom_can_curve_into_the_wall() {
         .map(r)
         .fold(0.0_f64, f64::max);
     assert!((edge - 45.5).abs() < 0.01);
+}
+
+#[test]
+fn a_small_fillet_is_one_step_at_an_even_flow() {
+    // Bruno's desk lamp test (29 Dec 2026): Ø74, 4 × 6 mm bead, a 3 mm fillet. One turn takes the
+    // line from the bottom's edge, half a line inside the wall, up onto it; the flow stays the
+    // stem's from the bottom's middle into the wall.
+    let row = |u: f64| Literal::List(vec![n(u), n(33.5), n(1.0)]);
+    let side = Literal::List(vec![row(0.0), row(1.0)]);
+    let e = run(
+        COIL,
+        &[
+            ("height", n(248.0)),
+            ("inside", side.clone()),
+            ("outside", side),
+            ("released", table(&[[100.0, 148.0]])),
+            ("turn_bonded", n(55.0)),
+            ("turn_released", n(150.0)),
+            ("layer", n(4.0)),
+            ("line", n(6.0)),
+            ("flow", n(100.0)),
+            ("bottom", n(1.0)),
+            ("first_h", n(4.0)),
+            ("fillet", n(3.0)),
+            ("brim", Literal::Bool(false)),
+        ],
+    );
+    let p = path(&e);
+    let r = |q: [f64; 3]| q[0].hypot(q[1]);
+    let low: Vec<usize> = printing(p)
+        .into_iter()
+        .filter(|&i| p.points[i][2] < 60.0)
+        .collect();
+    for &i in &low {
+        let part = &p.parts[usize::from(p.part[i])];
+        let full =
+            part.width * part.layer - (1.0 - std::f64::consts::FRAC_PI_4) * part.layer * part.layer;
+        let mm_s = part.flow.expect("a set flow") / full * p.speed[i];
+        let mm3_s = p.area(i) * p.flow[i] * mm_s;
+        assert!(
+            (mm3_s - 78.7).abs() < 3.0,
+            "{:?}: {mm3_s} mm³/s",
+            p.points[i]
+        );
+    }
+    let edge = low
+        .iter()
+        .map(|&i| p.points[i])
+        .filter(|q| q[2] < 4.0 + 1e-6)
+        .map(r)
+        .fold(0.0_f64, f64::max);
+    assert!((edge - 30.5).abs() < 0.05, "{edge}");
+    assert!(
+        low.iter()
+            .map(|&i| p.points[i])
+            .filter(|q| q[2] >= 8.0)
+            .all(|q| (r(q) - 33.5).abs() < 0.05)
+    );
 }
 
 #[test]

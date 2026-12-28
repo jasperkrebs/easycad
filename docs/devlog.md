@@ -7,6 +7,16 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-28: the Coil's fillet at full plastic (coil-fillet-plastic)
+
+- **Fixed:** the Coil's fillet laid as little as a quarter of a bead, nearly three times as fast, where
+  it left the bottom (Bruno saw it in the preview): its turns go outwards more than up, and
+  `spiralize` gives a turn the plastic of its climb. Each is a whole bead again, at the stem's flow
+  from the bottom's middle into the wall. The first test only looked at the share of the bead's own height.
+- A small fillet is one turn: `fillet` in, a layer up (it was never less than a layer in, in two turns).
+- Recipe only; without a fillet the G-code is exactly as before. Rust tests: the plastic, and the flow.
+- Open: a print on the G1.
+
 ## 2026-12-28: lines across the long bends (claude/eloquent-carson-kr9ly1)
 
 - **`fill(…, across: bend_lines(s))`** (the owner's wish: the stool's long bends fold well only at the
