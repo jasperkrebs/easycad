@@ -113,6 +113,11 @@ One continuous spiral (`spiralize` through one circle per layer), so there is no
   first turn's own circle and ending on its seam, so the wall's opening turn climbs onto the
   bottom's outermost ring as onto the flat ring (which the bottom replaces). It makes a test a
   usable cup and gives the bed a bigger foot. 0: open, as before.
+- **Fillet** (`fillet`, with a bottom): the bottom ends that far inside the wall and curves up into
+  it along a quarter circle, one line from the middle to the top, every turn at full plastic
+  (the Vessel's bottom; the wall start's share isn't used). In whole layers: it takes the place of
+  the wall's lowest ones, with as many turns as it needs so each lies about 0.85 of a bead from the
+  last. 0: the square edge, as before.
 
 - **Physics** (`mount`, `stiffness`, `density`; standing: `push`, `ballast`; hanging from cords
   (`hang`): `cord_spacing`, `cord_length`; from two rigid ends (`hang rigid`): `end_distance`, from

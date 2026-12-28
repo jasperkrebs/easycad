@@ -7,6 +7,25 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-28: a fillet from the Coil's bottom into the wall (coil-fillet)
+
+- **Fillet** in the Coil's Start group (Bruno: "a small fillet, not a change in flow"), as the
+  Vessel's: the bottom carries on up into the wall in one line at full plastic. Before, the wall
+  started from nothing on the bottom's outermost ring, which the pellet extruder can't follow.
+- Recipe only, for the lamp and the tests. 0 (the default): the toolpath is exactly as before. Rust test.
+- Open: a print on the G1; the settings window's shape and physics still draw the wall straight down.
+
+## 2026-12-28: bolt holes without travels (claude/eloquent-carson-kr9ly1)
+
+- **`fill`'s lines part round a small round hole and carry on** (the owner's wish: bolts instead of
+  gluing the joints, but no travels). The Folded sheet with 8 holes goes from 9 travels to 1, the one to
+  the start; the Fold stool with bolts makes no more than without. Projects saved before get it by
+  themselves. `holes: "rings"` is the old way; big holes and ones that aren't round still get it.
+- How (`around.rs`): filled as if the hole weren't there, then the plane round it stretched open,
+  each move extruded for the width it has left. The sheet's edge line stays put where it can.
+- `subdivide` keeps a curve's own bead.
+- Open: a test print of a hole at 6 mm lines, whether the squeezed lines hold their width.
+
 ## 2026-12-28: templates saved from the app get published (claude/trusting-planck-fahgrz)
 
 - Fixed: both templates the owner had saved were refused. The publish check ran the tests of our own
@@ -19,17 +38,6 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - A refusal says why, in the failed check's words, without the test runner's codes.
 - The smoke test reads the gallery's list instead of a fixed one, which any saved template broke.
 - Both templates are in the gallery, as they were saved (the Vessel's recipe of 19 and 20 Dec).
-
-## 2026-12-28: bolt holes without travels (claude/eloquent-carson-kr9ly1)
-
-- **`fill`'s lines part round a small round hole and carry on** (the owner's wish: bolts instead of
-  gluing the joints, but no travels). The Folded sheet with 8 holes goes from 9 travels to 1, the one to
-  the start; the Fold stool with bolts makes no more than without. Projects saved before get it by
-  themselves. `holes: "rings"` is the old way; big holes and ones that aren't round still get it.
-- How (`around.rs`): filled as if the hole weren't there, then the plane round it stretched open,
-  each move extruded for the width it has left. The sheet's edge line stays put where it can.
-- `subdivide` keeps a curve's own bead.
-- Open: a test print of a hole at 6 mm lines, whether the squeezed lines hold their width.
 
 ## 2026-12-27: bumps inside the Coil that hold its direction (coil-bumps)
 
