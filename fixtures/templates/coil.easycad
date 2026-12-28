@@ -111,17 +111,18 @@ n        = max(2, round(tall / layer)) + 1
 t_plain  = series(0, 1, n) / max(1, n - 1)
 # With a fillet (the Vessel's): the bottom ends `fillet` inside the wall and curves up into it along
 # a quarter circle, one line all the way, every turn at full plastic. It takes the place of the
-# wall's lowest fil_k layers, with as many turns as it needs: each a step of about 0.85 of a bead
-# from the last, a bead being `line` across where the curve lies flat and `layer` where it stands.
+# wall's lowest fil_k layers, with as many turns as it needs: each a step of about a bead from the
+# last, a bead being `line` across where the curve lies flat and `layer` where it stands. A small
+# one is a single turn, half a line out and a layer up.
 # fil_th: the curve's angle (0 flat on the bottom, 90 upright); fil_len: beads along it so far.
 fil_k    = min(max(1, round(fillet / layer)), n - 2)
 is_fil   = greater(bottom, 0.5) * greater(fillet, 0) * greater(fil_k, 0.5)
 fil_h    = max(1, fil_k) * layer
-fil_in   = min(fil_h, max(0, item(r_first, 0) - line))
+fil_in   = min(fillet, max(0, item(r_first, 0) - line))
 fil_deg  = series(0, 1, 91)
 fil_step = sqrt((fil_in * cos(fil_deg + 0.5) / line) ^ 2 + (fil_h * sin(fil_deg + 0.5) / layer) ^ 2) * pi / 180
 fil_len  = flatten([[0], accumulate(item(fil_step, series(0, 1, 90)))])
-fil_n    = max(1, ceil(item(fil_len, 90) / 0.85))
+fil_n    = max(1, ceil(item(fil_len, 90) - 0.35))
 fil_th   = graph(fil_len, fil_deg, series(0, 1, fil_n + 1) / fil_n * item(fil_len, 90))
 fil_z    = fil_h * (1 - cos(fil_th))
 # Each turn's height over the bottom: the fillet's, then a layer each as without it.
@@ -284,7 +285,18 @@ band_spd = speed_first - speed_step * k
 ok_speed = require(greater(greater(speed_first - speed_step * (bands - 1), 0.099) + (1 - is_lad), 0.5), greater(greater(speed_first - speed_step * (bands - 1), 0.099) + (1 - is_lad), 0.5), "The last band would go slower than 10 %: fewer bands or smaller steps", warn: true)
 lad_spd  = 1 + is_lad * in_lad * (max(0.1, band_spd) - 1)
 all_spd  = is_lamp * lamp_spd + (1 - is_lamp) * lad_spd
-path     = wall |> adjust(extrude: max(0.3, 1 - less_at) * start_up * bump_fat, speed: all_spd / (1 + 0.4 * is_grid * marked) / bump_fat) |> lift(z: lift_at) |> nudge(x: -bump_in * bump_x, y: -bump_in * bump_y)
+# The fillet's turns go outwards more than up, and spiralize gives each the plastic of its climb
+# alone: fil_fat makes it a whole bead again, and the speed goes down by as much. The lamp's narrower
+# turns there take less time by as much as they're shorter (fil_spd), so the flow stays the stem's
+# from the bottom into the wall.
+fil_dz   = fil_z - flatten([[0], item(fil_z, series(0, 1, fil_n))])
+fil_top  = z0 + fil_h + layer
+fil_up   = pick(is_fil, graph(flatten([z0 + fil_z, [fil_top]]), flatten([[item(fil_dz, 1)], item(fil_dz, series(1, 1, fil_n)), [layer]]), min(z, fil_top)), layer)
+in_fil   = is_fil * less(z, fil_top - 0.0001) * greater(z, z0 + 0.0001)
+bead     = line * layer - (1 - pi / 4) * layer * layer
+fil_fat  = 1 + in_fil * (bead / max(0.01, line * fil_up - (1 - pi / 4) * fil_up * fil_up) - 1)
+fil_spd  = 1 + in_fil * is_lamp * (r_base / max(1, sqrt(x * x + y * y)) - 1)
+path     = wall |> adjust(extrude: max(0.3, 1 - less_at) * start_up * bump_fat * fil_fat, speed: all_spd * fil_spd / (1 + 0.4 * is_grid * marked) / bump_fat / fil_fat) |> lift(z: lift_at) |> nudge(x: -bump_in * bump_x, y: -bump_in * bump_y)
 # The brim, round the first turn and printed before it: the pellet extruder gets going on it.
 printed  = pick(brim, brim(path, lines: brim_lines, width: brim_width, layer: brim_layer, flow: brim_flow, extrusion: brim_extrusion), path)
 show printed
