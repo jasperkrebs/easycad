@@ -31,7 +31,7 @@ Everything below is built and tested on Linux, in pull request
 2. Get the MacBook ready: macOS updated, plugged in, Node, Chrome, Tailscale.
 3. Run the installer in Terminal.
 4. Add the address in claude.ai.
-5. The System Settings that keep it running.
+5. The settings that keep it running (System Settings and Tailscale).
 6. Try it from the phone (the checklist in step 6).
 7. If anything fails, tell the general manager (a Claude Code session on this repo); the first
    run on a Mac is the real test.
@@ -82,7 +82,7 @@ It goes through six steps and says what it's doing at each:
 | 3/6 Settings | makes a password, in `~/.easycad/server.json` | nothing |
 | 4/6 Starting with the Mac | the connector starts with the Mac and updates at 04:17 every night | nothing; it should say "The connector runs" |
 | 5/6 Staying on | no sleep, starts again after a power cut | answer **y**, then type the Mac's password (nothing shows while you type) |
-| 6/6 The address | turns on Tailscale Funnel | answer **y**. The first time, Tailscale prints a link: open it, allow Funnel, and run the installer again |
+| 6/6 The address | turns on Tailscale Funnel | answer **y**. The first time, Tailscale prints a link: open it and allow Funnel. If the installer then says Funnel isn't on yet, run it again |
 
 It ends with:
 ```
@@ -99,7 +99,7 @@ installer again: that's safe, it keeps the password.
 3. In a chat, open the tools menu by the message box and turn **EasyCAD** on.
 4. If you also add the Cloudflare connector, name them apart (EasyCAD Mac, EasyCAD Cloud).
 
-## Step 5: System Settings
+## Step 5: the settings that keep it running
 
 - **Users & Groups → Automatically log in as** your user. The connector runs while you're
   logged in (which is also what gives Chrome the graphics card), so it comes back by itself
@@ -108,6 +108,9 @@ installer again: that's safe, it keeps the password.
   power cut.
 - **Battery → Options**: "Optimise battery charging" on, or install AlDente and cap charging
   at 80 %. A Mac on the charger all the time wears out, and can swell, its battery.
+- **Tailscale**: set it to start at login. In its [admin console](https://login.tailscale.com/admin/machines),
+  open this Mac's menu and choose **Disable key expiry**: otherwise its sign-in ends after 180
+  days (the default) and claude.ai can't reach the connector until you sign in again.
 - **Lock Screen**: the display can turn off whenever you like; that doesn't stop the
   connector. The installer has already turned off sleep.
 
