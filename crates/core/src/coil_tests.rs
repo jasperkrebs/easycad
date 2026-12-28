@@ -838,6 +838,88 @@ fn a_test_can_have_a_bottom() {
 }
 
 #[test]
+fn the_bottom_can_curve_into_the_wall() {
+    // Bruno's neck test (28 Dec 2026): Ø100, 5 × 9 mm bead, a 10 mm fillet (two layers of wall).
+    let with = |fillet: f64| {
+        let v = [
+            ("piece", Literal::Text("ladder test".into())),
+            ("test_d", n(100.0)),
+            ("base", n(25.0)),
+            ("bands", n(1.0)),
+            ("band_layers", n(12.0)),
+            ("gap", n(20.0)),
+            ("lift_first", n(0.0)),
+            ("lift_step", n(0.0)),
+            ("extrusion_first", n(85.0)),
+            ("extrusion_step", n(0.0)),
+            ("layer", n(5.0)),
+            ("line", n(9.0)),
+            ("flow", n(142.0)),
+            ("bottom", n(1.0)),
+            ("first_h", n(5.0)),
+            ("start_min", n(20.0)),
+            ("brim", Literal::Bool(false)),
+            ("fillet", n(fillet)),
+        ];
+        path(&run(COIL, &v)).clone()
+    };
+    let p = with(10.0);
+    let idx = printing(&p);
+    // One line from the middle to the top, at full plastic all through the base: no change of flow.
+    assert!((1..p.points.len()).all(|i| !p.travel[i]));
+    for &i in &idx {
+        if p.points[i][2] < 24.9 {
+            assert!(
+                (p.flow[i] - 1.0).abs() < 1e-9,
+                "{} {}",
+                p.points[i][2],
+                p.flow[i]
+            );
+        }
+    }
+    let r = |q: [f64; 3]| q[0].hypot(q[1]);
+    // The bottom ends the fillet inside the wall's 45.5 mm, and the wall stands from 10 mm over it.
+    let flat = idx
+        .iter()
+        .map(|&i| p.points[i])
+        .filter(|q| q[2] < 5.0 + 1e-6);
+    assert!((flat.map(r).fold(0.0_f64, f64::max) - 35.5).abs() < 0.05);
+    let wall: Vec<[f64; 3]> = idx
+        .iter()
+        .map(|&i| p.points[i])
+        .filter(|q| q[2] >= 15.0)
+        .collect();
+    assert!(wall.iter().all(|&q| (r(q) - 45.5).abs() < 0.05));
+    assert!((wall.last().expect("a wall")[2] - 110.0).abs() < 1e-6);
+    // Never more than a bead from the turn before (across: a line; up: a layer), nor much less.
+    let mut turns: Vec<[f64; 2]> = Vec::new();
+    for w in idx.windows(2) {
+        let (a, b) = (p.points[w[0]], p.points[w[1]]);
+        let (s, t) = (a[1] - 1e-4 * a[0], b[1] - 1e-4 * b[0]);
+        if b[0] < -8.0 && s > 0.0 && t <= 0.0 {
+            turns.push([r(b), b[2]]);
+        }
+    }
+    for w in turns.windows(2).filter(|w| w[1][1] < 25.0) {
+        let step = ((w[1][0] - w[0][0]) / 9.0).hypot((w[1][1] - w[0][1]) / 5.0);
+        assert!(
+            (0.6..1.06).contains(&step),
+            "{step} at {:?} (all: {turns:?})",
+            w[1]
+        );
+    }
+    // 0: the square edge, as before.
+    let square = with(0.0);
+    let edge = printing(&square)
+        .iter()
+        .map(|&i| square.points[i])
+        .filter(|q| q[2] < 5.0 + 1e-6)
+        .map(r)
+        .fold(0.0_f64, f64::max);
+    assert!((edge - 45.5).abs() < 0.01);
+}
+
+#[test]
 fn the_wall_can_start_with_some_plastic() {
     // 50 %: where the wall climbs off the bottom it lays at least half a bead, then the climb's
     // own share once that's more; the rest of the wall unchanged.

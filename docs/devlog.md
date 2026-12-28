@@ -7,6 +7,14 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-28: a fillet from the Coil's bottom into the wall (coil-fillet)
+
+- **Fillet** in the Coil's Start group (Bruno: "a small fillet, not a change in flow"), as the
+  Vessel's: the bottom carries on up into the wall in one line at full plastic. Before, the wall
+  started from nothing on the bottom's outermost ring, which the pellet extruder can't follow.
+- Recipe only, for the lamp and the tests. 0 (the default): the toolpath is exactly as before. Rust test.
+- Open: a print on the G1; the settings window's shape and physics still draw the wall straight down.
+
 ## 2026-12-28: bolt holes without travels (claude/eloquent-carson-kr9ly1)
 
 - **`fill`'s lines part round a small round hole and carry on** (the owner's wish: bolts instead of

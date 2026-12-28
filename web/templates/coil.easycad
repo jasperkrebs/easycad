@@ -75,6 +75,7 @@ param flow  = 200    in 1..400                  "Flow (mm³/s; the lamp: the mos
 
 group "Start"
 param bottom = 0 in 0..10 step 1                  "Bottom (layers of flat spiral; 0: open)"
+param fillet = 0 mm in 0..50 step 0.5           "Fillet (the bottom curving up into the wall, in whole layers; 0: a square edge)"  when bottom
 param start = "flat ring" of ["flat ring", "ramp"] "First layer"  when bottom = 0
 param first_h = 2.5 mm in 0.5..6 step 0.1       "First layer height"
 param first_extrusion = 100 % in 50..200       "First layer extrusion"
@@ -107,7 +108,26 @@ out_pts  = pick(greater(count(flatten(outside)), 0.5), outside, [[0, 30]])
 # One curve per layer, the first on the bed: the opening turn climbs from it to the first layer
 # while the plastic ramps up (spiralize), so the first bead lies on the bed, a layer thick.
 n        = max(2, round(tall / layer)) + 1
-t        = series(0, 1, n) / max(1, n - 1)
+t_plain  = series(0, 1, n) / max(1, n - 1)
+# With a fillet (the Vessel's): the bottom ends `fillet` inside the wall and curves up into it along
+# a quarter circle, one line all the way, every turn at full plastic. It takes the place of the
+# wall's lowest fil_k layers, with as many turns as it needs: each a step of about 0.85 of a bead
+# from the last, a bead being `line` across where the curve lies flat and `layer` where it stands.
+# fil_th: the curve's angle (0 flat on the bottom, 90 upright); fil_len: beads along it so far.
+fil_k    = min(max(1, round(fillet / layer)), n - 2)
+is_fil   = greater(bottom, 0.5) * greater(fillet, 0) * greater(fil_k, 0.5)
+fil_h    = max(1, fil_k) * layer
+fil_in   = min(fil_h, max(0, item(r_first, 0) - line))
+fil_deg  = series(0, 1, 91)
+fil_step = sqrt((fil_in * cos(fil_deg + 0.5) / line) ^ 2 + (fil_h * sin(fil_deg + 0.5) / layer) ^ 2) * pi / 180
+fil_len  = flatten([[0], accumulate(item(fil_step, series(0, 1, 90)))])
+fil_n    = max(1, ceil(item(fil_len, 90) / 0.85))
+fil_th   = graph(fil_len, fil_deg, series(0, 1, fil_n + 1) / fil_n * item(fil_len, 90))
+fil_z    = fil_h * (1 - cos(fil_th))
+# Each turn's height over the bottom: the fillet's, then a layer each as without it.
+h_plain  = layer * series(0, 1, n)
+h_turn   = pick(is_fil, flatten([fil_z, fil_h + layer * series(1, 1, max(1, n - 1 - fil_k))]), h_plain)
+t        = pick(is_fil, h_turn / (layer * max(1, n - 1)), t_plain)
 r_in     = table_graph(in_pts, t)
 r_out    = table_graph(out_pts, t)
 # Each turn a circle: its radius the sides' average, its centre shifted toward the wider side.
@@ -116,7 +136,10 @@ r_out    = table_graph(out_pts, t)
 r_stem   = (table_graph(in_pts, 0) + table_graph(out_pts, 0)) / 2
 r_test   = pick(greater(test_d, 0), max(2, test_d / 2 - line / 2), r_stem)
 r_base   = is_lamp * r_stem + (1 - is_lamp) * r_test
-r_mid    = max(2, is_lamp * (r_in + r_out) / 2 + (1 - is_lamp) * r_test)
+r_first  = [is_lamp * r_stem + (1 - is_lamp) * r_test]
+# How far a turn at a height over the bottom sits inside the wall, in the fillet.
+fil_inset = fil_in * (1 - sin(fil_th))
+r_mid    = max(2, is_lamp * (r_in + r_out) / 2 + (1 - is_lamp) * r_test - is_fil * graph(fil_z, fil_inset, h_turn))
 shift    = is_lamp * (r_in - r_out) / 2
 # First layer: a flat ring on the bed, first_h thick at its own extrusion, then the spiral from
 # its top: its opening turn climbs a layer onto the ring while the plastic ramps up, at an even
@@ -124,15 +147,16 @@ shift    = is_lamp * (r_in - r_out) / 2
 # lags, so the plastic landed late). Or a ramp: the opening turn climbs from the bed itself.
 # Or a bottom: `bottom` layers of flat spiral (the first first_h thick, the rest a layer), each from
 # the middle out to the first turn's own circle, ending on its seam, where the spiral starts: the
-# wall's opening turn climbs onto the bottom's outermost ring as onto the flat ring.
+# wall's opening turn climbs onto the bottom's outermost ring as onto the flat ring (with a fillet
+# it carries on outwards from there instead, at full plastic).
 has_bot  = greater(bottom, 0.5)
 flat     = max(has_bot, less(abs(index_of(["flat ring", "ramp"], start)), 0.5))
 bot_h    = first_h + max(0, bottom - 1) * layer
 z0       = pick(has_bot, bot_h, pick(flat, first_h, 0))
-z_turn   = z0 + layer * series(0, 1, n)
+z_turn   = z0 + h_turn
 unit     = circle(1) |> resample(144)
 turns    = unit |> scale(r_mid) |> move(x: shift * cos(bend_dir), y: shift * sin(bend_dir), z: z_turn)
-spiral   = spiralize(turns, width: line, flow: flow, flat_top: false, steady_start: pick(flat, false, steady))
+spiral   = spiralize(turns, width: line, flow: flow, flat_top: false, ramp: 1 - is_fil, steady_start: pick(flat, false, steady))
 # The lamp's bottom (or flat ring) at the flow its first bonded turn takes: the stem's turn, 2π r of
 # the bead, in turn_bonded seconds (never past the flow setting), so it doesn't run at the wall's
 # most and the extruder carries straight on into the wall. The tests' at their flow.
@@ -156,7 +180,7 @@ wall     = pick(has_bot, join(flatten([discs, [spiral]])), pick(flat, join([ring
 # Each turn's radius at the nozzle's height (turn k, k layers above the first, is row k / (n − 1)).
 # Switch early moves the change down along the spiral: each mm of path is layer / (2π r) of height.
 u_here   = clamp((z - z0) / (layer * max(1, n - 1)), 0, 1)
-r_here   = table_graph(in_pts, u_here) / 2 + table_graph(out_pts, u_here) / 2
+r_here   = table_graph(in_pts, u_here) / 2 + table_graph(out_pts, u_here) / 2 - is_fil * graph(fil_z, fil_inset, z - z0)
 z_early  = z + switch_early * layer / (6.2832 * max(2, r_here))
 has_rel  = greater(count(flatten(released)), 1.5)
 rel_rows = pick(has_rel, released, [[-10, -9]])
@@ -182,7 +206,8 @@ lamp_spd = 1 + greater(z, z0 + 0.0001) * (min(1, t_flow / t_want) - 1)
 # Each bump is a wave from 0 to 1; the line gets wider by its depth and moves in by half of that, so
 # the outside stays as it was. The wider line goes slower by as much: the flow stays the wall's.
 bump_k   = floor((item(bounds(rel_a), 0) - z0) / layer + 0.001) - 1 - bump_above
-bump_on  = is_lamp * has_rel * greater(bumps, 0.5) * greater(bump_k, 0.5)
+bump_low = max(1, is_fil * fil_k) - 0.5
+bump_on  = is_lamp * has_rel * greater(bumps, 0.5) * greater(bump_k, bump_low)
 bump_z   = z0 + layer * bump_k
 bump_w   = bump_on * greater(z, bump_z) * less(z, bump_z + layer) * bump_depth * (1 - cos(360 * bumps * (z - bump_z) / layer)) / 2
 bump_fat = 1 + bump_w * layer / bead_a
@@ -196,7 +221,7 @@ bump_in  = bump_w / 2 / max(0.001, sqrt(bump_x * bump_x + bump_y * bump_y))
 bump_r   = max(2, table_graph(in_pts, clamp(bump_k / max(1, n - 1), 0, 1)) / 2 + table_graph(out_pts, clamp(bump_k / max(1, n - 1), 0, 1)) / 2)
 bump_gap = 4 * bump_r * bump_r / max(0.001, bump_depth * bumps * bumps) - line / 2
 ok_bumps = require(1, greater(greater(bump_gap, 1.499) + (1 - bump_on), 0.5), "The bumps are so close that the line fills the gaps between them (fewer or shallower bumps, or a thinner line)", warn: true)
-ok_place = require(1, greater(greater(bump_k, 0.5) + (1 - is_lamp * has_rel * greater(bumps, 0.5)), 0.5), "No room for the bumps: the opening starts too close to the bed", warn: true)
+ok_place = require(1, greater(greater(bump_k, bump_low) + (1 - is_lamp * has_rel * greater(bumps, 0.5)), 0.5), "No room for the bumps: the opening starts too close to the bed", warn: true)
 t_turn   = max(turn_bonded + graph(rel_xs, rel_ys, z_turn) * (turn_released - turn_bonded), 6.2832 * r_mid * bead_a / flow) * (1 + greater(z_turn, bump_z - 0.001) * less(z_turn, bump_z + layer / 2) * (bump_t - 1))
 slow_n   = sum(greater(t_turn, bond_to) * less(graph(rel_xs, rel_ys, z_turn), 0.001))
 ok_bond  = require(1, greater(less(slow_n, 0.5) + (1 - is_lamp), 0.5), "Some bonded turns are too wide for the flow to print in time: they take longer than bonds-up-to and may slip (more flow, or a slower bonded time)", warn: true)
@@ -250,7 +275,7 @@ less_at  = weak * (1 - release_extrusion) + is_lad * in_lad * (1 - extrusion_fir
 # thin, so it doesn't let go there: more plastic where the climb is below it.
 climb    = clamp((z - z0) / layer, 0, 1)
 # Not with a steady start, which keeps the extruder at full flow and hurries the nozzle instead.
-opening  = greater(z, z0 + 0.0001) * less(climb, start_min) * (1 - pick(flat, 0, pick(steady, 1, 0)))
+opening  = greater(z, z0 + 0.0001) * less(climb, start_min) * (1 - pick(flat, 0, pick(steady, 1, 0))) * (1 - is_fil)
 start_up = 1 + opening * (start_min / max(climb, 0.0001) - 1)
 # The ladder's speed: band k at speed_first − k · speed_step of the wall's, the same bead, so each
 # turn takes longer and the layer below has cooled longer when the next lands (and the flow goes
