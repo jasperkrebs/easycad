@@ -2,8 +2,9 @@
 # default of its template, a new template, or a template taken out of the gallery. The app files
 # each as an issue labelled `template-change` through the proxy (agent-proxy/, with the owner's
 # token, so the owner is its author). This applies it, checks every template still opens and
-# prints, commits it to main and runs CI there, which deploys. If CI fails after the commit, the
-# commit is undone and the site stays as it was. It answers on the issue; the app reads that.
+# prints (not how: the settings are the owner's), commits it to main and runs CI there, which
+# deploys. If CI fails after the commit, the commit is undone and the site stays as it was. It
+# answers on the issue; the app reads that.
 #
 # Every run handles all open changes, oldest first, so a run GitHub drops while another waits
 # (one waiting run per concurrency group) loses nothing.
@@ -63,13 +64,10 @@ jobs:
               gh issue close "$n" --reason "not planned"
               continue
             fi
-            if ! out=$(cargo test --locked -q -p easycad-core templates_tests 2>&1); then
+            if ! out=$(cargo test --locked -q -p easycad-core --lib templates_tests::every_template_ 2>&1); then
               git checkout -q -- web/templates && git clean -qfd web/templates
-              answer "$n" "Not published: the template doesn't open and print cleanly ([log]($RUN_URL)).
-
-          \`\`\`
-          $(printf '%s\n' "$out" | grep -E 'panicked|error|warning|assert' | head -n 20)
-          \`\`\`
+              printf '%s\n' "$out"
+              answer "$n" "Not published: $(printf '%s\n' "$out" | node scripts/template-refusal.mjs) ([log]($RUN_URL))
           <!-- easycad-template refused -->"
               gh issue close "$n" --reason "not planned"
               continue

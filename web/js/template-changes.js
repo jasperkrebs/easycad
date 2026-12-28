@@ -229,7 +229,8 @@ export function indexText(index) {
 export function changeStatus(issue, comments) {
   const last = [...comments].reverse().find((c) => String(c.body || '').includes(ANSWER));
   const body = String(last?.body || '');
-  const message = body.replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 2000);
+  // Shown as plain text, inside a link to the issue: without the link to the workflow's log.
+  const message = body.replace(/<!--[\s\S]*?-->/g, '').replace(/\s*\(\[log\]\([^)\s]*\)\)/g, '').trim().slice(0, 2000);
   const version = /<!-- easycad-template live: ([0-9a-f]{7,40}) -->/.exec(body)?.[1] || '';
   if (body.includes('<!-- easycad-template live')) return { status: 'live', message, version };
   if (body.includes('<!-- easycad-template refused')) return { status: 'refused', message, version: '' };

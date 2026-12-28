@@ -19,6 +19,13 @@ const root = path.join(__dirname, '..', 'web');
 const port = 8000 + Math.floor(Math.random() * 1000);
 const shots = process.argv[2];
 
+/** The gallery's templates in order: each one, then its variants. */
+const gallery = (() => {
+  const { templates } = JSON.parse(fs.readFileSync(path.join(root, 'templates/index.json'), 'utf8'));
+  const variantOf = (t) => (templates.some((p) => p.id === t.parent) ? t.parent : null);
+  return templates.filter((t) => !variantOf(t)).flatMap((t) => [t, ...templates.filter((v) => variantOf(v) === t.id)]).map((t) => t.id);
+})();
+
 /** G-code commands without comments or blank lines. */
 const commands = (text) =>
   text
@@ -144,12 +151,13 @@ async function saveFrom(page, selector) {
       if (!/problem/.test(await status())) failures.push(`${name}: status should report the recipe problem, got "${await status()}"`);
       if (shots) await page.screenshot({ path: path.join(shots, `smoke-${name}-recipe-error.png`), fullPage: name === 'phone' });
 
-      // Templates replace the project. Only EasyGCode's projects (and the shaker) are offered.
+      // Templates replace the project. The gallery offers the shipped list (it changes from the
+      // app, docs/templates.md), each variant after its template.
       await page.click('#tab-settings');
       await page.click('#templatesButton');
       const offered = await page.locator('#galleryGrid .tile').evaluateAll((ts) => ts.map((t) => t.dataset.id));
       await page.click('#galleryClose');
-      if (offered.join() !== 'lampshade,lamp,stacking-pendant,petal,coil,champagne-glass,fruit-bowl,spaghetti-bowl,spiral-wall-lamp,logo,vessel,salt-shaker,nutcracker,coat-hanger,pedestal-table,bend-stool,fold-stool,folded-sheet,thread-connector,spiral-disc') failures.push(`${name}: templates offered: ${offered.join()}`);
+      if (offered.join() !== gallery.join()) failures.push(`${name}: templates offered: ${offered.join()}, not ${gallery.join()}`);
       if (await page.isVisible('#tab-graph')) failures.push(`${name}: the Graph tab is still there`);
       await pickTemplate(page, 'vessel');
       // The project was edited, so the page asks before replacing it.

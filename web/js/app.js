@@ -2861,7 +2861,7 @@ function renderChanges() {
   const list = $('publishList');
   list.replaceChildren(
     ...filedChanges().map((c) => {
-      const text = c.status === 'waiting' ? `${c.what}: publishing…` : c.status === 'live' ? `${c.what}: live.` : `${c.what}: not published. ${c.message}`;
+      const text = c.status === 'waiting' ? `${c.what}: publishing…` : c.status === 'live' ? `${c.what}: live.` : `${c.what}: not published. ${c.message.replace(/^Not published: /, '')}`;
       return el('li', { className: c.status }, [el('a', { href: c.url, target: '_blank', rel: 'noopener', text })]);
     }),
   );
