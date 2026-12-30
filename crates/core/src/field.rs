@@ -9,6 +9,8 @@
 use crate::curve::{Circle, Curve};
 use crate::geom::P3;
 use easycad_lang::BinOp;
+use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// The deepest fields may nest (each operation adds one level). Real recipes use a handful.
@@ -23,6 +25,10 @@ pub type MathFn = fn(&[f64]) -> Result<f64, String>;
 pub struct Field {
     kind: Kind,
     depth: u16,
+    /// The field as a list of steps, each shared input once (made the first time a deep field is
+    /// read): a recipe's fields share their inputs (`r1` read in a dozen places), which reading
+    /// the tree directly would work out again for every place, at every point.
+    program: OnceCell<Rc<Program>>,
 }
 
 /// Fields are functions; two fields are equal only if they are the same one.
@@ -56,6 +62,7 @@ impl Field {
         Field {
             kind: Kind::Const(v),
             depth: 1,
+            program: OnceCell::new(),
         }
     }
 
@@ -73,6 +80,7 @@ impl Field {
         Field {
             kind: Kind::Coord(axis.min(2)),
             depth: 1,
+            program: OnceCell::new(),
         }
     }
 
@@ -80,6 +88,7 @@ impl Field {
         Field {
             kind: Kind::Distance(Rc::new(CurveDistance::new(curve))),
             depth: 1,
+            program: OnceCell::new(),
         }
     }
 
@@ -88,6 +97,7 @@ impl Field {
         Field {
             kind: Kind::Nearest(Rc::new(Nearest::new(curves))),
             depth: 1,
+            program: OnceCell::new(),
         }
     }
 
@@ -97,6 +107,7 @@ impl Field {
         Ok(Field {
             kind: Kind::Lean(Rc::new(WallLean::new(sections)?)),
             depth: 1,
+            program: OnceCell::new(),
         })
     }
 
@@ -105,6 +116,7 @@ impl Field {
         Ok(Field {
             kind: Kind::Binary(op, a, b),
             depth,
+            program: OnceCell::new(),
         })
     }
 
@@ -113,6 +125,7 @@ impl Field {
         Ok(Field {
             kind: Kind::Neg(a),
             depth,
+            program: OnceCell::new(),
         })
     }
 
@@ -126,6 +139,7 @@ impl Field {
         Ok(Field {
             kind: Kind::Map(f, args),
             depth,
+            program: OnceCell::new(),
         })
     }
 
@@ -136,38 +150,131 @@ impl Field {
         Ok(Field {
             kind: Kind::Graph(Rc::new(graph), input),
             depth,
+            program: OnceCell::new(),
         })
     }
 
     /// The field's value at `p`. A math step that fails there gives NaN, which the step using
-    /// the field reports.
+    /// the field reports. A deep field runs as its program (each shared input worked out once),
+    /// with exactly the same arithmetic as reading the tree.
     pub fn at(&self, p: P3) -> f64 {
+        if self.depth <= 2 {
+            return self.at_tree(p);
+        }
+        self.program
+            .get_or_init(|| Rc::new(Program::of(self)))
+            .run(p)
+    }
+
+    /// The field's value at `p`, read down the tree.
+    fn at_tree(&self, p: P3) -> f64 {
         match &self.kind {
             Kind::Const(v) => *v,
             Kind::Coord(axis) => p.get(*axis).copied().unwrap_or(0.0),
             Kind::Distance(d) => d.at([p[0], p[1]]),
             Kind::Nearest(n) => n.at([p[0], p[1]]),
             Kind::Lean(w) => w.at(p),
-            Kind::Binary(op, a, b) => {
-                let (x, y) = (a.at(p), b.at(p));
-                match op {
-                    BinOp::Add => x + y,
-                    BinOp::Sub => x - y,
-                    BinOp::Mul => x * y,
-                    BinOp::Div => x / y,
-                    BinOp::Pow => x.powf(y),
-                }
-            }
-            Kind::Neg(a) => -a.at(p),
+            Kind::Binary(op, a, b) => binary(*op, a.at_tree(p), b.at_tree(p)),
+            Kind::Neg(a) => -a.at_tree(p),
             Kind::Map(f, args) => {
                 let mut values = [0.0; MAX_ARITY];
                 for (slot, arg) in values.iter_mut().zip(args) {
-                    *slot = arg.at(p);
+                    *slot = arg.at_tree(p);
                 }
                 f(values.get(..args.len()).unwrap_or(&[])).unwrap_or(f64::NAN)
             }
-            Kind::Graph(g, input) => g.at(input.at(p)),
+            Kind::Graph(g, input) => g.at(input.at_tree(p)),
         }
+    }
+}
+
+fn binary(op: BinOp, x: f64, y: f64) -> f64 {
+    match op {
+        BinOp::Add => x + y,
+        BinOp::Sub => x - y,
+        BinOp::Mul => x * y,
+        BinOp::Div => x / y,
+        BinOp::Pow => x.powf(y),
+    }
+}
+
+/// A field flattened into steps in an order where each step's inputs come before it, every
+/// shared input (the same `Rc`) a single step: run once per point into a row of values.
+#[derive(Debug)]
+struct Program {
+    steps: Vec<Step>,
+}
+
+#[derive(Debug)]
+enum Step {
+    /// A field with no inputs (a constant, a coordinate, a distance, a lean): read as is.
+    Leaf(Field),
+    Binary(BinOp, usize, usize),
+    Neg(usize),
+    Map(MathFn, [usize; MAX_ARITY], usize),
+    Graph(Rc<Graph>, usize),
+}
+
+impl Program {
+    fn of(field: &Field) -> Program {
+        let mut program = Program { steps: Vec::new() };
+        let mut seen = HashMap::new();
+        program.add(field, &mut seen);
+        program
+    }
+
+    /// Adds `field` (after its inputs) unless it's already in; its step's index.
+    fn add(&mut self, field: &Field, seen: &mut HashMap<*const Field, usize>) -> usize {
+        let key: *const Field = field;
+        if let Some(&i) = seen.get(&key) {
+            return i;
+        }
+        let step = match &field.kind {
+            Kind::Binary(op, a, b) => {
+                let (a, b) = (self.add(a, seen), self.add(b, seen));
+                Step::Binary(*op, a, b)
+            }
+            Kind::Neg(a) => Step::Neg(self.add(a, seen)),
+            Kind::Map(f, args) => {
+                let mut ins = [0; MAX_ARITY];
+                for (slot, arg) in ins.iter_mut().zip(args) {
+                    *slot = self.add(arg, seen);
+                }
+                Step::Map(*f, ins, args.len().min(MAX_ARITY))
+            }
+            Kind::Graph(g, input) => Step::Graph(g.clone(), self.add(input, seen)),
+            leaf => Step::Leaf(Field {
+                kind: leaf.clone(),
+                depth: 1,
+                program: OnceCell::new(),
+            }),
+        };
+        self.steps.push(step);
+        let i = self.steps.len() - 1;
+        seen.insert(key, i);
+        i
+    }
+
+    fn run(&self, p: P3) -> f64 {
+        let mut v: Vec<f64> = Vec::with_capacity(self.steps.len());
+        let get = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(f64::NAN);
+        for step in &self.steps {
+            let x = match step {
+                Step::Leaf(f) => f.at_tree(p),
+                Step::Binary(op, a, b) => binary(*op, get(&v, *a), get(&v, *b)),
+                Step::Neg(a) => -get(&v, *a),
+                Step::Map(f, ins, n) => {
+                    let mut values = [0.0; MAX_ARITY];
+                    for (slot, i) in values.iter_mut().zip(ins) {
+                        *slot = get(&v, *i);
+                    }
+                    f(values.get(..*n).unwrap_or(&[])).unwrap_or(f64::NAN)
+                }
+                Step::Graph(g, i) => g.at(get(&v, *i)),
+            };
+            v.push(x);
+        }
+        v.last().copied().unwrap_or(f64::NAN)
     }
 }
 
@@ -806,6 +913,35 @@ mod tests {
         assert_eq!(spacing.at([30.0, 0.0, 0.0]), 0.0);
         let bad = Field::map(|_| Err("no".into()), vec![]).unwrap();
         assert!(bad.at([0.0; 3]).is_nan());
+    }
+
+    /// A field that reads the same input in many places (as a recipe's do: `r1` in a dozen
+    /// steps) works it out once per point: the same numbers as down the tree, bit for bit, and
+    /// a deep chain of sharing stays quick (down the tree it would take 2^40 reads).
+    #[test]
+    fn a_shared_input_is_worked_out_once() {
+        let x = rc(Field::coordinate(0));
+        let z = rc(Field::coordinate(2));
+        let g = rc(Field::graph(
+            Graph::smooth(vec![0.0, 5.0, 10.0], vec![1.0, 3.0, 2.0]).unwrap(),
+            z,
+        )
+        .unwrap());
+        let sin = |a: &[f64]| Ok(a.first().copied().unwrap_or(0.0).sin());
+        let s = rc(Field::map(sin, vec![x.clone()]).unwrap());
+        let a = rc(Field::binary(BinOp::Mul, g.clone(), s.clone()).unwrap());
+        let b = rc(Field::binary(BinOp::Div, a.clone(), g.clone()).unwrap());
+        let c = Field::binary(BinOp::Pow, rc(Field::negated(b).unwrap()), a).unwrap();
+        for p in [[0.3, 0.0, 2.0], [1.7, 4.0, 7.5], [-2.0, 1.0, 12.0]] {
+            assert_eq!(c.at(p).to_bits(), c.at_tree(p).to_bits(), "{p:?}");
+        }
+        let mut f = x;
+        for _ in 0..40 {
+            f = rc(Field::binary(BinOp::Add, f.clone(), f).unwrap());
+        }
+        let t = std::time::Instant::now();
+        assert_eq!(f.at([1.0, 0.0, 0.0]), 2f64.powi(40));
+        assert!(t.elapsed().as_secs_f64() < 1.0);
     }
 
     #[test]

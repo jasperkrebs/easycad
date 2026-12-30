@@ -528,3 +528,78 @@ fn the_vessels_ironing_turn_follows_the_rim_without_extruding() {
         );
     }
 }
+
+/// The folded champagne glass (the owner's rose): one vase spiral with no corners (every turn
+/// into a wing and at its tip a half circle, the wings growing in softly), no climbing on the
+/// spot at the seam (each layer spread evenly along its length), and `gap` spacing the rings
+/// of the folds (the glass wall's weld at the slot stays closed).
+#[test]
+fn the_folded_champagne_glass_is_one_smooth_line() {
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/templates/folded-champagne-glass.easycad"),
+    )
+    .unwrap();
+    for gap in [0.0, 2.0] {
+        let text = src.replace("param gap    = 0 mm", &format!("param gap    = {gap} mm"));
+        let e = evaluate(&text, Quality::Final);
+        let errors: Vec<String> = e.errors().map(|d| d.message.clone()).collect();
+        assert!(errors.is_empty(), "gap {gap}: {errors:?}");
+        let pts = &e.drawing.paths[0].points;
+        let (mut still, mut worst) = (0, 0.0_f64);
+        for w in pts.windows(3).skip(5) {
+            let (a, b, c) = (w[0], w[1], w[2]);
+            let (d1, d2) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+            let (l1, l2) = (d1[0].hypot(d1[1]), d2[0].hypot(d2[1]));
+            if l1 < 0.02 {
+                still += 1;
+                continue;
+            }
+            if l2 < 1e-9 {
+                continue;
+            }
+            let turn = ((d1[0] * d2[0] + d1[1] * d2[1]) / l1 / l2)
+                .clamp(-1.0, 1.0)
+                .acos();
+            if turn > 45f64.to_radians() {
+                // How far the corner sticks out from the line past it.
+                let (dx, dy) = (c[0] - a[0], c[1] - a[1]);
+                let l = dx.hypot(dy);
+                let out = if l < 1e-9 {
+                    l1.min(l2)
+                } else {
+                    (dx * d1[1] - dy * d1[0]).abs() / l
+                };
+                worst = worst.max(out);
+            }
+        }
+        assert!(still < 5, "gap {gap}: {still} moves climb on the spot");
+        // A sharp turn only where a fold is born or dies, narrower than a tenth of the line.
+        assert!(worst < 0.2, "gap {gap}: a corner sticks out {worst} mm");
+        // In the stem every ring is there: at the side, the rings are `press * line + gap` apart.
+        let mut radii: Vec<f64> = pts
+            .iter()
+            .filter(|p| p[2] >= 92.0 && p[2] < 92.6 && p[1] > 0.0 && p[0].abs() < 0.6)
+            .map(|p| p[0].hypot(p[1]))
+            .collect();
+        radii.sort_by(f64::total_cmp);
+        let mut rings: Vec<f64> = vec![];
+        for r in radii {
+            if rings.last().is_none_or(|&l| r - l > 0.8) {
+                rings.push(r);
+            }
+        }
+        // (With air, the layer length runs out sooner: the second fold may not be there.)
+        let want = if gap == 0.0 { 5 } else { 3 };
+        assert!(
+            rings.len() >= want,
+            "gap {gap}: rings at the side {rings:?}"
+        );
+        for w in rings.windows(2) {
+            assert!(
+                (w[1] - w[0] - (1.8 + gap)).abs() < 0.2,
+                "gap {gap}: rings {rings:?}"
+            );
+        }
+    }
+}

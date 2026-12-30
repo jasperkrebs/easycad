@@ -1,0 +1,121 @@
+#~ printer {"printer":"p1p","settings":{"bed.0":256,"bed.1":256,"bed.2":256,"center.0":125,"center.1":125,"rotation":0,"travelSpeed":100,"maxFlow":20,"minLayerTime":0,"layerTimeEase":0,"minLayerSlowest":50,"copies.columns":1,"copies.rows":1,"copies.x":200,"copies.y":200,"copies.stagger":0,"copies.alternate":false,"copies.byColumns":false,"copies.clearance":20,"copies.primeLength":0,"copies.primeX":0,"copies.primeY":-100,"copies.primeFlow":0,"copies.primeFirst":false,"finish.coast":0,"finish.wipe":0,"finish.exit":0,"finish.rise":0,"finish.inward":0,"finish.retract":0,"finish.retractSpeed":50,"finish.lift":0,"finish.liftSpeed":2,"finish.wait":0,"finish.snap":0,"multiplier":1,"endLift":50,"includeStartEnd":true,"fanAtWall":true,"nozzleSize":0.4,"filament.diameter":1.75,"filament.nozzle":205,"filament.bed":60,"filament.fan":100}}
+#~ colors {"parts":{"glass":{"color":"#4f9dff","opacity":1}},"light":0.5,"shadow":0.5,"hang":"down","bulb":null,"render":{"light":true,"lumens":806,"kelvin":2700,"lightSize":1,"room":0.06,"exposure":1,"bounces":12,"preview":{"size":640,"samples":32},"final":{"size":1920,"samples":512},"denoise":false,"denoiseStrength":1,"denoiseDetail":0.35,"denoiseModel":"detailed","camera":{"view":"front","lens":50,"position":null,"target":null},"turn":false,"wall":{"on":false,"distance":300,"from":"axis"},"floor":{"on":false,"distance":500},"ceiling":{"on":false,"distance":600},"surface":"#e9e5df"},"custom":true}
+easycad 0.1
+project "Folded champagne glass"
+printer "Bambu P1P 0.4"
+note "One continuous vase spiral, like a rose. As the glass narrows, its wall turns out at a slot in the front and wings run back along the outside, all the way round (the first double fold: 3 rings), then the outer ring does the same (the second: 5 rings), while the glass wall itself closes into the stem. How far the wings run is worked out from the radius, so every layer keeps about the same length (and cooling time)."
+note "Every turn is rounded: into a wing and back at its tip the line goes round a half circle, and the wings open and grow in softly. The two sides of the slot touch, so the glass stays closed; Air between the wings spaces only the wings' rings."
+
+group "Shape"
+param height  = 240 mm in 150..250                 "Height"
+param profile = [[0, 32], [36.5, 16.8], [52.9, 9.42], [94.2, -0.44], [118.3, 2.51], [164.5, 16.34], [205.3, 25.95], [270.9, 31.11]] "Radius of the glass wall (mm) at height (mm, for a 240 mm glass)"
+
+group "Folds"
+param target = 150 mm in 100..300                  "Layer length to keep"
+param press  = 90 %   in 85..100                   "Line spacing in the folds (less: pressed tighter)"
+param gap    = 0 mm   in 0..6 step 0.1             "Air between the wings (the glass wall stays closed)"
+param ease1  = 11 %   in 5..50                     "First fold: share spent opening out"
+param ease2  = 12 %   in 5..60                     "Second fold: share spent opening out"
+param fade   = 50 %   in 0..100                    "Wings grow in softly (0: straight in, a point)"
+param extra  = 5 %    in 0..20                     "Extra plastic where the stem closes"
+
+group "Print (0.8 nozzle)"
+param line   = 2 mm   in 1..2.4 step 0.1           "Line width"
+param layer  = 0.6 mm in 0.3..0.7 step 0.05        "Layer height"
+param flow   = 12     in 4..24                     "Flow (mm³/s)"
+param points = 600    in 300..1500 step 50         "Points per layer (evenly along it)"
+
+# ---- Spacing. The glass wall's two ends meet at the slot `d` apart (half a line spacing each
+# side of the front), so it's closed; the rings of the folds are `pitch` apart, more with air
+# (only the wings: the wall and its weld at the slot stay as they are).
+d     = press * line
+pitch = d + gap
+s     = d / 2
+r_min = s
+# The length both folds need to close round the stem (pressed rings): a shorter layer length is
+# raised to it, so the stem always closes (with air, the second fold may not quite).
+full  = 2 * pi * (5 * r_min + 10 * d)
+goal  = max(target, full)
+
+# The glass wall's radius; at the profile's narrowest place it is half a line, so the stem closes.
+narrow = item(bounds(sample(y, profile)), 0)
+r1     = r_min - narrow + graph(sample(x, profile) * height / 240, sample(y, profile), z, smooth: true)
+
+# ---- How much of the folds this layer needs: the length missing to `goal`, given to the first
+# fold (its two rings), then the second. Each fold first opens out (its rings' spacing, an
+# S-curve so it starts and ends softly), then its wings grow: their length eased in over the
+# first `fade` of it (q² / 2f, then straight on: no corner where they start, so a wing's tip
+# rises out of the slot in a curve, not a point).
+missing = max(0, goal - 2 * pi * r1)
+cap1    = 2 * pi * (2 * r1 + 3 * pitch)
+cap2    = 2 * pi * (2 * r1 + 7 * pitch)
+u1      = min(1, missing / cap1)
+u2      = clamp((missing - cap1) / cap2, 0, 1)
+f       = max(0.001, fade)
+e1      = smoothstep(min(1, u1 / ease1))
+e2      = smoothstep(min(1, u2 / ease2))
+q1      = max(0, (u1 - ease1) / (1 - ease1))
+q2      = max(0, (u2 - ease2) / (1 - ease2))
+w1      = pick(less(q1, f), q1 * q1 / (2 * f), q1 - f / 2) / (1 - f / 2)
+w2      = pick(less(q2, f), q2 * q2 / (2 * f), q2 - f / 2) / (1 - f / 2)
+
+# The rings, the half circles' radii (half a ring spacing) and centres' radii.
+h1 = pitch * e1 / 2
+h2 = pitch * e2 / 2
+r2 = r1 + 2 * h1
+r3 = r2 + 2 * h1
+r4 = r3 + 2 * h2
+r5 = r4 + 2 * h2
+m1 = r1 + h1
+m2 = r2 + h1
+m3 = r3 + h2
+m4 = r4 + h2
+# Where the half circles sit (degrees from the front): at the slot so far round that each just
+# reaches the front's half line spacing (the other side's meets it there: closed); at a wing's
+# tip as far as the wing has grown, at most to where the two tips meet the same way at the back.
+c1 = asin(min(1, (s + h1) / m1))
+c3 = asin(min(1, (s + h2) / m3))
+t1 = c1 + w1 * max(0, 180 - asin(min(1, (s + h1) / m2)) - c1)
+t2 = c3 + w2 * max(0, 180 - asin(min(1, (s + h2) / m4)) - c3)
+
+# ---- One half of the line (the other mirrors it), from the back of the glass wall to the front
+# of the outermost ring, read off a dense circle: k runs 0..200 along the half. Pieces: the wall
+# (A), into the first wing round a half circle at the slot (B), out along it (C), round its tip
+# (D), back (E), into the second at the slot (F), out (G), round its tip (H), back and across the
+# front (I). Each piece leaves in the direction the last arrived: no corners anywhere.
+turn = mod(atan2(y, x), 360) / 360
+side = pick(less(turn, 0.5), 1, -1)
+k    = 200 * (1 - abs(2 * turn - 1))
+# Arcs at a radius, angle from..to over a piece; half circles about a centre (radius `m`, angle
+# `c`), from the inner ring to the outer, bulging towards the front (B, F) or the back (D, H).
+aA = 180 + (c1 - 180) * clamp(k / 40, 0, 1)
+bB = 180 * clamp((k - 40) / 14, 0, 1)
+aC = c1 + (t1 - c1) * clamp((k - 54) / 30, 0, 1)
+bD = 180 * clamp((k - 84) / 10, 0, 1)
+aE = t1 + (c3 - t1) * clamp((k - 94) / 30, 0, 1)
+bF = 180 * clamp((k - 124) / 14, 0, 1)
+aG = c3 + (t2 - c3) * clamp((k - 138) / 26, 0, 1)
+bH = 180 * clamp((k - 164) / 10, 0, 1)
+aI = t2 * (1 - clamp((k - 174) / 26, 0, 1))
+xB = m1 * cos(c1) - h1 * cos(bB) * cos(c1) + h1 * sin(bB) * sin(c1)
+yB = m1 * sin(c1) - h1 * cos(bB) * sin(c1) - h1 * sin(bB) * cos(c1)
+xD = m2 * cos(t1) - h1 * cos(bD) * cos(t1) - h1 * sin(bD) * sin(t1)
+yD = m2 * sin(t1) - h1 * cos(bD) * sin(t1) + h1 * sin(bD) * cos(t1)
+xF = m3 * cos(c3) - h2 * cos(bF) * cos(c3) + h2 * sin(bF) * sin(c3)
+yF = m3 * sin(c3) - h2 * cos(bF) * sin(c3) - h2 * sin(bF) * cos(c3)
+xH = m4 * cos(t2) - h2 * cos(bH) * cos(t2) - h2 * sin(bH) * sin(t2)
+yH = m4 * sin(t2) - h2 * cos(bH) * sin(t2) + h2 * sin(bH) * cos(t2)
+hx = pick(less(k, 40), r1 * cos(aA), pick(less(k, 54), xB, pick(less(k, 84), r2 * cos(aC), pick(less(k, 94), xD, pick(less(k, 124), r3 * cos(aE), pick(less(k, 138), xF, pick(less(k, 164), r4 * cos(aG), pick(less(k, 174), xH, r5 * cos(aI)))))))))
+hy = pick(less(k, 40), r1 * sin(aA), pick(less(k, 54), yB, pick(less(k, 84), r2 * sin(aC), pick(less(k, 94), yD, pick(less(k, 124), r3 * sin(aE), pick(less(k, 138), yF, pick(less(k, 164), r4 * sin(aG), pick(less(k, 174), yH, r5 * sin(aI)))))))))
+
+# The layers, each then spread evenly along its length from the back (so the spiral climbs the
+# same everywhere: no piece that has shrunk to nothing keeps points to climb on the spot).
+base   = circle(10) |> resample(400) |> move(z: range(0, height - layer, count: round(height / layer)))
+layers = move(base, x: hx - x, y: side * hy - y) |> resample(points)
+
+r_at    = r_min - narrow + graph(sample(x, profile) * height / 240, sample(y, profile), z, smooth: true)
+closing = clamp((goal - 2 * pi * r_at - 2 * pi * (2 * r_at + 3 * pitch)) / (2 * pi * (2 * r_at + 7 * pitch)), 0, 1)
+glass   = spiralize(layers, width: line, flow: flow) |> adjust(extrude: 1 + extra * closing)
+skin    = loft(layers)
+show skin
+print glass

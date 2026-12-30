@@ -7,6 +7,22 @@ Headings end with the branch that wrote them (`general-manager` or `recipe-devel
 
 Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md).
 
+## 2026-12-30: the Folded champagne glass, and fields 10–20× faster (recipe-developer)
+
+- **Folded champagne glass** template ([folded-glass.md](folded-glass.md)): the owner's "rose" from the
+  claude.ai connector, made smooth:
+  - every turn into a wing and at its tip is a half circle (no 90° corners);
+  - the wings open and grow in softly (no point where they start or fade);
+  - each layer is spread evenly along its length, so no stair-steps at the slot (the connector's line
+    climbed on the spot there);
+  - **Air between the wings** spaces only the folds' rings; the glass wall stays closed.
+- **Fields work each shared input out once per point** (`field.rs`, a flattened program per deep field).
+  Down the tree, a value read in many places (a recipe's radius) was worked out again for every place:
+  - the connector's glass took 5.4 s in the app, now 0.4 s; the new template takes 1.3 s;
+  - every result is the same bit for bit, and the approved prints are unchanged.
+- Tests: the glass's smooth line and ring spacing; the program against the tree.
+- Open: a print of the new glass.
+
 ## 2026-12-28: the Coil's fillet at full plastic (coil-fillet-plastic)
 
 - **Fixed:** the Coil's fillet laid as little as a quarter of a bead, nearly three times as fast, where
