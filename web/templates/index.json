@@ -6,6 +6,7 @@
     {"id":"petal","name":"Petal"},
     {"id":"coil","name":"Coil"},
     {"id":"champagne-glass","name":"Champagne glass"},
+    {"id":"folded-champagne-glass","name":"Folded champagne glass"},
     {"id":"fruit-bowl","name":"Fruit bowl"},
     {"id":"spaghetti-bowl","name":"Spaghetti bowl"},
     {"id":"spiral-wall-lamp","name":"Spiral wall lamp"},

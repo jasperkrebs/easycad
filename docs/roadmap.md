@@ -146,6 +146,8 @@ so in the dev log); when something new comes up, add it here, not only in the de
 - **Petal** ([petal.md](petal.md)): a test print on E27; measure an E14
   barrel; maybe a pace for the wing rings (half a line a layer) instead of the max overhang; the
   floor lamp, linear pendant and screw part if wanted; Plan marks.
+- **Folded champagne glass** ([folded-glass.md](folded-glass.md)): a test print on the P1P (0.8 nozzle) with the
+  rounded turns, and one with some air between the wings.
 - **Champagne glass** ([glass.md](glass.md)): a test print on the P1S (do the fused wing tips
   hold liquid, the wings through clear plastic).
 - **Spaghetti bowl** ([spaghetti-bowl.md](spaghetti-bowl.md)): test prints on the G1 of both
