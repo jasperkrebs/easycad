@@ -93,16 +93,35 @@ fi
 say "6/6 The address for claude.ai"
 TS="$(command -v tailscale || true)"
 [ -z "$TS" ] && [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ] && TS=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+# This Mac's Tailscale name, and whether Funnel passes that name's port 443 on to the connector.
+# Asked of Tailscale each time: its "funnel" command can end well before Funnel is allowed.
+ts_host() { "$TS" status --json 2>/dev/null | "$NODE" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).Self.DNSName.replace(/\.$/,""))}catch{}})'; }
+funnel_on() {
+  "$TS" funnel status --json 2>/dev/null | "$NODE" -e 'const [at,port]=process.argv.slice(1);let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let on=false;try{const c=JSON.parse(s);on=c.AllowFunnel?.[at]===true&&String(c.Web?.[at]?.Handlers?.["/"]?.Proxy).endsWith(":"+port)}catch{}process.exit(on?0:1)})' "$1:443" "$PORT"
+}
 public="$(setting publicUrl)"
-if [ -z "$public" ] && [ -n "$TS" ]; then
-  if ask "Put the connector on the internet with Tailscale Funnel (port $PORT)?"; then
-    "$TS" funnel --bg "$PORT" || echo "Funnel isn't on yet: follow the link above to allow it, then run this script again."
-    host="$("$TS" status --json 2>/dev/null | "$NODE" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).Self.DNSName.replace(/\.$/,""))}catch{}})')"
-    if [ -n "$host" ]; then
-      public="https://$host"
-      "$NODE" -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('$CONF','utf8'));c.publicUrl='$public';fs.writeFileSync('$CONF',JSON.stringify(c,null,2)+'\n')"
-      launchctl kickstart -k "gui/$(id -u)/com.easycad.connector"
+# An address of another tunnel (Cloudflare's) is taken as it is; Tailscale's is checked.
+if [ -z "$public" ] || [[ "$public" == *.ts.net ]]; then
+  saved="$public"
+  public=""
+  if [ -n "$TS" ]; then
+    host="$(ts_host || true)"
+    if [ -z "$host" ]; then
+      echo "Tailscale isn't signed in yet: open it and sign in."
+    else
+      if ! funnel_on "$host" && ask "Put the connector on the internet with Tailscale Funnel (port $PORT)?"; then
+        "$TS" funnel --bg "$PORT" || true
+      fi
+      if funnel_on "$host"; then
+        public="https://$host"
+      else
+        echo "Funnel isn't on yet. If Tailscale printed a link above, open it and allow Funnel, then run this script again."
+      fi
     fi
+  fi
+  if [ -n "$public" ] && [ "$public" != "$saved" ]; then
+    "$NODE" -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('$CONF','utf8'));c.publicUrl='$public';fs.writeFileSync('$CONF',JSON.stringify(c,null,2)+'\n')"
+    launchctl kickstart -k "gui/$(id -u)/com.easycad.connector"
   fi
 fi
 if [ -n "$public" ]; then
@@ -110,6 +129,6 @@ if [ -n "$public" ]; then
   echo "  $public/mcp/$(setting password)"
   echo "Keep it to yourself: the password in it is the key."
 else
-  echo "No public address yet. Install Tailscale (https://tailscale.com/download/mac, sign in), then run this script again;"
+  echo "No public address yet. With Tailscale (https://tailscale.com/download/mac) installed, signed in and Funnel allowed, run this script again;"
   echo "or use a Cloudflare Tunnel to http://127.0.0.1:$PORT and put its address in $CONF as \"publicUrl\" (docs/mac-server.md)."
 fi

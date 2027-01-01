@@ -23,6 +23,15 @@ Archives: [October 2026](devlog-2026-10.md), [November 1–14](devlog-2026-11.md
 - Tests: the glass's smooth line and ring spacing; the program against the tree.
 - Open: a print of the new glass.
 
+## 2026-12-28: the Mac installer checks that Funnel is on (claude/funny-davinci-dmptcj)
+
+- `install.sh` saved the public address and said "Done" even when Tailscale Funnel wasn't allowed
+  yet, and the next run then skipped Funnel. It now asks Tailscale whether Funnel is on, saves the
+  address only then, and checks a saved `.ts.net` address again on every run.
+- The guide ([mac-server.md](mac-server.md)): turn off Tailscale's key expiry, or the connector
+  goes offline after 180 days.
+- Run on Linux with stand-ins for Tailscale and launchd. Open: a first run on a Mac.
+
 ## 2026-12-28: the Coil's fillet at full plastic (coil-fillet-plastic)
 
 - **Fixed:** the Coil's fillet laid as little as a quarter of a bead, nearly three times as fast, where
